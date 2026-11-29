@@ -21,3 +21,7 @@ nav#TOC ul { list-style: none; padding-left: 0; margin: 0; }
 nav#TOC > ul > li { margin: 5pt 0 0; font-weight: 600; }
 nav#TOC ul ul { padding-left: 14pt; font-weight: normal; font-size: 9.5pt; }
 nav#TOC ul ul li { margin: 1pt 0; }
+/* the PDF's outline: the sections and their parts, not the contents page */
+h1.title { bookmark-level: none; }
+nav#TOC h2#toc-title { bookmark-level: none; }
+h4, h5, h6 { bookmark-level: none; }
