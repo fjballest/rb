@@ -19,15 +19,16 @@ from PySide6.QtWidgets import (
 
 from drawing import (
 	DRAWVERSION, FIBSETS, AddCmd, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
-	PropsCmd, RECTSETS, RectShape, StyleCmd, TextCmd, TextShape, allprops, fromdict
+	PropsCmd, RECTSETS, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
 )
 
 DCLICKZOOM = 2.0
 DRAWMIME = "application/x-drawings"	# drawings copied, as saved (see drawingdata)
 HANDLE = 7	# the size of the handles of a drawing selected, in pixels
-TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib")
+TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
-	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib"}
+	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib",
+	Qt.Key.Key_O: "trade"}
 # the keys sent as navigate, and what for; a window can set its own navkeys
 NAVKEYS = {Qt.Key.Key_Left: "prev", Qt.Key.Key_Up: "prev", Qt.Key.Key_Right: "next",
 	Qt.Key.Key_Down: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last", Qt.Key.Key_W: "week"}
@@ -61,6 +62,7 @@ class ImageView(QGraphicsView):
 		# a fib is drawn in steps: "drag" from the first point, then "p2" when
 		# that was a click, then "right" for where the lines end
 		self.fibstep = None
+		self.pricefn = None	# pricefn(y): the price at y of the image, on a data chart (for trade positions)
 		self.fiblevels = list(FIBSETS["OTE"])
 		self.fibdiagonal = False
 		self.fibfrom2 = False	# the next fibs start their lines at the second point
@@ -179,6 +181,14 @@ class ImageView(QGraphicsView):
 			it.edit = self.editshape
 		elif isinstance(it, FibShape):
 			it.edit = self.editfib
+		elif isinstance(it, TradeShape):
+			it.pricefn = lambda y, it=it: self.priceat(it, y)
+
+	def priceat(self, it, y):
+		"""the price at y of shape it, on a data chart, or None"""
+		if self.pricefn is None:
+			return None
+		return self.pricefn(it.mapToScene(QPointF(0, y)).y())
 
 	def editfib(self, it):
 		"""the levels form for fib it, from a double click: fibform, set by
@@ -450,7 +460,11 @@ class ImageView(QGraphicsView):
 		self.undo.endMacro()
 
 	def cancelfib(self):
-		"""drop a fib not finished"""
+		"""drop a fib or a trade not finished"""
+		if isinstance(self.drawing, TradeShape):
+			self.scene().removeItem(self.drawing)
+			self.drawing = None
+			return
 		if isinstance(self.drawing, FibShape):
 			self.fibdone.stop()
 			self.scene().removeItem(self.drawing)
@@ -506,8 +520,8 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None:
 			self.scalepress(ev)
 			return
-		if isinstance(self.drawing, FibShape) and ev.button() == Qt.MouseButton.RightButton:
-			self.cancelfib()	# the right button drops the fib being drawn
+		if isinstance(self.drawing, (FibShape, TradeShape)) and ev.button() == Qt.MouseButton.RightButton:
+			self.cancelfib()	# the right button drops the fib or trade being drawn
 			return
 		if self.pixitem is None or ev.button() != Qt.MouseButton.LeftButton:
 			super().mousePressEvent(ev)
@@ -515,6 +529,20 @@ class ImageView(QGraphicsView):
 		p = self.mapToScene(ev.position().toPoint())
 		if isinstance(self.drawing, FibShape):
 			self.fibpress(self.clamp(p))
+			return
+		if isinstance(self.drawing, TradeShape):	# the stop, then the target
+			it = self.drawing
+			if it.step == "stop":
+				it.setpoint(1, self.clamp(p))
+				it.step = "target"
+			else:
+				it.setpoint(2, self.clamp(p))
+				it.step = None
+				self.drawing = None
+				if it.small():
+					self.scene().removeItem(it)
+				else:
+					self.undo.push(AddCmd(self.scene(), it))
 			return
 		if self.tool != "select" and not self.sceneRect().contains(p):
 			return	# drawings go on the image
@@ -553,6 +581,9 @@ class ImageView(QGraphicsView):
 				diagonal=self.fibdiagonal, dash=st.get("dash", self.dash), size=self.textsize, from2=self.fibfrom2)
 			self.drawing.setlive(True)
 			self.fibstep = "drag"
+		elif self.tool == "trade":	# a click at the entry; then one at the stop and one at the target
+			self.drawing = TradeShape([p, p, p])
+			self.drawing.step = "stop"
 		elif self.tool == "text":
 			it = TextShape(p, "", self.color, self.textsize)
 			it.new = True
@@ -967,6 +998,10 @@ class ImageView(QGraphicsView):
 		"""move the end of what is being drawn to the mouse, inside the image.
 		With shift, lines and arrows are kept horizontal or vertical."""
 		p = self.clamp(self.mapToScene(ev.position().toPoint()))
+		if isinstance(self.drawing, TradeShape):
+			if self.drawing.step:
+				self.drawing.setpoint(1 if self.drawing.step == "stop" else 2, p)
+			return
 		if isinstance(self.drawing, FibShape):
 			if self.fibstep in ("drag", "p2"):
 				self.drawing.setend(p)
@@ -985,6 +1020,8 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None:
 			self.scalerelease(ev)
 			return
+		if isinstance(self.drawing, TradeShape):
+			return	# drawn with clicks
 		if isinstance(self.drawing, FibShape):
 			if self.fibstep == "drag":
 				# dragged to the second point, or clicked the first one: then click the second
@@ -1025,6 +1062,9 @@ class ImageView(QGraphicsView):
 		super().wheelEvent(ev)
 
 	def mouseDoubleClickEvent(self, ev):
+		if isinstance(self.drawing, TradeShape):	# two quick clicks while drawing a trade: the second one is a click
+			self.mousePressEvent(ev)
+			return
 		if self.scaler is not None:
 			self.scaledouble()
 			return

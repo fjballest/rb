@@ -1,6 +1,6 @@
 #
 # drawings on top of an image: lines, arrows, circles, rectangles, text
-# boxes and Fibonacci levels, in
+# boxes, Fibonacci levels and trade positions, in
 # image coordinates, with the undo commands that change them and their
 # JSON form, kept in a file next to the image (see Journal.drawpath)
 #
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 DRAWVERSION = 1
-KINDS = ("line", "arrow", "circle", "rect", "text", "pencil", "fib")
+KINDS = ("line", "arrow", "circle", "rect", "text", "pencil", "fib", "trade")
 FLAGS = (QGraphicsItem.GraphicsItemFlag.ItemIsSelectable | QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
 ZDRAW = 10
 
@@ -961,6 +961,188 @@ class TextShape(QGraphicsTextItem):
 	def small(self):
 		return False
 
+ZGREEN, ZRED = "#089981", "#f23645"	# the target and stop zones, as TradingView's position tools
+
+class TradeShape(QGraphicsItem):
+	"""a trade as a long or short position: from its entry point a green
+	zone up or down to its target and a red one to its stop, as far right
+	as the furthest of its points, and the entry line; with an exit point
+	(a trade done), a dashed line to it with a dot. pts are the entry, the
+	stop, the target and, maybe, the exit, in image coordinates. label is
+	shown by the exit or the entry (Long #7). pricefn(y), when set (data
+	charts), gives the price at y, to tag the levels with their prices and
+	points; else they say the ratio of target to stop. While it is being
+	drawn (step "stop" or "target") the point of that step follows the
+	mouse."""
+	PROPS = ("label",)
+
+	def __init__(self, pts, label="", width=1.0):
+		super().__init__()
+		self.kind = "trade"
+		self.pts = [QPointF(p) for p in pts]
+		while len(self.pts) < 3:
+			self.pts.append(QPointF(self.pts[0]))
+		self.label = label
+		self.color = ZGREEN	# for setstyle, unused
+		self.width = width
+		self.step = None	# "stop" or "target" while it is being drawn
+		self.pricefn = None
+		self.setFlags(FLAGS)
+		self.setZValue(ZDRAW)
+
+	def setstyle(self, color, width):
+		self.prepareGeometryChange()
+		self.width = width
+		self.update()
+
+	def setprops(self, d):
+		setprops(self, d)
+
+	def font(self):
+		f = QFont()
+		f.setPixelSize(13)
+		return f
+
+	def dir(self):
+		"""1 for a long (the target over the entry), -1 for a short"""
+		e, s, t = self.pts[:3]
+		if t.y() != e.y():
+			return 1 if t.y() < e.y() else -1
+		return 1 if s.y() > e.y() else -1
+
+	def right(self):
+		"""the x where its zones end"""
+		e = self.pts[0]
+		return max([p.x() for p in self.pts] + [e.x() + 12])
+
+	def setpoint(self, i, p):
+		"""move point i (0 entry, 1 stop, 2 target, 3 exit) to scene point p"""
+		self.prepareGeometryChange()
+		self.pts[i] = self.mapFromScene(p)
+		if self.step == "stop":	# the target goes with it until it is set
+			self.pts[2] = QPointF(self.pts[1].x(), self.pts[0].y())
+		self.update()
+
+	def tags(self):
+		"""(text, y, color) of the target, stop and exit, and the label"""
+		e, s, t = self.pts[:3]
+		d = self.dir()
+		pf = self.pricefn
+		if pf is not None and pf(e.y()) is None:	# not on a data chart
+			pf = None
+		out = []
+		def pts(y):
+			return (pf(y) - pf(e.y())) * d
+		if pf is not None:
+			if t.y() != e.y():
+				out.append((f"Target {pf(t.y()):.2f} ({pts(t.y()):+.2f})", t.y(), ZGREEN))
+			if s.y() != e.y():
+				out.append((f"Stop {pf(s.y()):.2f} ({pts(s.y()):+.2f})", s.y(), ZRED))
+			entry = f"Entry {pf(e.y()):.2f}"
+		else:
+			r = abs(t.y() - e.y()) / abs(s.y() - e.y()) if s.y() != e.y() else None
+			if t.y() != e.y():
+				out.append((f"Target{f'  R {r:.2f}' if r else ''}", t.y(), ZGREEN))
+			if s.y() != e.y():
+				out.append(("Stop", s.y(), ZRED))
+			entry = ""
+		lab = " ".join(x for x in (self.label, entry) if x)
+		if lab:
+			out.append((lab, e.y(), "#5a6473"))
+		return out
+
+	def boundingRect(self):
+		xs = [p.x() for p in self.pts] + [self.right()]
+		ys = [p.y() for p in self.pts]
+		fm = QFontMetricsF(self.font())
+		w = max((fm.horizontalAdvance(t) for t, _, _ in self.tags()), default=0) + 20
+		return QRectF(QPointF(min(xs) - 8, min(ys) - fm.height() - 10), QPointF(max(xs) + w, max(ys) + fm.height() + 10))
+
+	def shape(self):
+		e = self.pts[0]
+		path = QPainterPath()
+		for p in self.pts[1:3]:
+			path.addRect(QRectF(QPointF(e.x(), min(e.y(), p.y()) - 3), QPointF(self.right(), max(e.y(), p.y()) + 3)))
+		return path
+
+	def paint(self, painter, option, widget=None):
+		painter.setRenderHint(painter.RenderHint.Antialiasing)
+		e, s, t = self.pts[:3]
+		xr = self.right()
+		for p, col in ((t, ZGREEN), (s, ZRED)):
+			if p.y() == e.y():
+				continue
+			fill = QColor(col)
+			fill.setAlpha(70)
+			painter.fillRect(QRectF(QPointF(e.x(), min(e.y(), p.y())), QPointF(xr, max(e.y(), p.y()))), fill)
+			edge = QColor(col)
+			edge.setAlpha(170)
+			painter.setPen(QPen(edge, 1))
+			painter.drawLine(QPointF(e.x(), p.y()), QPointF(xr, p.y()))
+		painter.setPen(QPen(QColor(90, 100, 115), max(1.5, self.width)))
+		painter.drawLine(QPointF(e.x(), e.y()), QPointF(xr, e.y()))
+		if len(self.pts) > 3:	# where it went out
+			x = self.pts[3]
+			won = (e.y() - x.y()) * self.dir() > 0
+			col = QColor(ZGREEN if won else ZRED)
+			pen = QPen(col, 1.6, Qt.PenStyle.DashLine)
+			painter.setPen(pen)
+			painter.drawLine(e, x)
+			painter.setPen(QPen(QColor("white"), 1.5))
+			painter.setBrush(col)
+			painter.drawEllipse(x, 4.5, 4.5)
+		painter.setPen(QPen(QColor("white"), 1.5))
+		painter.setBrush(QColor(37, 125, 224))
+		painter.drawEllipse(e, 4.5, 4.5)
+		painter.setBrush(Qt.BrushStyle.NoBrush)
+		f = self.font()
+		painter.setFont(f)
+		fm = QFontMetricsF(f)
+		mid = (e.x() + xr) / 2
+		for text, y, col in self.tags():
+			w, h = fm.horizontalAdvance(text) + 10, fm.height() + 4
+			above = y < e.y() or (y == e.y() and self.dir() < 0)
+			if y == e.y():	# the label: right of the zones
+				r = QRectF(xr + 6, y - h / 2, w, h)
+			else:
+				r = QRectF(mid - w / 2, (y - h - 3) if above else (y + 3), w, h)
+			painter.fillRect(r, QColor(col))
+			painter.setPen(QColor("white"))
+			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
+		if self.isSelected():
+			selpen(painter)
+			painter.drawRect(self.shape().boundingRect())
+
+	def todict(self):
+		d = {"kind": "trade", "points": [pt(self.mapToScene(p)) for p in self.pts], "width": self.width}
+		if self.label:
+			d["label"] = self.label
+		return d
+
+	def small(self):
+		e = self.pts[0]
+		return all(abs(p.y() - e.y()) < 2 for p in self.pts[1:3])
+
+	def handles(self):
+		return [self.mapToScene(p) for p in self.pts]
+
+	def geom(self):
+		return [QPointF(p) for p in self.pts]
+
+	def setgeom(self, g):
+		self.prepareGeometryChange()
+		self.pts = [QPointF(p) for p in g]
+		self.update()
+
+	def movehandle(self, i, p, start, straight=False):
+		pts = [QPointF(q) for q in start]
+		pts[i] = self.mapFromScene(p)
+		if i == 0:	# the entry moves the zones with it
+			dy = pts[0].y() - start[0].y()
+			for k in (1, 2):
+				pts[k] = QPointF(pts[k].x(), pts[k].y() + dy)
+		self.setgeom(pts)
+
 def corners(r):
 	"""the corners of rectangle r, clockwise from the top left"""
 	return [r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()]
@@ -1020,6 +1202,9 @@ def fromdict(d):
 			return FibShape(QPointF(*d["p1"]), QPointF(*d["p2"]), [float(l) for l in d["levels"]], color,
 				float(d.get("width", 1)), float(d["right"]), bool(d.get("extend")), bool(d.get("diagonal")),
 				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")))
+		if k == "trade":
+			pts = [QPointF(*p) for p in d["points"]]
+			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1))) if pts else None
 		if k == "text":
 			return TextShape(QPointF(*d["pos"]), str(d.get("text", "")), color, int(d.get("size", 18)))
 	except (KeyError, TypeError, ValueError):

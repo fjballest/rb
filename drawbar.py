@@ -32,6 +32,9 @@ TOOLS = (
 	("fib", "Fib", "F", "draw Fibonacci levels: from the first point (1) to the second (0), then click "
 		"where the lines end, or double click on the second point to take them to the right edge; "
 		"the right button drops it. The menu picks the levels"),
+	("trade", "Trade", "O", "draw a trade position: click at the entry, then at the stop, then at the target; "
+		"it shows as it will be while you move the mouse, and the right button drops it. On a data chart it says "
+		"the prices and points of its levels"),
 )
 
 def fibsettings():
@@ -497,7 +500,7 @@ def lineswatch(d, kind):
 def glyph(kind, color):
 	"""a drawn icon: "undo" and "redo" (a curved arrow), "delete" (a bin), "zoomin",
 	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", "page" and "strip" (paging or continuous data charts), the drawing tools ("select", "pencil", "line", "arrow",
-	"circle", "rect", "text", "fib") and "detach" """
+	"circle", "rect", "text", "fib", "trade") and "detach" """
 	pm = QPixmap(36, 36)
 	pm.setDevicePixelRatio(2)
 	pm.fill(Qt.GlobalColor.transparent)
@@ -629,6 +632,12 @@ def glyph(kind, color):
 		thin.setWidthF(1.1)
 		p.setPen(thin)
 		p.drawLine(QPointF(2.5, 14.5), QPointF(5.5, 3.5))
+	elif kind == "trade":	# a position: the target zone over the stop zone
+		g = QColor(8, 153, 129)
+		r = QColor(242, 54, 69)
+		p.fillRect(QRectF(3, 3, 12, 6), g)
+		p.fillRect(QRectF(3, 9, 12, 5), r)
+		p.drawLine(QPointF(3, 9), QPointF(15, 9))
 	elif kind == "detach":	# a window out of another
 		p.drawRect(QRectF(2.5, 6.5, 9, 9))
 		p.drawLine(QPointF(7.5, 10.5), QPointF(15, 3))

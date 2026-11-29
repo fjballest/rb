@@ -1245,4 +1245,7 @@ class DataWindow(QMainWindow):
 				ev.ignore()
 				return
 		ev.accept()
-		self.app.quit()
+		# quit once this close is over: quitting inside it, while macOS is
+		# ending the app, made it exit with PySide still tearing down
+		# widgets, and crash (see rb.py)
+		QTimer.singleShot(0, self.app.quit)

@@ -6,7 +6,7 @@ from datawin import DataWindow
 from menus import recentrbs
 from data import RoadBook, tradedirs
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QLoggingCategory, QStandardPaths
+from PySide6.QtCore import QLoggingCategory, QSettings, QStandardPaths
 #
 # roadbook using qt & python; take 2
 #
@@ -58,4 +58,11 @@ if __name__ == "__main__":
 		rb = RoadBook()
 		rb.load(p)
 		win.changedata(rb)
-	sys.exit(app.exec())
+	code = app.exec()
+	# end at once (os._exit), with what is kept written: PySide's own clean
+	# up at exit deletes again widgets Qt had already deleted with their
+	# windows, and crashed on macOS when quitting
+	QSettings().sync()
+	sys.stdout.flush()
+	sys.stderr.flush()
+	os._exit(code)
