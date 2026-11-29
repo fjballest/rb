@@ -88,6 +88,7 @@ class ImageView(QGraphicsView):
 		self.undo.indexChanged.connect(self.undochanged)
 		self.loading = False
 		self.navkeys = NAVKEYS
+		self.datalike = True	# scrolls zoom, scroll or stretch by where they are, as in a data chart (see wheelzone)
 		self.dclickzoom = True	# double clicks on the image zoom; a trackpad double tap always does
 		# the crosshair: a horizontal and a vertical line through the mouse,
 		# across the image, to compare levels; cross is where, in the scene
@@ -309,10 +310,76 @@ class ImageView(QGraphicsView):
 		before = self.mapToScene(at)
 		self.scale(factor, factor)
 		after = self.mapToScene(at)
-		d = (after - before) * self.scale_()
-		self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - round(d.x()))
-		self.verticalScrollBar().setValue(self.verticalScrollBar().value() - round(d.y()))
+		self.keepat(before, after)
+
+	def keepat(self, before, after):
+		"""scroll so scene point before, now at after, is back in place"""
+		d = after - before
+		t = self.transform()
+		self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - round(d.x() * t.m11()))
+		self.verticalScrollBar().setValue(self.verticalScrollBar().value() - round(d.y() * t.m22()))
 		self.refreshcross()
+
+	BORDER = 70	# pixels by the edges of the view where a scroll stretches the image
+
+	def wheelzone(self, at):
+		"""what a scroll at viewport point at does, as on a data chart: "p"
+		stretch it up and down (by the left or right edge), "t" stretch it
+		sideways (by the top or bottom edge), "z" zoom (around the center),
+		"s" scroll"""
+		r = self.viewport().rect()
+		w, h = max(1, r.width()), max(1, r.height())
+		bx, by = min(self.BORDER, w / 5), min(self.BORDER, h / 5)
+		side, edge = min(at.x(), w - at.x()) / bx, min(at.y(), h - at.y()) / by
+		if min(side, edge) < 1:
+			return "p" if side <= edge else "t"
+		cx, cy = at.x() / w - 0.5, at.y() / h - 0.5
+		return "z" if abs(cx) < 0.25 and abs(cy) < 0.25 else "s"
+
+	def stretch(self, fx, fy, at):
+		"""scale the image by fx sideways and fy up and down, keeping the
+		point at viewport point at in place; it stays within 20 times
+		as tall as wide, and the other way"""
+		t = self.transform()
+		k = (t.m22() * fy) / (t.m11() * fx)
+		if not 1 / 20 <= k <= 20:
+			return
+		self.mode = "zoom"
+		self.dstep = 0
+		before = self.mapToScene(at)
+		self.scale(fx, fy)
+		self.keepat(before, self.mapToScene(at))
+
+	def unstretch(self, axis, at):
+		"""the image as tall as wide again: on axis "p" its height goes back
+		to its width's scale, on "t" the other way"""
+		t = self.transform()
+		a, b = t.m11(), t.m22()
+		if abs(a - b) < 1e-9 * max(a, b):
+			return
+		self.stretch(1, a / b, at) if axis == "p" else self.stretch(b / a, 1, at)
+
+	def datawheel(self, ev):
+		"""a scroll on the image, as on a data chart: True when taken"""
+		if not self.datalike or self.pixitem is None or ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+			return False
+		at = ev.position().toPoint()
+		zone = self.wheelzone(at)
+		if zone == "s":
+			return False
+		ad = ev.angleDelta()
+		dy = ad.y() or ad.x()
+		if not dy:
+			return True
+		f = 0.85 ** (-dy / 120)	# up zooms in, as on the data charts
+		if zone == "z":
+			self.dstep = 0
+			self.zoom(f, at)
+		elif zone == "p":
+			self.stretch(1, f, at)
+		else:
+			self.stretch(f, 1, at)
+		return True
 
 	def resizeEvent(self, ev):
 		super().resizeEvent(ev)
@@ -951,6 +1018,8 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None and self.scaler["step"] == "drag":
 			self.scalewheel(ev)
 			return
+		if self.datawheel(ev):
+			return
 		super().wheelEvent(ev)
 
 	def mouseDoubleClickEvent(self, ev):
@@ -964,6 +1033,9 @@ class ImageView(QGraphicsView):
 		at = ev.position().toPoint()
 		if self.tool != "select" or self.itemAt(at) not in (None, self.pixitem):
 			super().mouseDoubleClickEvent(ev)
+			return
+		if self.datalike and self.pixitem is not None and self.wheelzone(at) in ("p", "t"):
+			self.unstretch(self.wheelzone(at), at)	# by an edge: as tall as wide again
 			return
 		if self.dclickzoom:
 			self.zoomstep(at)
