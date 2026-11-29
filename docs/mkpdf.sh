@@ -18,7 +18,7 @@ for md in *.md; do
 	pandoc -f gfm "$md" -s --shift-heading-level-by=-1 --toc --toc-depth=2 \
 		--metadata title="$title" --metadata toc-title=Contents -c pdf.css --resource-path=. |
 		sed 's/href="\([A-Za-z]*\)\.md/href="\1.pdf/g' >"$base.html" &&
-	"$CHROME" --headless --no-sandbox --disable-gpu --no-pdf-header-footer --print-to-pdf="$base.pdf" "file://$PWD/$base.html" 2>/dev/null &&
+	"$CHROME" --headless --no-sandbox --disable-gpu --no-pdf-header-footer --generate-pdf-document-outline --print-to-pdf="$base.pdf" "file://$PWD/$base.html" 2>/dev/null &&
 	echo "$base.pdf"
 	rm -f "$base.html"
 done
