@@ -81,8 +81,8 @@ roadbooks' buttons keep their names.
 
 | Menu | Entries |
 |------|---------|
-| File | New Roadbook (⌘N), Open Roadbook (⌘O), Open Recent, Save (⌘S), Save As (⌘⇧S), Backups (⌘B), Quit (⌘Q) |
-| Edit | New Trade (⌘T), Edit Trade (⌘E), Delete Trade, Recompute Euros of Trade, Recompute Euros of Trades Listed, Find and Replace (⌘F) |
+| File | New Roadbook (⌘N), Open Roadbook (⌘O), Open Recent, Save (⌘S), Save As (⌘⇧S), Backups (⌘B), Move Dropped Captures to Trash, DayJournal Folder, Quit (⌘Q) |
+| Edit | New Trade (⌘T), Edit Trade (⌘E), Delete Trade, Recompute Euros of Trade, Recompute Euros of Trades Listed, Infer Prices of Trade, Infer Prices of Trades Listed, Find and Replace (⌘F) |
 | View | one entry per tab (⌘1 to ⌘7), Expand or Collapse All Trades (⌘⇧E), Graphics (⌘G), Filter (⌘⇧F), Statistics, Toolbar, Side Panels |
 | Window | Minimize (⌘M), layouts for the windows shown (Tile ⌥⌘T), the windows shown |
 | Help | User Guide (⌘?), About |
@@ -156,6 +156,28 @@ them.
 
 Selecting a trade updates the *Trade Features* panel, moves the calendar to
 its day, and refreshes the graphics window if it is open.
+
+### Prices of a trade
+
+A trade keeps its points (out, to the stop, to the target); its prices are
+optional, in the columns **pricein**, **pricestop**, **pricetp** and
+**priceout**, after the others, so roadbooks saved before them still load.
+
+**Edit ▸ Infer Prices of Trade** (or **of Trades Listed**) finds them in the
+one-minute candles DayJournal keeps, as DayJournal does with a trade sent to
+it: the entry is in the candle of its time where the exit candle is its
+points out away, and where the candles between them don't reach its stop or
+target, in the middle of what that leaves; the stop and the target are their
+points from it. The candles come from the DayJournal folder set with **File ▸
+DayJournal Folder…** (`~/u/trade/DayJournalNQ` by default), and only for
+trades whose instrument is the one of its data (by name or the names it goes
+by in the Instruments table, `MNQ*`). A window tells how many changed and why
+the others did not. Save keeps them.
+
+The trade form keeps the prices while the times, direction and points stay
+the same; changing those clears them. Typing the entry and exit prices in the
+form sets them too. With prices, **Journal** sends them to DayJournal, which
+then draws the position at them.
 
 ## Adding and editing a trade
 
@@ -368,7 +390,7 @@ the graphs of the selected trade, with the trade's notes beside the buttons
 | OS View | opens the graph in the system viewer, with the drawings shown on it, as a PNG at its size |
 | Save (⌘S) | saves the drawings |
 | Dup | opens a copy of the window, titled *View* and the path of the graph, to see several graphs at once |
-| Journal | shows the day of the trade in DayJournal, zoomed on it, drawn as a position: its entry, stop and target are found in DayJournal's candles from its points out, to the stop and to the target |
+| Journal | shows the day of the trade in DayJournal, zoomed on it, drawn as a position: at its prices, when it has them, or else found in DayJournal's candles from its points out, to the stop and to the target |
 
 A window opened with **Dup** stays with the graphs of its trade: Prev, Next,
 ↑ ↓, Home and End do nothing there, but More and ← → go through the graphs
@@ -402,6 +424,7 @@ The toolbar at the top of the graphics window draws on the graph:
 | Rect | R | drag across a rectangle; double click it for its fill, middle line and label |
 | Text | T | click where the text goes and type; click elsewhere to finish. Double click a text to edit it again |
 | Fib | F | Fibonacci levels; see below |
+| Trade | O | a long or short position: click at the entry, at the stop and at the target; it follows the mouse while you place them, and a right click drops it. It draws the zones to the target (green) and to the stop (red), with the target's R |
 
 **Line**, **Arrow** and **Circle** open a window when you double click
 them, to change their **Color**, **Width** and **Style** (solid, dashed,

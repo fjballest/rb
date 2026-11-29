@@ -110,6 +110,8 @@ class MainMenus:
 		f.addAction(self.backup)
 		f.addSeparator()
 		f.addAction(self.trash)
+		f.addAction(mkaction(d, "DayJournal &Folder…", d.choosedayjournal,
+			tip="the DayJournal folder whose candles give the prices of trades"))
 		f.aboutToShow.connect(lambda: self.trash.setChecked(trashdropped()))
 		f.addSeparator()
 		f.addAction(self.quit)
@@ -124,6 +126,11 @@ class MainMenus:
 			tip="set the euros of the selected trade from its points, size and the instrument's money per point"))
 		e.addAction(mkaction(d, "Recompute Euros of Trades Listed…", d.recomputelisted,
 			tip="set the euros of the trades listed (the filtered ones, when filtering) from their points, size and the instrument's money per point"))
+		e.addAction(mkaction(d, "Infer Prices of Trade", d.inferselected,
+			tip="set the entry, stop, target and exit prices of the selected trade from its points, "
+			"its times and the candles in the DayJournal folder"))
+		e.addAction(mkaction(d, "Infer Prices of Trades Listed…", d.inferlisted,
+			tip="set the prices of the trades listed from the candles in the DayJournal folder"))
 		e.addSeparator()
 		e.addAction(mkaction(d, "&Find and Replace…", d.findintable, "find",
 			QKeySequence.StandardKey.Find, "find in the table shown"))

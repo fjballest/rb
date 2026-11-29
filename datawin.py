@@ -482,6 +482,15 @@ class TradeEdit(QDialog):
 					t.tp = ptsin - ptsout
 					if ptsstop != 0:
 						t.stop = ptsstop - ptsin
+		o = self.t
+		if ptsin != 0 and ptsout != 0:	# its prices, given
+			d = 1 if t.dir == Dir.Long else -1
+			t.pricein, t.priceout = ptsin, ptsout
+			t.pricestop = ptsstop if ptsstop != 0 else None
+			t.pricetp = ptsin + d * t.tp if t.tp else None
+		elif o is not None and (o.datein, o.timein, o.timeout, o.dir, o.tp, o.stop, o.out) == \
+				(t.datein, t.timein, t.timeout, t.dir, t.tp, t.stop, t.out):	# still right
+			t.pricein, t.pricestop, t.pricetp, t.priceout = o.pricein, o.pricestop, o.pricetp, o.priceout
 		t.graf = self.grafs()
 		t.notes = getstr(self.notesbox.toPlainText())
 		t.has = set(self.featuresGroup.checked_items())
@@ -1128,6 +1137,52 @@ class DataWindow(QMainWindow):
 			return
 		ts = list(self.rb.listedtrades())
 		self.recomputeeuros(ts, f"the {len(ts)} trades listed")
+
+	def inferprices(self, trades, what):
+		"""the prices of trades from the candles of the DayJournal folder"""
+		import djdata
+		if self.rb is None or not trades:
+			return
+		if len(trades) > 1 and not self.askuser(f"Set the prices of {what} from the candles in {djdata.folder()}?"):
+			return
+		QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+		try:
+			n, bad = djdata.inferprices(trades, self.rb.findInstrument)
+		finally:
+			QApplication.restoreOverrideCursor()
+		if n:
+			self.tradestbl.refresh()
+			self.dirtiedTrades()
+		msg = f"Set the prices of {n} of {len(trades)} trade{'s' if len(trades) != 1 else ''}." if n \
+			else "No prices changed."
+		whys = {}
+		for t, why in bad:
+			whys.setdefault(why, []).append(str(t.trade))
+		for why, ns in whys.items():
+			more = f" and {len(ns) - 10} more" if len(ns) > 10 else ""
+			msg += f"\n\nNot for {'trade' if len(ns) == 1 else 'trades'} {', '.join(ns[:10])}{more}: {why}."
+		QMessageBox.information(self, "Infer Prices", msg)
+
+	def inferselected(self):
+		cur = self.tradestbl.view.currentIndex()
+		t = self.tradestbl.model.objat(cur.row()) if cur.isValid() else None
+		if t is None:
+			QMessageBox.information(self, "Infer Prices", "Select a trade first.")
+			return
+		self.inferprices([t], f"trade {t.trade}")
+
+	def inferlisted(self):
+		if self.rb is None:
+			return
+		ts = list(self.rb.listedtrades())
+		self.inferprices(ts, f"the {len(ts)} trades listed")
+
+	def choosedayjournal(self):
+		import djdata
+		cur = djdata.folder()
+		p = QFileDialog.getExistingDirectory(self, "DayJournal Folder", cur if os.path.isdir(cur) else os.path.expanduser("~"))
+		if p:
+			djdata.setfolder(p)
 
 	def featureschanged(self):
 		"""the features of many trades changed"""

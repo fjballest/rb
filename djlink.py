@@ -41,7 +41,10 @@ def request(t, inst=None):
 			return None
 	return json.dumps({"instrument": t.instrument or "", "names": names, "at": int(at),
 		"exitat": int(ex) if ex is not None else None, "dir": -1 if d.startswith("s") else 1,
-		"trade": t.trade, "out": num(t.out), "stop": num(t.stop), "tp": num(t.tp)})
+		"trade": t.trade, "out": num(t.out), "stop": num(t.stop), "tp": num(t.tp),
+		# its prices, when known, which DayJournal takes instead of inferring them
+		"price": num(getattr(t, "pricein", None)), "sl": num(getattr(t, "pricestop", None)),
+		"tpprice": num(getattr(t, "pricetp", None)), "exitprice": num(getattr(t, "priceout", None))})
 
 def send(text, wait=1000):
 	"""text to the DayJournal running, if any: whether it got it"""

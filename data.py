@@ -260,6 +260,12 @@ class Trade:
 	graf: Optional[List[str]] = field(default_factory=list)
 	notes: Optional[str] = ""
 	has: Optional[Set[str]] = field(default_factory= set)
+	# its prices, when known (see djdata.py): optional, after the columns
+	# older roadbooks have, which still load without them
+	pricein: Optional[float] = None
+	pricestop: Optional[float] = None
+	pricetp: Optional[float] = None
+	priceout: Optional[float] = None
 
 	@staticmethod
 	def old2new(t1):
@@ -321,6 +327,10 @@ class Trade:
 		self.graf = o.graf
 		self.notes = o.notes
 		self.has = o.has
+		self.pricein = o.pricein
+		self.pricestop = o.pricestop
+		self.pricetp = o.pricetp
+		self.priceout = o.priceout
 
 	def __post_init__(self):
 		self.rb = None

@@ -169,6 +169,20 @@ one `Table(...)` line plus its dataclass.
   `os.replace`s it over the target, so a crash never leaves half a file.
   Before that, `RoadBook.savetable` copies the old file to `file~`.
 
+The optional trade prices (`pricein`, `pricestop`, `pricetp`, `priceout`)
+are the last fields of `Trade`, so they are the last columns, and a file
+without them loads with them empty. `djdata.py` reads the candles of the
+DayJournal folder (`folder`, setting `dayjournaldir`; files named
+`MNQ-260311.m1.csv.gz`, UTC seconds, the lowest time frame there is) and
+`inferprices` sets the prices of trades with `infer`, a copy of DayJournal's
+`link.infer`: keep the two the same. `tests/test_djdata.py` checks it with a
+DayJournal folder (`DJDIR`).
+
+When quitting, `DataWindow.closeEvent` quits the app on a timer, and
+`rb.py` ends with `os._exit` after `exec`, writing the settings first:
+quitting from inside the close event while macOS terminated the app ran
+PySide's teardown twice and crashed.
+
 Format migration happens in `RoadBook.loadtable`: when `account.csv` has a
 `version` older than `VERSION`, the trades are read as `Trade1` and
 converted with `Trade.old2new`; saving then writes the new version. `canonlist` repairs graph
@@ -383,7 +397,7 @@ its Prev and Next are disabled and its `navigate` only takes "less" and
 shown (`trade` and `rb`, set by `DataWindow.tradegraphics`) to DayJournal
 as a line of JSON on the local socket `DayJournal-goto`: its instrument and
 the names it goes by, its entry and exit as seconds since 1970 (from the
-local times of the trade), its direction and number, and its points out, to the stop and to the target (`out`, `stop`, `tp`), for DayJournal to find its prices. With no DayJournal
+local times of the trade), its direction and number, and its points out, to the stop and to the target (`out`, `stop`, `tp`), for DayJournal to find its prices, or its prices when it has them (`price`, `sl`, `tpprice`, `exitprice`). With no DayJournal
 listening it starts one with `--goto` and the same text (`open -a
 DayJournal --args` on macOS, `DayJournal` or `dj` on the path elsewhere).
 

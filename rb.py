@@ -63,6 +63,10 @@ if __name__ == "__main__":
 	# up at exit deletes again widgets Qt had already deleted with their
 	# windows, and crashed on macOS when quitting
 	QSettings().sync()
+	from menus import settings
+	from drawbar import fibsettings
+	settings().sync()
+	fibsettings().sync()
 	sys.stdout.flush()
 	sys.stderr.flush()
 	os._exit(code)
