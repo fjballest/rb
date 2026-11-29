@@ -363,11 +363,12 @@ the graphs of the selected trade, with the trade's notes beside the buttons
 | Zoom +, Zoom − | zooms in or out |
 | Double click | zooms in, zooms in again, then back to fit, in turns. Zooming keeps the point you clicked under the mouse |
 | Two finger double tap, pinch | on a trackpad, zoom like a double click, and in and out |
+| Scroll | as on DayJournal's data charts: around the center it zooms in or out; by the left or right edge it stretches the graph up and down, by the top or bottom edge sideways; elsewhere it scrolls. A double click by an edge makes it as tall as wide again |
 | Drag | moves the graph around when it is larger than the window |
 | OS View | opens the graph in the system viewer, with the drawings shown on it, as a PNG at its size |
 | Save (⌘S) | saves the drawings |
 | Dup | opens a copy of the window, titled *View* and the path of the graph, to see several graphs at once |
-| Journal | shows the day of the trade in DayJournal, zoomed on it, with lines at its entry and exit |
+| Journal | shows the day of the trade in DayJournal, zoomed on it, drawn as a position: its entry, stop and target are found in DayJournal's candles from its points out, to the stop and to the target |
 
 A window opened with **Dup** stays with the graphs of its trade: Prev, Next,
 ↑ ↓, Home and End do nothing there, but More and ← → go through the graphs

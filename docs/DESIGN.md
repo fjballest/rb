@@ -383,7 +383,7 @@ its Prev and Next are disabled and its `navigate` only takes "less" and
 shown (`trade` and `rb`, set by `DataWindow.tradegraphics`) to DayJournal
 as a line of JSON on the local socket `DayJournal-goto`: its instrument and
 the names it goes by, its entry and exit as seconds since 1970 (from the
-local times of the trade), its direction and number. With no DayJournal
+local times of the trade), its direction and number, and its points out, to the stop and to the target (`out`, `stop`, `tp`), for DayJournal to find its prices. With no DayJournal
 listening it starts one with `--goto` and the same text (`open -a
 DayJournal --args` on macOS, `DayJournal` or `dj` on the path elsewhere).
 
