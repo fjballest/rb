@@ -496,7 +496,7 @@ def lineswatch(d, kind):
 
 def glyph(kind, color):
 	"""a drawn icon: "undo" and "redo" (a curved arrow), "delete" (a bin), "zoomin",
-	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", the drawing tools ("select", "pencil", "line", "arrow",
+	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", "page" and "strip" (paging or continuous data charts), the drawing tools ("select", "pencil", "line", "arrow",
 	"circle", "rect", "text", "fib") and "detach" """
 	pm = QPixmap(36, 36)
 	pm.setDevicePixelRatio(2)
@@ -534,6 +534,27 @@ def glyph(kind, color):
 			for x, d in ((5, 1), (10, -1)):
 				p.drawLine(QPointF(x, 7.5), QPointF(x + 1.6*d, 6))
 				p.drawLine(QPointF(x, 7.5), QPointF(x + 1.6*d, 9))
+	elif kind == "page":	# a sheet with its corner folded and lines of text
+		path = QPainterPath()
+		path.moveTo(4.5, 2.5)
+		path.lineTo(10.5, 2.5)
+		path.lineTo(14, 6)
+		path.lineTo(14, 15.5)
+		path.lineTo(4.5, 15.5)
+		path.closeSubpath()
+		p.drawPath(path)
+		p.drawLine(QPointF(10.5, 2.5), QPointF(10.5, 6))
+		p.drawLine(QPointF(10.5, 6), QPointF(14, 6))
+		for y in (9, 11.5, 14):
+			p.drawLine(QPointF(6.5, y - 0.5), QPointF(12, y - 0.5))
+	elif kind == "strip":	# a strip running on past both sides, with arrows
+		p.drawLine(QPointF(1.5, 5), QPointF(16.5, 5))
+		p.drawLine(QPointF(1.5, 13), QPointF(16.5, 13))
+		for x in (6, 12):
+			p.drawLine(QPointF(x, 5), QPointF(x, 13))
+		for x, d in ((2.5, 1), (15.5, -1)):
+			p.drawLine(QPointF(x, 9), QPointF(x + 2 * d, 7.5))
+			p.drawLine(QPointF(x, 9), QPointF(x + 2 * d, 10.5))
 	elif kind == "copy":	# two sheets
 		p.drawRoundedRect(QRectF(6.5, 6, 8, 10), 1.2, 1.2)
 		path = QPainterPath()
