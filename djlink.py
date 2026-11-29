@@ -18,7 +18,9 @@ APP = "DayJournal"
 def request(t, inst=None):
 	"""the text sent for trade t, or None without a date and an entry time;
 	inst, its Instrument, gives the names it goes by. Times are the local
-	ones of the trade, sent as seconds since 1970"""
+	ones of the trade, sent as seconds since 1970; out, stop and tp are its
+	points out, to the stop and to the target, for DayJournal to find its
+	prices in its candles"""
 	if t is None or t.datein is None or t.timein is None:
 		return None
 	at = datetime.combine(t.datein, t.timein).timestamp()
@@ -32,9 +34,14 @@ def request(t, inst=None):
 		aka = inst.aka.split(";") if isinstance(inst.aka, str) else (inst.aka or [])
 		names = [x.strip() for x in aka if x and x.strip()]
 	d = getattr(t.dir, "name", str(t.dir)).lower()
+	def num(x):
+		try:
+			return float(x) if x is not None and x == x else None
+		except (TypeError, ValueError):
+			return None
 	return json.dumps({"instrument": t.instrument or "", "names": names, "at": int(at),
 		"exitat": int(ex) if ex is not None else None, "dir": -1 if d.startswith("s") else 1,
-		"trade": t.trade})
+		"trade": t.trade, "out": num(t.out), "stop": num(t.stop), "tp": num(t.tp)})
 
 def send(text, wait=1000):
 	"""text to the DayJournal running, if any: whether it got it"""
