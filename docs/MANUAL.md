@@ -300,9 +300,12 @@ list of trades).
 
 DayJournal has the same **File ▸ Import Operations** (see its manual),
 where you step through the trades in its multi-TF view without leaving it,
-and send those you pick here: RoadBook adds those it hasn't, each with its
-capture, and saves them when it had nothing else unsaved, without coming
-to the front. If it isn't running, DayJournal asks whether to start it
+adjust and draw on each one, write its setup (those of the roadbook are
+offered) and notes, and send it here: RoadBook adds it if it hasn't it,
+with its capture, setup and notes (before the line telling where it came
+from), and saves it when it had nothing else unsaved, without coming to
+the front. If DayJournal sends it for another roadbook than the one open,
+RoadBook says so and adds nothing. If it isn't running, DayJournal asks whether to start it
 with its last roadbook or with another one you pick
 (`rb2 --roadbook folder` opens that one instead of the last).
 
