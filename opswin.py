@@ -264,3 +264,69 @@ def openoperations(dwin, path):
 	w = OpsWindow(dwin, path, ops, bad)
 	w.show()
 	return w
+
+def dropped(dwin, paths):
+	"""open the lists of trades among paths, dropped on the window: the
+	paths that are not one"""
+	rest = []
+	for p in paths:
+		if tvops.ispositions(p) and dwin.rb is not None:
+			dwin.opswin = openoperations(dwin, p)
+		else:
+			rest.append(p)
+	return rest
+
+# ---------------------------------------------------------------- from DayJournal
+
+SERVER = "RoadBook-ops"	# DayJournal sends the lists of trades dropped on it here (link.py there)
+FLAG = "--operations"
+
+def serve(dwin):
+	"""listen for lists of trades to import, {"operations": path} a line,
+	and open each in dwin; the server, or None if another RoadBook listens"""
+	import json
+	from PySide6.QtCore import QTimer
+	from PySide6.QtNetwork import QLocalServer, QLocalSocket
+	probe = QLocalSocket()
+	probe.connectToServer(SERVER)
+	if probe.waitForConnected(200):
+		probe.abort()
+		return None
+	QLocalServer.removeServer(SERVER)	# one left by a RoadBook that crashed
+	srv = QLocalServer(dwin)
+	if not srv.listen(SERVER):
+		return None
+
+	def accept():
+		while srv.hasPendingConnections():
+			s = srv.nextPendingConnection()
+			buf = bytearray()
+
+			def read(s=s, buf=buf):
+				buf.extend(bytes(s.readAll()))
+				if b"\n" not in buf:
+					return
+				try:
+					r = json.loads(bytes(buf).split(b"\n")[0])
+				except ValueError:
+					r = None
+				s.write(b"ok\n")
+				s.flush()
+				s.disconnectFromServer()
+				if isinstance(r, dict) and isinstance(r.get("operations"), str):
+					QTimer.singleShot(0, lambda p=r["operations"]: opened(dwin, p))
+			s.readyRead.connect(read)
+	srv.newConnection.connect(accept)
+	return srv
+
+def opened(dwin, path):
+	"""open the list of trades at path, sent by DayJournal or given with --operations"""
+	dwin.raise_()
+	dwin.activateWindow()
+	if dwin.rb is None:
+		QMessageBox.information(dwin, "Import Operations", f"Open a roadbook to import {os.path.basename(path)}.")
+		return
+	dwin.opswin = openoperations(dwin, path)
+	if dwin.opswin is not None:
+		dwin.opswin.raise_()
+		dwin.opswin.activateWindow()

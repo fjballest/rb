@@ -553,6 +553,7 @@ class DataWindow(QMainWindow):
 		self.app = app
 		self.setWindowTitle("RoadBook")
 		self.resize(1500,800)
+		self.setAcceptDrops(True)	# lists of trades of TradingView (opswin)
 		self.r = None
 		self.rb = None
 		self.info = ""
@@ -987,6 +988,8 @@ class DataWindow(QMainWindow):
 			drop=True, editor=self.edittrade, info=self.infofn,
 			extrabuttons=("Graphics", "Filter", "Stats"),
 			groupby=self.tradegroups, sortkey=tradeorder, groupinfo=self.groupinfo)
+		orig = tbl.view.drop	# a list of trades of TradingView dropped is imported (opswin)
+		tbl.view.drop = lambda paths: (lambda rest: orig(rest) if rest and orig else None)(self.droppedops(paths))
 		tbl.selected.connect(self.selectedtrade)
 		tbl.graphicsRequested.connect(self.tradegraphics)
 		tbl.filterRequested.connect(self.filter)
@@ -1180,6 +1183,28 @@ class DataWindow(QMainWindow):
 	def importoperations(self):
 		import opswin
 		self.opswin = opswin.importoperations(self)
+
+	def droppedops(self, paths):
+		"""import the lists of trades of TradingView among paths: the others"""
+		import opswin
+		return opswin.dropped(self, paths)
+
+	def dragEnterEvent(self, ev):
+		import tvops
+		md = ev.mimeData()
+		if md.hasUrls() and any(tvops.ispositions(u.toLocalFile()) for u in md.urls() if u.isLocalFile()):
+			ev.acceptProposedAction()
+		else:
+			ev.ignore()
+
+	def dragMoveEvent(self, ev):
+		self.dragEnterEvent(ev)
+
+	def dropEvent(self, ev):
+		md = ev.mimeData()
+		paths = [u.toLocalFile() for u in md.urls() if u.isLocalFile()] if md.hasUrls() else []
+		ev.acceptProposedAction()
+		QTimer.singleShot(0, lambda: self.droppedops(paths))	# after the drop is over
 
 	def choosedayjournal(self):
 		import djdata

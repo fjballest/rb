@@ -58,6 +58,12 @@ if __name__ == "__main__":
 		rb = RoadBook()
 		rb.load(p)
 		win.changedata(rb)
+	import opswin
+	win.opsserver = opswin.serve(win)	# lists of trades sent by DayJournal
+	if opswin.FLAG in sys.argv[1:-1]:	# or given to start with (DayJournal starts it so)
+		path = sys.argv[sys.argv.index(opswin.FLAG) + 1]
+		from PySide6.QtCore import QTimer
+		QTimer.singleShot(0, lambda: opswin.opened(win, path))
 	code = app.exec()
 	# end at once (os._exit), with what is kept written: PySide's own clean
 	# up at exit deletes again widgets Qt had already deleted with their
