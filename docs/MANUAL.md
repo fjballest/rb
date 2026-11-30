@@ -302,7 +302,9 @@ DayJournal has the same **File ▸ Import Operations** (see its manual),
 where you step through the trades in its multi-TF view without leaving it,
 and send those you pick here: RoadBook adds those it hasn't, each with its
 capture, and saves them when it had nothing else unsaved, without coming
-to the front (it is started if it isn't running).
+to the front. If it isn't running, DayJournal asks whether to start it
+with its last roadbook or with another one you pick
+(`rb2 --roadbook folder` opens that one instead of the last).
 
 ![A trade imported, with its multi-TF capture](img/import-ops.png)
 

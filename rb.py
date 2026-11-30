@@ -45,8 +45,15 @@ if __name__ == "__main__":
 	rbs = locaterbs()
 	win = DataWindow(app, rbs)
 	win.show()
-	# the last roadbook used, else one found on disk, preferably named rb
-	p = next((x for x in recentrbs() if RoadBook.isRoadBook(x)), None)
+	import opswin
+	# the one asked for (DayJournal can ask), else the last roadbook used,
+	# else one found on disk, preferably named rb
+	p = None
+	if opswin.RBFLAG in sys.argv[1:-1]:
+		p = sys.argv[sys.argv.index(opswin.RBFLAG) + 1]
+		p = p if RoadBook.isRoadBook(p) else None
+	if p is None:
+		p = next((x for x in recentrbs() if RoadBook.isRoadBook(x)), None)
 	if p is None and len(rbs) > 0:
 		for rb in rbs:
 			if os.path.basename(rb) == 'rb':
@@ -58,7 +65,6 @@ if __name__ == "__main__":
 		rb = RoadBook()
 		rb.load(p)
 		win.changedata(rb)
-	import opswin
 	win.opsserver = opswin.serve(win)	# lists of trades sent by DayJournal
 	if opswin.FLAG in sys.argv[1:-1]:	# or given to start with (DayJournal starts it so)
 		path = sys.argv[sys.argv.index(opswin.FLAG) + 1]
