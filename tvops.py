@@ -388,14 +388,17 @@ def totrade(o, rb, setup=None, zone=""):
 		t.out = o.points()
 		t.priceout = o.exitprice
 		# as the trade form makes them of its prices: a win reaches its
-		# target, at its stop when there is one; a loss its stop
+		# target, at its stop when there is one; a loss its stop. The
+		# stop and target given (set in DayJournal) are their points
 		if t.out >= 0:
 			t.tp, t.stop = t.out, 0.0
 			t.pricetp = o.exitprice
-			if o.stop is not None and o.dir * (o.price - o.stop) > 0:
-				t.stop = round(o.dir * (o.price - o.stop), 6)
 		else:
 			t.tp, t.stop = 0.0, -t.out
+		if o.stop is not None and o.dir * (o.price - o.stop) > 0:
+			t.stop = round(o.dir * (o.price - o.stop), 6)
+		if t.out < 0 and o.target is not None and o.dir * (o.target - o.price) > 0:	# a loss: the target it missed
+			t.tp = round(o.dir * (o.target - o.price), 6)
 		if o.stop is not None:
 			t.pricestop = o.stop
 		if o.target is not None:
