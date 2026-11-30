@@ -302,8 +302,8 @@ DayJournal has the same **File ▸ Import Operations** (see its manual),
 where you step through the trades in its multi-TF view without leaving it,
 adjust and draw on each one, write its setup (those of the roadbook are
 offered) and notes, and send it here: RoadBook adds it if it hasn't it,
-with its capture, setup and notes (before the line telling where it came
-from), and saves it when it had nothing else unsaved, without coming to
+with its capture, setup and notes (ended with the trade's number in the
+file, as in `(TV#44)`), and saves it when it had nothing else unsaved, without coming to
 the front. If DayJournal sends it for another roadbook than the one open,
 RoadBook says so and adds nothing. If it isn't running, DayJournal asks whether to start it
 with its last roadbook or with another one you pick

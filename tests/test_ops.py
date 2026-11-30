@@ -239,7 +239,7 @@ got = ask({"import": [one], "roadbook": "/no/such/roadbook"})
 check(got.get("error") and len(rb.trades) == n0 + 2, "not for another roadbook than the one open: " + str(got.get("error")))
 got = ask({"import": [one], "setup": "ICT", "roadbook": rb.dir})
 t = rb.trades[-1]
-check(len(got["added"]) == 1 and t.setup == "Rebote" and t.notes.startswith("entered late\nTradingView"),
+check(len(got["added"]) == 1 and t.setup == "Rebote" and t.notes == "entered late (TV#1)",
 	"each one with its own setup and notes")
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

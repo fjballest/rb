@@ -401,7 +401,7 @@ def totrade(o, rb, setup=None, zone=""):
 		if o.target is not None:
 			t.pricetp = o.target
 	t.euros = o.pnl if o.pnl is not None else 0.0
-	t.notes = f"TradingView {o.symbol.split(':')[-1]} #{o.number}"
+	t.notes = f"(TV#{o.number})"	# where it came from: the trade of TradingView
 	t.has = set()
 	t.graf = []
 	return t
