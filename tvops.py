@@ -1,9 +1,12 @@
 #
-# The list of trades TradingView exports from the Strategy Tester or from
-# paper trading (List of Trades ▸ Export): a CSV with a row for the entry
-# and one for the exit of each trade, under its number, in Spanish or in
-# English. read() makes them operations; totrade() makes a trade of the
-# roadbook of one. No widgets, so it runs on its own too:
+# The trades of a CSV TradingView exports, in Spanish or in English: the
+# list of trades of the Strategy Tester or of paper trading (List of Trades
+# ▸ Export: a row for the entry and one for the exit of each trade, under
+# its number), or the history of orders of paper trading (Order History ▸
+# Export: each order with its side, type, prices, state and times), which
+# also has the stop and the target of each trade. read() makes operations
+# of either; totrade() makes a trade of RoadBook of one. The same file is
+# in RoadBook and in DayJournal. No widgets, so it runs on its own too:
 #
 #	python3 tvops.py operations.csv
 #
@@ -27,6 +30,21 @@ COLUMNS = {
 	"pnl": ("pyg netas", "pyg neto", "beneficio neto", "net p&l", "profit", "p&l"),
 	"commission": ("comision", "commission"),
 }
+# those of the history of orders
+ORDERCOLUMNS = {
+	"symbol": ("simbolo", "symbol"),
+	"side": ("lado", "side"),
+	"type": ("tipo", "type"),
+	"qty": ("cantidad", "qty", "quantity"),
+	"limit": ("precio limite", "limit price"),
+	"stop": ("precio stop", "stop price"),
+	"fill": ("precio de ejecucion", "fill price", "avg fill price", "avg. fill price"),
+	"state": ("estado", "status"),
+	"commission": ("comision", "commission"),
+	"placed": ("hora de emision", "placing time", "placed time", "create time"),
+	"closed": ("hora de cierre", "closing time", "close time", "update time"),
+	"id": ("id de orden", "order id", "id"),
+}
 MONTHS = {m: k + 1 for k, ms in enumerate((
 	"ene jan", "feb", "mar", "abr apr", "may", "jun", "jul", "ago aug", "sep sept set", "oct", "nov", "dic dec"))
 	for m in ms.split()}
@@ -36,11 +54,11 @@ def plain(s):
 	tr = str.maketrans("áéíóúüñ", "aeiouun")
 	return re.sub(r"\s+", " ", (s or "").strip().lower().translate(tr))
 
-def columns(header):
-	"""{name: index} of the columns of COLUMNS in header"""
+def columns(header, cols=COLUMNS):
+	"""{name: index} of the columns of cols in header"""
 	h = [plain(x) for x in header]
 	out = {}
-	for name, starts in COLUMNS.items():
+	for name, starts in cols.items():
 		for st in starts:	# the longest names first, as given
 			k = next((i for i, x in enumerate(h) if x.startswith(st) and i not in out.values()), None)
 			if k is not None:
@@ -105,6 +123,8 @@ class Op:
 	exitprice: Optional[float] = None
 	pnl: Optional[float] = None
 	commission: Optional[float] = None
+	stop: Optional[float] = None	# the prices of its stop and its target, when known (history of orders)
+	target: Optional[float] = None
 
 	def points(self):
 		"""its points won (or lost), None while open"""
@@ -112,21 +132,31 @@ class Op:
 			return None
 		return round(self.dir * (self.exitprice - self.price), 6)
 
-def ispositions(path):
-	"""whether the file at path is a list of trades of TradingView, by its header"""
+def kind(path):
+	"""what the CSV at path is, by its header: "trades" (a list of trades),
+	"orders" (a history of orders) or None"""
 	if not str(path).lower().endswith(".csv"):
-		return False
+		return None
 	try:
 		with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
 			head = f.readline()
 	except OSError:
-		return False
+		return None
 	try:
 		dialect = csv.Sniffer().sniff(head, delimiters=",;\t")
 	except csv.Error:
 		dialect = csv.excel
 	row = next(csv.reader([head], dialect), [])
-	return all(c in columns(row) for c in ("number", "type", "when", "price"))
+	if all(c in columns(row, ORDERCOLUMNS) for c in ("side", "type", "fill", "state", "closed")):
+		return "orders"
+	if all(c in columns(row) for c in ("number", "type", "when", "price")):
+		return "trades"
+	return None
+
+def ispositions(path):
+	"""whether the file at path is a list of trades or a history of orders
+	of TradingView, by its header"""
+	return kind(path) is not None
 
 def read(path):
 	"""the operations of the CSV at path, in order of entry: ([Op], [why
@@ -137,6 +167,9 @@ def read(path):
 	rows = list(csv.reader(text.splitlines(), dialect))
 	if not rows:
 		return [], ["the file is empty"]
+	ocols = columns(rows[0], ORDERCOLUMNS)
+	if all(c in ocols for c in ("side", "type", "fill", "state", "closed")):
+		return fromorders(rows, ocols)
 	cols = columns(rows[0])
 	need = [c for c in ("number", "type", "when", "price") if c not in cols]
 	if need:
@@ -174,6 +207,89 @@ def read(path):
 			bad.append(f"trade {o.number}: no entry")
 	return [o for o in out if o.exitat is None or o.exitat >= o.at], bad
 
+def fromorders(rows, cols):
+	"""the operations of the rows of a history of orders (header first),
+	cols its columns: ([Op], [why rows were left out]). The orders filled,
+	in time, open and close the position of each symbol; while one is open,
+	the orders of the other side placed are its exits: the first stop is
+	its stop and the first limit or take profit its target"""
+	def get(r, name):
+		k = cols.get(name)
+		return r[k].strip() if k is not None and k < len(r) else ""
+	orders, bad = [], []
+	for n, r in enumerate(rows[1:], 2):
+		if not any(x.strip() for x in r):
+			continue
+		side = plain(get(r, "side"))
+		d = 1 if side.startswith(("compr", "buy")) else -1 if side.startswith(("vend", "sell")) else 0
+		placed, closed = when(get(r, "placed")), when(get(r, "closed"))
+		if not d or placed is None:
+			bad.append(f"line {n}: not an order")
+			continue
+		state = plain(get(r, "state"))
+		filled = state.startswith(("ejecutad", "filled", "executed")) and number(get(r, "fill")) is not None
+		orders.append({"n": n, "symbol": get(r, "symbol"), "dir": d, "type": plain(get(r, "type")),
+			"qty": number(get(r, "qty")) or 1, "limit": number(get(r, "limit")), "stop": number(get(r, "stop")),
+			"fill": number(get(r, "fill")), "filled": filled, "placed": placed, "closed": closed or placed,
+			"commission": number(get(r, "commission")), "id": get(r, "id")})
+	ops, pos = [], {}	# symbol -> [Op, qty with its sign]
+	def isstop(o):
+		return "stop" in o["type"] and "limit" not in o["type"] or (o["stop"] is not None and o["limit"] is None)
+	for o in sorted(orders, key=lambda o: (o["closed"] if o["filled"] else o["placed"], o["placed"], o["n"])):
+		sym = o["symbol"]
+		p = pos.get(sym)
+		if p is not None and o["dir"] != p[0].dir:	# an exit of the open one, filled or not
+			op = p[0]
+			if o["placed"] >= op.at:
+				if isstop(o):
+					if op.stop is None:
+						op.stop = o["stop"]
+				elif op.target is None:
+					op.target = o["limit"]
+		if not o["filled"]:
+			continue
+		if p is None:	# a new position
+			op = Op(len(ops) + 1, sym, o["dir"], o["closed"], o["fill"], o["qty"], commission=o["commission"])
+			ops.append(op)
+			pos[sym] = [op, o["dir"] * o["qty"]]
+			continue
+		op, q = p
+		q += o["dir"] * o["qty"]
+		if o["commission"] is not None:
+			op.commission = (op.commission or 0) + o["commission"]
+		if o["dir"] == op.dir:	# added to: the entry, its mean price
+			op.price = round((op.price * op.size + o["fill"] * o["qty"]) / (op.size + o["qty"]), 6)
+			op.size += o["qty"]
+			p[1] = q
+		elif q * op.dir <= 0:	# closed (or turned, which opens another)
+			op.exitat, op.exitprice = o["closed"], o["fill"]
+			del pos[sym]
+			if q:
+				nop = Op(len(ops) + 1, sym, o["dir"], o["closed"], o["fill"], abs(q))
+				ops.append(nop)
+				pos[sym] = [nop, q]
+		else:	# part of it closed: kept open, its exit the last one
+			op.exitprice = o["fill"]
+			p[1] = q
+	return [o for o in ops if o.exitat is not None], bad + [f"trade {o.number}: still open" for o in ops if o.exitat is None]
+
+FIELDS = ("number", "symbol", "dir", "at", "price", "size", "exitat", "exitprice", "pnl", "commission", "stop", "target")
+
+def todict(o):
+	"""operation o as a dict of JSON, its times as ISO text (DayJournal
+	sends the trades picked to RoadBook so)"""
+	d = {k: getattr(o, k) for k in FIELDS}
+	for k in ("at", "exitat"):
+		d[k] = d[k].isoformat() if d[k] is not None else None
+	return d
+
+def fromdict(d):
+	"""the operation of dict d (see todict)"""
+	kw = {k: d.get(k) for k in FIELDS}
+	for k in ("at", "exitat"):
+		kw[k] = datetime.fromisoformat(kw[k]) if kw[k] else None
+	return Op(**kw)
+
 def root(symbol):
 	"""the instrument of a TradingView symbol: CME_MINI:MNQZ2026 and MNQ1! are MNQ"""
 	s = (symbol or "").split(":")[-1].strip()
@@ -198,36 +314,47 @@ def tolocal(dt, zone=""):
 		return dt
 	return datetime.fromtimestamp(epoch(dt, zone))
 
+def candleat(data, s):
+	"""the index of the candle of data (with t, its UTC starts, and tf)
+	that has UTC time s, or None"""
+	if data is None or not len(data.t):
+		return None
+	lo, hi = 0, len(data.t)
+	while lo < hi:	# the last start at or before s
+		m = (lo + hi) // 2
+		if data.t[m] <= s:
+			lo = m + 1
+		else:
+			hi = m
+	k = lo - 1
+	if k < 0 or s >= data.t[k] + data.tf * 60:
+		return None
+	return k
+
 def fits(ops, data, zone=""):
 	"""how many of ops have their entry and exit prices in the candles of
-	data (a djdata.Candles reading) at their times in zone, and of how many
-	there are candles"""
-	import djdata
+	data (RoadBook's djdata.Candles or DayJournal's m15.Data: t, tf, h and
+	l) at their times in zone, and of how many there are candles"""
 	ok = n = 0
 	for o in ops:
 		for at, p in ((o.at, o.price), (o.exitat, o.exitprice)):
 			if at is None:
 				continue
-			k = djdata.candleat(data, epoch(at, zone))
+			k = candleat(data, epoch(at, zone))
 			if k is None:
 				continue
 			n += 1
 			ok += data.l[k] - 0.01 <= p <= data.h[k] + 0.01
 	return ok, n
 
-def guesszone(ops, dir):
+def span(ops):
+	"""(t0, t1), UTC seconds, a day before and after the times of ops, whatever their zone"""
+	return min(epoch(o.at) for o in ops) - 86400, max(epoch(o.exitat or o.at) for o in ops) + 86400
+
+def guesszone(ops, data):
 	"""the time zone of ZONES the times of ops are in, as the candles of
-	DayJournal folder dir agree with their prices; None when they can't tell"""
-	import djdata
-	if not ops or not dir:
-		return None
-	t0 = min(epoch(o.at) for o in ops) - 86400
-	t1 = max(epoch(o.exitat or o.at) for o in ops) + 86400
-	try:
-		data = djdata.candles(dir, t0, t1)
-	except (OSError, ValueError):
-		return None
-	if data is None:
+	data (see fits) agree with their prices; None when they can't tell"""
+	if not ops or data is None:
 		return None
 	best = None
 	for z in ZONES:
@@ -260,11 +387,19 @@ def totrade(o, rb, setup=None, zone=""):
 		t.timeout = ex.time().replace(second=0, microsecond=0)
 		t.out = o.points()
 		t.priceout = o.exitprice
+		# as the trade form makes them of its prices: a win reaches its
+		# target, at its stop when there is one; a loss its stop
 		if t.out >= 0:
 			t.tp, t.stop = t.out, 0.0
 			t.pricetp = o.exitprice
+			if o.stop is not None and o.dir * (o.price - o.stop) > 0:
+				t.stop = round(o.dir * (o.price - o.stop), 6)
 		else:
 			t.tp, t.stop = 0.0, -t.out
+		if o.stop is not None:
+			t.pricestop = o.stop
+		if o.target is not None:
+			t.pricetp = o.target
 	t.euros = o.pnl if o.pnl is not None else 0.0
 	t.notes = f"TradingView {o.symbol.split(':')[-1]} #{o.number}"
 	t.has = set()
@@ -287,7 +422,8 @@ def main(args):
 	for o in ops:
 		print(f"{o.number:4d} {root(o.symbol):6s} {'Long ' if o.dir > 0 else 'Short'} {o.at:%Y-%m-%d %H:%M} {o.price:10.2f}"
 			+ (f" -> {o.exitat:%H:%M} {o.exitprice:10.2f} {o.points():+8.2f} pts" if o.exitprice is not None else "   open")
-			+ (f" {o.pnl:+9.2f}" if o.pnl is not None else ""))
+			+ (f" {o.pnl:+9.2f}" if o.pnl is not None else "")
+			+ (f"  stop {o.stop:g}" if o.stop is not None else "") + (f"  target {o.target:g}" if o.target is not None else ""))
 	for b in bad:
 		print(b, file=sys.stderr)
 	return 0

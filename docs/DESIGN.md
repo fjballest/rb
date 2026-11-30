@@ -86,7 +86,7 @@ downward: the data layer knows nothing about Qt widgets.
 | | `find.py` | `FindReplaceDialog` |
 | | `plot.py`, `bar.py`, `stackbar.py`, `pie.py` | chart widgets built on Qt Charts |
 | Logic | `stats.py` | `Filter`, `StatTotals`, the per-day/week/setup/... aggregations and units |
-| | `tvops.py` | TradingView's lists of trades: `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English), `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 tvops.py file.csv` lists them |
+| | `tvops.py` | TradingView's lists of trades and histories of orders (the same file is in DayJournal): `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English, or of the orders, `fromorders`, by `ORDERCOLUMNS`, with the stop and target), `kind`, `todict` and `fromdict`, `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 tvops.py file.csv` lists them |
 | | `graphocr.py` | `TradeOCR`: reads trade data from a chart screenshot (EasyOCR and OpenCV, loaded lazily) |
 | Data | `data.py` | the dataclasses, `RoadBook`, the `TABLES` description, graph file naming |
 | | `csv_mapper.py` | generic dataclass ↔ CSV mapping with atomic writes |
@@ -210,14 +210,21 @@ answers `ok` once it is saved), and adds it through `defaultsfortrade`,
 `insertRows`; `refreshnames` and `dirtiedTrades` follow. The first
 capture that fails stops the import.
 
-`tvops.ispositions` tells a list of trades by its header. `DataWindow`
+`tvops.ispositions` tells a list of trades or a history of orders by its
+header (`kind`). `DataWindow`
 accepts one dropped (`dragEnterEvent`, `dropEvent`), and the trades table
 sends the files dropped on it through `droppedops` (`opswin.dropped`)
 first. `opswin.serve`, started by `rb.py`, listens on the local socket
 `RoadBook-ops` for `{"operations": path}` from DayJournal, and `rb.py
 --operations path` (how DayJournal starts RoadBook) opens one at start;
-both go to `opswin.opened`. `tests/test_ops.py` checks the parsing, the
-window, drops and the socket, with a fake DayJournal in another process.
+both go to `opswin.opened`. The same socket takes DayJournal's Import
+Operations: `{"known": [ops]}` is answered with the trade each one is
+(`knownof`), and `{"import": [ops with "graph"], "setup"}` with what
+`importops` did (`added`, `known`, `saved`: it saves when the roadbook had
+nothing else unsaved); the ops are `tvops.todict`s, their times local.
+`rb.py --import file.json` (how DayJournal starts RoadBook to add them)
+goes to `importfile`. `tests/test_ops.py` checks the parsing, the window,
+drops and the socket, with a fake DayJournal in another process.
 
 ## The main window
 

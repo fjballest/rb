@@ -39,7 +39,11 @@ class OpsWindow(QDialog):
 		self.zonebox = QComboBox()
 		for z in tvops.ZONES:
 			self.zonebox.addItem(z or "this computer's time zone", z)
-		zone = tvops.guesszone(ops, djdata.folder())
+		try:
+			data = djdata.candles(djdata.folder(), *tvops.span(ops)) if ops and djdata.folder() else None
+		except (OSError, ValueError):
+			data = None
+		zone = tvops.guesszone(ops, data)
 		if zone is not None:
 			self.zonebox.setCurrentIndex(tvops.ZONES.index(zone))
 		self.zonebox.setToolTip("the time zone of the TradingView account the file was exported from"
@@ -233,13 +237,62 @@ class OpsWindow(QDialog):
 			self.dwin.statusBar().showMessage(msg + " Save to keep them.", 8000)
 
 	def add(self, t):
-		"""trade t into the roadbook and its table, its graphs copied to the roadbook"""
-		rb = self.rb
-		rb.defaultsfortrade(t)
-		for e in rb.storegraphs(t) if t.graf else []:
-			print(e)
-		self.dwin.tradestbl.model.insertRows(self.dwin.tradestbl.model.rowCount(), trade=t)
-		rb.dirty = True
+		add(self.dwin, t)
+
+def add(dwin, t):
+	"""trade t into the roadbook of dwin and its table, its graphs copied to the roadbook"""
+	rb = dwin.rb
+	rb.defaultsfortrade(t)
+	for e in rb.storegraphs(t) if t.graf else []:
+		print(e)
+	dwin.tradestbl.model.insertRows(dwin.tradestbl.model.rowCount(), trade=t)
+	rb.dirty = True
+
+def knownof(dwin, items):
+	"""for each operation of items (dicts, see tvops.todict, times local),
+	the number of its trade in the roadbook of dwin, or None"""
+	if dwin.rb is None:
+		return [None] * len(items)
+	out = []
+	for d in items:
+		have = tvops.known(tvops.totrade(tvops.fromdict(d), dwin.rb), dwin.rb.trades)
+		out.append(have.trade if have else None)
+	return out
+
+def importops(dwin, items, setup=None):
+	"""add the operations of items (dicts, see tvops.todict, times local,
+	each with its capture at "graph", if any) to the roadbook of dwin, those
+	it hasn't: {"added": [[number, trade]], "known": [[number, trade]],
+	"saved": whether it was saved (when it had nothing else unsaved), "error"}"""
+	rb = dwin.rb
+	if rb is None:
+		return {"error": "RoadBook has no roadbook open."}
+	clean = not rb.dirty
+	added, known = [], []
+	for d in items:
+		o = tvops.fromdict(d)
+		t = tvops.totrade(o, rb, setup or None)
+		have = tvops.known(t, rb.trades)
+		if have:
+			known.append([o.number, have.trade])
+			continue
+		t.trade = rb.nextId()
+		g = d.get("graph")
+		if g and os.path.exists(g):
+			t.graf = [g]
+		add(dwin, t)
+		added.append([o.number, t.trade])
+	saved = False
+	if added:
+		dwin.refreshnames()
+		dwin.dirtiedTrades()
+		if clean and rb.dir:
+			rb.save()
+			saved = True
+		dwin.updateTitle()
+		dwin.statusBar().showMessage(f"{len(added)} trades imported from DayJournal"
+			+ ("" if saved else ": Save to keep them"), 10000)
+	return {"added": added, "known": known, "saved": saved}
 
 def importoperations(dwin):
 	"""File ▸ Import Operations…: ask for the CSV and open the window to pick its trades"""
@@ -310,7 +363,16 @@ def serve(dwin):
 					r = json.loads(bytes(buf).split(b"\n")[0])
 				except ValueError:
 					r = None
-				s.write(b"ok\n")
+				if isinstance(r, dict) and isinstance(r.get("known"), list):	# answered at once, as JSON
+					answer = json.dumps({"known": knownof(dwin, r["known"])})
+				elif isinstance(r, dict) and isinstance(r.get("import"), list):
+					try:
+						answer = json.dumps(importops(dwin, r["import"], r.get("setup")))
+					except Exception as e:	# a bug: said, not hidden
+						answer = json.dumps({"error": f"RoadBook could not import them: {e}"})
+				else:
+					answer = "ok"
+				s.write((answer + "\n").encode("utf-8"))
 				s.flush()
 				s.disconnectFromServer()
 				if isinstance(r, dict) and isinstance(r.get("operations"), str):
@@ -318,6 +380,22 @@ def serve(dwin):
 			s.readyRead.connect(read)
 	srv.newConnection.connect(accept)
 	return srv
+
+IMPORTFLAG = "--import"
+
+def importfile(dwin, path):
+	"""import the operations in the JSON file at path ({"import": [...],
+	"setup": ...}, as sent on the socket), as DayJournal starts RoadBook to"""
+	import json
+	try:
+		with open(path, encoding="utf-8") as f:
+			r = json.load(f)
+		res = importops(dwin, r.get("import") or [], r.get("setup"))
+	except (OSError, ValueError) as e:
+		res = {"error": str(e)}
+	if res.get("error"):
+		QMessageBox.warning(dwin, "Import Operations", res["error"])
+	return res
 
 def opened(dwin, path):
 	"""open the list of trades at path, sent by DayJournal or given with --operations"""

@@ -189,5 +189,50 @@ for _ in range(50):
 	app.processEvents()
 	time.sleep(0.02)
 check(w.opswin is not None and w.opswin.path == ES and w.opswin.isVisible(), "a list sent by DayJournal opens to import")
+# the trades DayJournal picked: which it has, and those added with their captures
+OR = os.path.join(D, "orders.csv")
+with open(OR, "w", encoding="utf-8") as f:
+	f.write("Símbolo,Lado,Tipo,Cantidad,Precio límite,Precio stop,Precio de ejecución,Estado,Comisión,Hora de emisión,Hora de cierre,ID de orden\n"
+		"CME_MINI:MNQZ2026,Vender,Take Profit,2,26664.75,,,Canceladas,,2026-12-01 16:36:53,2026-12-01 16:37:05,3\n"
+		"CME_MINI:MNQZ2026,Vender,Stop Loss,2,,26515.5,26516.5,Ejecutadas,2,2026-12-01 16:36:48,2026-12-01 16:37:05,2\n"
+		"CME_MINI:MNQZ2026,Comprar,Mercado,2,,,26512,Ejecutadas,2,2026-12-01 16:36:44,2026-12-01 16:36:44,1\n")
+check(tvops.kind(OR) == "orders" and tvops.kind(ES) == "trades", "a history of orders told from a list of trades")
+ors, bad = tvops.read(OR)
+check(len(ors) == 1 and (ors[0].price, ors[0].exitprice, ors[0].stop, ors[0].target) == (26512, 26516.5, 26515.5, 26664.75),
+	"its trade, with its stop and target")
+t = tvops.totrade(ors[0], rb)
+check((t.pricestop, t.pricetp, t.tp, t.stop) == (26515.5, 26664.75, 4.5, 0.0), "made a trade with them")
+from PySide6.QtGui import QImage, QColor
+cap = os.path.join(D, "cap.png")
+img = QImage(330, 115, QImage.Format.Format_RGB32); img.fill(QColor("white")); img.save(cap)
+items = [dict(tvops.todict(ors[0]), graph=cap), tvops.todict(ops[1])]
+def ask(r):
+	s = QLocalSocket()
+	s.connectToServer(opswin.SERVER)
+	s.waitForConnected(1000)
+	s.write((json.dumps(r) + "\n").encode())
+	s.flush()
+	got = bytearray()
+	for _ in range(100):
+		app.processEvents()
+		got.extend(bytes(s.readAll()))
+		if b"\n" in got:
+			break
+		time.sleep(0.02)
+	return json.loads(bytes(got).decode())
+got = ask({"known": items})
+check(got["known"][0] is None and got["known"][1] == new[0].trade, "RoadBook says which ones it has")
+rb.save()
+n0 = len(rb.trades)
+got = ask({"import": items, "setup": "ICT"})
+t = rb.trades[-1]
+check(got["added"] == [[1, t.trade]] and got["known"] == [[2, new[0].trade]] and got["saved"] and len(rb.trades) == n0 + 1,
+	"those sent it hasn't are added, and saved: " + str(got))
+check(len(t.graf) == 1 and os.path.exists(t.graf[0]) and t.setup == "ICT" and t.pricestop == 26515.5 and not rb.dirty,
+	"with their captures, setup, stops and targets")
+J = os.path.join(D, "imp.json")
+json.dump({"import": [dict(tvops.todict(ors[0]), at="2026-12-02T10:00:00", exitat="2026-12-02T10:05:00")]}, open(J, "w"))
+res = opswin.importfile(w, J)
+check(len(res["added"]) == 1 and len(rb.trades) == n0 + 2, "or given in a file, as DayJournal starts it with")
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)
