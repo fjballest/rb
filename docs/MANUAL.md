@@ -280,7 +280,8 @@ list (empty for none), the size, the points out (the target, or the stop
 for a loss, as the trade form makes them from the entry and exit prices),
 its prices and its net result from the file, and a note with its symbol and
 number. With **Captures from DayJournal**, each one gets as its graph the
-multi-TF view DayJournal shows of it, with what you drew there; DayJournal
+multi-TF view DayJournal shows of it: its six panes as you left them,
+with what you drew there; DayJournal
 must be running, with the journal of the instrument (if it can't make one,
 the import stops there and says why). Save keeps them.
 
