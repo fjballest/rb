@@ -112,6 +112,22 @@ class Op:
 			return None
 		return round(self.dir * (self.exitprice - self.price), 6)
 
+def ispositions(path):
+	"""whether the file at path is a list of trades of TradingView, by its header"""
+	if not str(path).lower().endswith(".csv"):
+		return False
+	try:
+		with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
+			head = f.readline()
+	except OSError:
+		return False
+	try:
+		dialect = csv.Sniffer().sniff(head, delimiters=",;\t")
+	except csv.Error:
+		dialect = csv.excel
+	row = next(csv.reader([head], dialect), [])
+	return all(c in columns(row) for c in ("number", "type", "when", "price"))
+
 def read(path):
 	"""the operations of the CSV at path, in order of entry: ([Op], [why
 	rows were left out])"""

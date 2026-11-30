@@ -208,8 +208,16 @@ for DayJournal's answer: it saves its multi-TF view at the path and
 answers `ok` once it is saved), and adds it through `defaultsfortrade`,
 `storegraphs` (the PNG copied to `diarygraphs/`) and the trades model's
 `insertRows`; `refreshnames` and `dirtiedTrades` follow. The first
-capture that fails stops the import. `tests/test_ops.py` checks the
-parsing and the window, with a fake DayJournal in another process.
+capture that fails stops the import.
+
+`tvops.ispositions` tells a list of trades by its header. `DataWindow`
+accepts one dropped (`dragEnterEvent`, `dropEvent`), and the trades table
+sends the files dropped on it through `droppedops` (`opswin.dropped`)
+first. `opswin.serve`, started by `rb.py`, listens on the local socket
+`RoadBook-ops` for `{"operations": path}` from DayJournal, and `rb.py
+--operations path` (how DayJournal starts RoadBook) opens one at start;
+both go to `opswin.opened`. `tests/test_ops.py` checks the parsing, the
+window, drops and the socket, with a fake DayJournal in another process.
 
 ## The main window
 

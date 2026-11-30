@@ -291,6 +291,12 @@ days, the window starts with the one where the prices of the file are in
 the candles at their times (this computer's, usually). The trades take
 them in this computer's time, as the others.
 
+Instead of the menu, you can drop the file on the main window (or on the
+list of trades). Dropped on DayJournal, or picked there in **File ▸ Import
+Data…**, a list of trades comes here too, as DayJournal tells it apart from
+candles: RoadBook opens it in this window, and is started if it isn't
+running.
+
 ![A trade imported, with its multi-TF capture](img/import-ops.png)
 
 `python3 tvops.py operations.csv` lists the trades of a file without

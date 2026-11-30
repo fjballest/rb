@@ -170,5 +170,24 @@ check(len(rb.trades) == n0 + 2 and said and "not running" in said[0], "without D
 win.capbox.setChecked(False)
 win.importchecked()
 check(len(rb.trades) == n0 + 3 and rb.trades[-1].graf == [], "or imported without captures")
+check(tvops.ispositions(ES) and tvops.ispositions(EN) and not tvops.ispositions(bogus) and not tvops.ispositions(R),
+	"a list of trades told by its header")
+win.close()
+rest = opswin.dropped(w, [EN, bogus])
+check(rest == [bogus] and w.opswin is not None and w.opswin.path == EN and w.opswin.table.rowCount() == 1,
+	"dropped on the window, a list of trades opens to import, the rest is left")
+w.opswin.close()
+srv = opswin.serve(w)
+check(srv is not None and opswin.serve(w) is None, "RoadBook listens for DayJournal, once")
+from PySide6.QtNetwork import QLocalSocket
+s = QLocalSocket()
+s.connectToServer(opswin.SERVER)
+s.waitForConnected(1000)
+s.write((json.dumps({"operations": ES}) + "\n").encode())
+s.flush()
+for _ in range(50):
+	app.processEvents()
+	time.sleep(0.02)
+check(w.opswin is not None and w.opswin.path == ES and w.opswin.isVisible(), "a list sent by DayJournal opens to import")
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)
