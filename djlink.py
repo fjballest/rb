@@ -15,12 +15,13 @@ from datetime import datetime
 SERVER = "DayJournal-goto"
 APP = "DayJournal"
 
-def request(t, inst=None):
+def request(t, inst=None, **more):
 	"""the text sent for trade t, or None without a date and an entry time;
 	inst, its Instrument, gives the names it goes by. Times are the local
 	ones of the trade, sent as seconds since 1970; out, stop and tp are its
 	points out, to the stop and to the target, for DayJournal to find its
-	prices in its candles"""
+	prices in its candles. more are added to it: multitf (show it in the
+	multi-TF view), capture (a PNG to save that view at)"""
 	if t is None or t.datein is None or t.timein is None:
 		return None
 	at = datetime.combine(t.datein, t.timein).timestamp()
@@ -44,7 +45,7 @@ def request(t, inst=None):
 		"trade": t.trade, "out": num(t.out), "stop": num(t.stop), "tp": num(t.tp),
 		# its prices, when known, which DayJournal takes instead of inferring them
 		"price": num(getattr(t, "pricein", None)), "sl": num(getattr(t, "pricestop", None)),
-		"tpprice": num(getattr(t, "pricetp", None)), "exitprice": num(getattr(t, "priceout", None))})
+		"tpprice": num(getattr(t, "pricetp", None)), "exitprice": num(getattr(t, "priceout", None)), **more})
 
 def send(text, wait=1000):
 	"""text to the DayJournal running, if any: whether it got it"""
@@ -60,6 +61,41 @@ def send(text, wait=1000):
 	s.disconnectFromServer()
 	return True
 
+def ask(text, wait=120000):
+	"""text to the DayJournal running, waiting wait ms for its answer: the
+	answer, or None when none is running or it didn't answer"""
+	from PySide6.QtCore import QElapsedTimer
+	from PySide6.QtNetwork import QLocalSocket
+	s = QLocalSocket()
+	s.connectToServer(SERVER)
+	if not s.waitForConnected(1000):
+		return None
+	s.write((text + "\n").encode("utf-8"))
+	s.flush()
+	s.waitForBytesWritten(1000)
+	got = bytearray()
+	clock = QElapsedTimer()
+	clock.start()
+	while b"\n" not in got and clock.elapsed() < wait and s.state() == QLocalSocket.LocalSocketState.ConnectedState:
+		if s.waitForReadyRead(200):
+			got.extend(bytes(s.readAll()))
+	got.extend(bytes(s.readAll()))
+	s.abort()
+	return bytes(got).decode("utf-8", "replace").strip() if got else None
+
+def capture(t, inst, path, wait=120000):
+	"""have DayJournal save the multi-TF view of trade t, up to its exit,
+	at path: None when done, or why not"""
+	text = request(t, inst, multitf=True, capture=path)
+	if text is None:
+		return "The trade needs a date and an entry time."
+	got = ask(text, wait)
+	if got is None:
+		return f"{APP} is not running, or did not answer."
+	if got != "ok" or not os.path.exists(path):
+		return f"{APP} could not make it: is the journal of {t.instrument} open there, with data of that day?"
+	return None
+
 def command():
 	"""how to start DayJournal here: [program, args...], or None"""
 	if sys.platform == "darwin":
@@ -72,9 +108,9 @@ def command():
 			return [p]
 	return None
 
-def goto(t, inst=None):
-	"""show trade t in DayJournal: None when done, or why not"""
-	text = request(t, inst)
+def goto(t, inst=None, **more):
+	"""show trade t in DayJournal (more as for request): None when done, or why not"""
+	text = request(t, inst, **more)
 	if text is None:
 		return "The trade needs a date and an entry time."
 	if send(text):

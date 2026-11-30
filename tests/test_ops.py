@@ -1,0 +1,174 @@
+#
+# headless tests: QT_QPA_PLATFORM=offscreen python3 tests/test_ops.py
+# File ▸ Import Operations: TradingView's lists of trades read (tvops.py),
+# and the window that imports those checked, with captures that a fake
+# DayJournal makes, as the real one does (see link.py and multitf.py there).
+#
+import faulthandler
+faulthandler.dump_traceback_later(80, exit=True)
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
+os.environ["HOME"] = tempfile.mkdtemp()
+os.environ["TZ"] = "Europe/Madrid"
+time.tzset()
+from datetime import date, datetime, time as tm
+
+ok = True
+def check(c, what):
+	global ok
+	print(("ok " if c else "FAIL ") + what)
+	ok = ok and bool(c)
+
+import tvops
+
+D = tempfile.mkdtemp()
+ES = os.path.join(D, "es.csv")
+with open(ES, "w", encoding="utf-8") as f:
+	f.write("﻿Símbolo,Número de operación,Tipo,Fecha y hora,Núm. de orden,Señal,Precio,Tamaño (cant.),"
+		"Tamaño de la posición (valor),PyG netas EUR,Rentabilidad %,Comisión EUR,PyG acumuladas EUR,PyG acumuladas %\n"
+		'CME_MINI:MNQZ2026,1,Salida en largo,"27 nov 2026, 16:37",1,1,26516.5,2,96906.66,12.45,0.01,4,12.45,0.12\n'
+		'CME_MINI:MNQZ2026,1,Entrada en largo,"27 nov 2026, 16:36",2,2,26512,2,96906.66,12.45,0.01,4,12.45,0.12\n'
+		'CME_MINI:MNQZ2026,2,Salida en corto,"30 nov 2026, 08:43",3,3,27090.5,2,97054.69,238.71,0.2,4,251.16,2.5\n'
+		'CME_MINI:MNQZ2026,2,Entrada en corto,"30 nov 2026, 08:00",4,4,27156.75,2,97054.69,238.71,0.2,4,251.16,2.5\n'
+		'CME_MINI:MNQZ2026,3,Salida en largo,"30 nov 2026, 09:20",5,5,27050,1,97054.69,-25.1,-0.03,2,226.06,2.2\n'
+		'CME_MINI:MNQZ2026,3,Entrada en largo,"30 nov 2026, 09:17",6,6,27062.5,1,97054.69,-25.1,-0.03,2,226.06,2.2\n')
+EN = os.path.join(D, "en.csv")
+with open(EN, "w", encoding="utf-8") as f:
+	f.write("Trade #,Type,Signal,Date/Time,Price USD,Contracts,Profit USD\n"
+		"1,Exit short,x,2026-11-27 16:37,26500.25,1,10.5\n"
+		"1,Entry short,x,2026-11-27 16:30,26505.5,1,10.5\n")
+
+ops, bad = tvops.read(ES)
+check(len(ops) == 3 and not bad, "the Spanish list read: a trade of each entry and exit")
+o = ops[0]
+check((o.number, o.dir, o.at, o.price, o.exitat, o.exitprice, o.size, o.pnl) ==
+	(1, 1, datetime(2026, 11, 27, 16, 36), 26512.0, datetime(2026, 11, 27, 16, 37), 26516.5, 2, 12.45), "its entry and exit")
+check(ops[1].dir == -1 and ops[1].points() == 66.25 and ops[2].points() == -12.5, "the points of shorts and losses")
+en, bad = tvops.read(EN)
+check(len(en) == 1 and en[0].dir == -1 and en[0].points() == 5.25 and en[0].pnl == 10.5, "and an English one")
+check(tvops.root("CME_MINI:MNQZ2026") == "MNQ" and tvops.root("MNQ1!") == "MNQ" and tvops.root("FX:EURUSD") == "EURUSD",
+	"the instrument of a symbol")
+check(tvops.when("Nov 27, 2026, 4:37 PM") == datetime(2026, 11, 27, 16, 37) and tvops.when("27/11/2026 16:37") == datetime(2026, 11, 27, 16, 37),
+	"other ways of writing times")
+check(tvops.number("1.234,5") == 1234.5 and tvops.number("1,234.5") == 1234.5 and tvops.number("−3") == -3, "numbers")
+try:
+	bogus = os.path.join(D, "x.csv")
+	open(bogus, "w").write("a,b\n1,2\n")
+	tvops.read(bogus)
+	check(False, "not a list of trades refused")
+except ValueError:
+	check(True, "not a list of trades refused")
+check(tvops.tolocal(datetime(2026, 11, 27, 10, 36), "America/New_York") == datetime(2026, 11, 27, 16, 36),
+	"times of another zone made local ones")
+
+from PySide6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+import data
+from data import RoadBook
+import menus
+from PySide6.QtCore import QSettings
+menus.settings = lambda: QSettings(os.path.join(D, "rb.ini"), QSettings.Format.IniFormat)
+R = os.path.join(D, "rb")
+RoadBook.mknew(R)
+rb = RoadBook()
+rb.load(R)
+check(rb.findInstrument("MNQZ2026") is not None, "the new roadbook knows the micro Nasdaq: " + str(rb.instrumentname("MNQZ2026")))
+t = tvops.totrade(ops[1], rb, "ICT")
+check((t.instrument, t.setup, t.datein, t.timein, t.timeout, t.dir, t.lots, t.out, t.tp, t.stop, t.euros) ==
+	(rb.instrumentname("MNQ"), "ICT", date(2026, 11, 30), tm(8, 0), tm(8, 43), data.Dir.Short, 2, 66.25, 66.25, 0.0, 238.71),
+	"a trade made of one: " + str(t))
+check((t.pricein, t.priceout, t.pricetp, t.pricestop) == (27156.75, 27090.5, 27090.5, None), "with its prices")
+t3 = tvops.totrade(ops[2], rb)
+check(t3.tp == 0 and t3.stop == 12.5 and t3.euros == -25.1, "a loss stops out")
+
+# a fake DayJournal: it answers a capture with a PNG at the path asked
+fake = r'''
+import json, sys
+from PySide6.QtCore import QCoreApplication, QTimer
+from PySide6.QtGui import QGuiApplication, QImage, QColor
+from PySide6.QtNetwork import QLocalServer
+app = QGuiApplication([])
+QLocalServer.removeServer("DayJournal-goto")
+srv = QLocalServer()
+assert srv.listen("DayJournal-goto")
+log = open(sys.argv[1], "a")
+def accept():
+	while srv.hasPendingConnections():
+		s = srv.nextPendingConnection()
+		buf = bytearray()
+		def read(s=s, buf=buf):
+			buf.extend(bytes(s.readAll()))
+			if b"\n" in buf:
+				r = json.loads(bytes(buf).split(b"\n")[0])
+				log.write(json.dumps(r) + "\n"); log.flush()
+				if r.get("capture"):
+					img = QImage(330, 115, QImage.Format.Format_RGB32); img.fill(QColor("white"))
+					img.save(r["capture"])
+				s.write(b"ok\n"); s.flush(); s.disconnectFromServer()
+		s.readyRead.connect(read)
+srv.newConnection.connect(accept)
+QTimer.singleShot(60000, app.quit)
+app.exec()
+'''
+LOG = os.path.join(D, "dj.log")
+dj = subprocess.Popen([sys.executable, "-c", fake, LOG], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+import djlink
+for _ in range(100):
+	if djlink.ask("{}", 200) is not None:
+		break
+	time.sleep(0.1)
+
+from datawin import DataWindow
+import opswin
+w = DataWindow(app, [R])
+w.changedata(rb)
+w.show()
+n0 = len(rb.trades)
+win = opswin.openoperations(w, ES)
+app.processEvents()
+check(win is not None and win.table.rowCount() == 3, "the window lists them")
+win.table.setCurrentCell(1, 1)
+app.processEvents()
+time.sleep(0.3)
+reqs = [json.loads(l) for l in open(LOG)]
+check(reqs and reqs[-1].get("multitf") and reqs[-1]["trade"] == 2 and reqs[-1]["price"] == 27156.75 and reqs[-1]["dir"] == -1,
+	"going to one shows it in DayJournal's multi-TF view, with its prices")
+win.togglecurrent()
+win.table.setCurrentCell(2, 1)
+win.togglecurrent()
+check(win.checks() == [False, True, True], "Space checks them")
+win.setupbox.setEditText("ICT")
+win.importchecked()
+app.processEvents()
+new = rb.trades[n0:]
+check(len(new) == 2 and [t.timein for t in new] == [tm(8, 0), tm(9, 17)], "the two checked imported")
+check(all(len(t.graf) == 1 and os.path.dirname(t.graf[0]) == os.path.join(R, data.GRAPHSDIR) and os.path.exists(t.graf[0])
+	for t in new), "each with its capture, in the roadbook's graphs: " + str([t.graf for t in new]))
+caps = [json.loads(l) for l in open(LOG) if '"capture"' in l]
+check(len(caps) == 2 and all(c["multitf"] for c in caps) and caps[0]["trade"] == new[0].trade, "asked to DayJournal for each, by number")
+check(rb.dirty and rb.findSetup("ICT") is not None and new[0].setup == "ICT", "with the setup given, added to the roadbook")
+check(win.table.item(1, 10).text() == f"trade {new[0].trade}" and not (win.table.item(1, 0).flags() & opswin.Qt.ItemFlag.ItemIsUserCheckable),
+	"the window says the roadbook has them now")
+win.checkall(True)
+check(win.checks() == [True, False, False], "and they can't be checked again")
+dj.kill()
+dj.wait()
+win.capbox.setChecked(True)
+from PySide6.QtWidgets import QMessageBox
+said = []
+QMessageBox.warning = staticmethod(lambda *a, **k: said.append(a[2]))
+win.importchecked()
+check(len(rb.trades) == n0 + 2 and said and "not running" in said[0], "without DayJournal, nothing imported, and it says why")
+win.capbox.setChecked(False)
+win.importchecked()
+check(len(rb.trades) == n0 + 3 and rb.trades[-1].graf == [], "or imported without captures")
+print("ALL OK" if ok else "FAILED")
+sys.exit(0 if ok else 1)
