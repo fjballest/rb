@@ -72,6 +72,7 @@ downward: the data layer knows nothing about Qt widgets.
 |-------|------|---------------|
 | Entry | `rb.py` | finds roadbooks on disk, creates `DataWindow`, opens the last roadbook used |
 | Main window | `datawin.py` | `DataWindow` (docks, wiring, open and save), `TradeEdit` (trade form), `AccountEdit`, `FileDropLineEdit` |
+| | `opswin.py` | `OpsWindow`, File ▸ Import Operations: the trades of a list, shown in DayJournal as they are gone to and imported with its captures (`djlink.capture`) |
 | | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `QSettings`) |
 | | `backup.py` | daily backups in `<roadbook>.dump/YYMMDD/`: `makebackup`, `cleanup`, `restore` and `BackupDialog` |
 | | `icons.py` | inline SVG icons rendered to `QIcon` |
@@ -85,6 +86,7 @@ downward: the data layer knows nothing about Qt widgets.
 | | `find.py` | `FindReplaceDialog` |
 | | `plot.py`, `bar.py`, `stackbar.py`, `pie.py` | chart widgets built on Qt Charts |
 | Logic | `stats.py` | `Filter`, `StatTotals`, the per-day/week/setup/... aggregations and units |
+| | `tvops.py` | TradingView's lists of trades: `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English), `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 tvops.py file.csv` lists them |
 | | `graphocr.py` | `TradeOCR`: reads trade data from a chart screenshot (EasyOCR and OpenCV, loaded lazily) |
 | Data | `data.py` | the dataclasses, `RoadBook`, the `TABLES` description, graph file naming |
 | | `csv_mapper.py` | generic dataclass ↔ CSV mapping with atomic writes |
@@ -190,6 +192,24 @@ lists that older versions saved sorted by name.
 
 `RoadBook.mknew(dir)` writes the template files from `newdata.py`
 (`newdata.py` has CRLF line endings; keep them).
+
+### Importing operations
+
+`tvops.read` pairs the entry and exit rows of each trade number of a
+TradingView CSV into `Op`s, with their times naive as the file has them;
+`totrade(op, rb, setup, zone)` makes a `Trade` of one, its times moved from
+`zone` to local ones (`tolocal`), its `out`, `tp` or `stop` as `TradeEdit`
+makes them from entry and exit prices, its prices and `euros` (the net
+P&L). `OpsWindow` keeps the ops and checks; going to a row calls
+`djlink.goto(t, inst, multitf=True)`. Import Checked numbers each trade
+with `nextId`, asks DayJournal for its capture with `djlink.capture`
+(`request(..., multitf=True, capture=path)` sent with `ask`, which waits
+for DayJournal's answer: it saves its multi-TF view at the path and
+answers `ok` once it is saved), and adds it through `defaultsfortrade`,
+`storegraphs` (the PNG copied to `diarygraphs/`) and the trades model's
+`insertRows`; `refreshnames` and `dirtiedTrades` follow. The first
+capture that fails stops the import. `tests/test_ops.py` checks the
+parsing and the window, with a fake DayJournal in another process.
 
 ## The main window
 

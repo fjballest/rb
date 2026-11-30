@@ -1177,6 +1177,10 @@ class DataWindow(QMainWindow):
 		ts = list(self.rb.listedtrades())
 		self.inferprices(ts, f"the {len(ts)} trades listed")
 
+	def importoperations(self):
+		import opswin
+		self.opswin = opswin.importoperations(self)
+
 	def choosedayjournal(self):
 		import djdata
 		cur = djdata.folder()

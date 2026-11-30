@@ -14,16 +14,17 @@ directory of graphs. You can have several roadbooks and switch between them.
 2. [The main window](#the-main-window)
 3. [Trades](#trades)
 4. [Adding and editing a trade](#adding-and-editing-a-trade)
-5. [Setups, features, instruments and currencies](#setups-features-instruments-and-currencies)
-6. [Account](#account)
-7. [Find and replace](#find-and-replace)
-8. [The calendar](#the-calendar)
-9. [The graphics window](#the-graphics-window)
-10. [Filters](#filters)
-11. [Statistics](#statistics)
-12. [Saving, backups and the files on disk](#saving-backups-and-the-files-on-disk)
-13. [Help](#help)
-14. [Keyboard reference](#keyboard-reference)
+5. [Importing operations from TradingView](#importing-operations-from-tradingview)
+6. [Setups, features, instruments and currencies](#setups-features-instruments-and-currencies)
+7. [Account](#account)
+8. [Find and replace](#find-and-replace)
+9. [The calendar](#the-calendar)
+10. [The graphics window](#the-graphics-window)
+11. [Filters](#filters)
+12. [Statistics](#statistics)
+13. [Saving, backups and the files on disk](#saving-backups-and-the-files-on-disk)
+14. [Help](#help)
+15. [Keyboard reference](#keyboard-reference)
 
 ## Getting started
 
@@ -81,7 +82,7 @@ roadbooks' buttons keep their names.
 
 | Menu | Entries |
 |------|---------|
-| File | New Roadbook (⌘N), Open Roadbook (⌘O), Open Recent, Save (⌘S), Save As (⌘⇧S), Backups (⌘B), Move Dropped Captures to Trash, DayJournal Folder, Quit (⌘Q) |
+| File | New Roadbook (⌘N), Open Roadbook (⌘O), Open Recent, Save (⌘S), Save As (⌘⇧S), Backups (⌘B), Move Dropped Captures to Trash, Import Operations, DayJournal Folder, Quit (⌘Q) |
 | Edit | New Trade (⌘T), Edit Trade (⌘E), Delete Trade, Recompute Euros of Trade, Recompute Euros of Trades Listed, Infer Prices of Trade, Infer Prices of Trades Listed, Find and Replace (⌘F) |
 | View | one entry per tab (⌘1 to ⌘7), Expand or Collapse All Trades (⌘⇧E), Graphics (⌘G), Filter (⌘⇧F), Statistics, Toolbar, Side Panels |
 | Window | Minimize (⌘M), layouts for the windows shown (Tile ⌥⌘T), the windows shown |
@@ -256,6 +257,43 @@ already kept. If the copy can't be checked or the file can't be moved, it
 is left where it was and RoadBook says so. **File ▸ Move Dropped Captures to
 Trash** (on at first) turns this off. Paths typed in the graphs box are
 never moved. The trade itself is kept when you save the roadbook.
+
+## Importing operations from TradingView
+
+**File ▸ Import Operations…** reads the list of trades TradingView exports
+(the Strategy Tester's or paper trading's *List of trades ▸ Export*, in
+Spanish or English): a row for the entry and one for the exit of each
+trade, under its number. A window lists them, with their day, direction,
+entry and exit times and prices, points and result; those the roadbook has
+already (the same instrument, day, entry time and direction) say which
+trade they are, and can't be checked.
+
+Going to one (clicking it, the arrows, or **Previous** and **Next**) shows
+it in DayJournal, in its multi-TF view: h4 and h1 on the left, m15 and m1
+large in the middle, m5 and m3 on the right, every chart up to its exit,
+with the trade drawn as its position. You can draw on it there before
+importing it. **Space** checks the one selected (or click its box;
+**Check All** and **Check None**), and **Import Checked** adds those
+checked as new trades: the instrument from the symbol (`CME_MINI:MNQZ2026`
+is MNQ, that is the NASDAQ by its other names), the setup given above the
+list (empty for none), the size, the points out (the target, or the stop
+for a loss, as the trade form makes them from the entry and exit prices),
+its prices and its net result from the file, and a note with its symbol and
+number. With **Captures from DayJournal**, each one gets as its graph the
+multi-TF view DayJournal shows of it, with what you drew there; DayJournal
+must be running, with the journal of the instrument (if it can't make one,
+the import stops there and says why). Save keeps them.
+
+The times of the file are those of the TradingView account. **Times in**
+picks their time zone; when the DayJournal folder has candles of those
+days, the window starts with the one where the prices of the file are in
+the candles at their times (this computer's, usually). The trades take
+them in this computer's time, as the others.
+
+![A trade imported, with its multi-TF capture](img/import-ops.png)
+
+`python3 tvops.py operations.csv` lists the trades of a file without
+opening RoadBook.
 
 ## Setups, features, instruments and currencies
 
