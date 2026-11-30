@@ -241,5 +241,13 @@ got = ask({"import": [one], "setup": "ICT", "roadbook": rb.dir})
 t = rb.trades[-1]
 check(len(got["added"]) == 1 and t.setup == "Rebote" and t.notes == "entered late (TV#1)",
 	"each one with its own setup and notes")
+feats = [f for f in rb.features if not f.setups or "Rebote" in f.setups]
+check(feats, "the roadbook has features for the setup: " + str([f.feature for f in rb.features][:5]))
+f0, f1 = feats[0].feature, feats[-1].feature
+two = dict(one, at="2026-12-04T10:00:00", exitat="2026-12-04T10:05:00", notes=f"saw {f0} there", texts=f"{f1}\nOTE")
+got = ask({"import": [two], "roadbook": rb.dir})
+t = rb.trades[-1]
+check(len(got["added"]) == 1 and {f0, f1} <= set(t.has or ()),
+	"with the features AutoFeatures finds in its notes and in the texts drawn: " + str(t.has))
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)
