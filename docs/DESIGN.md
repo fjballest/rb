@@ -653,3 +653,8 @@ Show All Help Topics opens the guide with that search.
 | add a filter criterion | a field in `stats.Filter` and its check in `apply`, and a control in `FilterWindow.getFilter` |
 | add a menu entry or shortcut | `MainMenus.mkmenubar` |
 | change what a trade's colour means | `Trade.result`, which the table, groups and calendar all use |
+
+`opswin.importops` runs `featuresin` (AutoFeatures) on each item's `notes`
+and `texts` (the texts drawn in DayJournal) and adds what it finds to the
+trade's features. The `{"known"}` answer also has the `roadbook` open, so
+DayJournal sends to that one.

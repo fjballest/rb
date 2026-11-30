@@ -289,6 +289,10 @@ with what you drew there; DayJournal
 must be running, with the journal of the instrument (if it can't make one,
 the import stops there and says why). Save keeps them.
 
+A trade sent from DayJournal's Import Operations gets the features
+AutoFeatures finds in its notes and in the texts drawn on its charts there
+(text boxes, labels, fib sets such as OTE), for its setup.
+
 The times of the file are those of the TradingView account. **Times in**
 picks their time zone; when the DayJournal folder has candles of those
 days, the window starts with the one where the prices of the file are in

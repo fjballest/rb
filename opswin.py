@@ -264,8 +264,10 @@ def sameroadbook(a, b):
 
 def importops(dwin, items, setup=None, roadbook=None):
 	"""add the operations of items (dicts, see tvops.todict, times local,
-	each with its capture at "graph", if any, and maybe its own "setup" and
-	"notes") to the roadbook of dwin, those it hasn't: {"added": [[number,
+	each with its capture at "graph", if any, and maybe its own "setup",
+	"notes" and "texts", the texts drawn on its charts) to the roadbook of
+	dwin, those it hasn't, with the features AutoFeatures finds in its
+	notes and texts: {"added": [[number,
 	trade]], "known": [[number, trade]], "saved": whether it was saved (when
 	it had nothing else unsaved), "error"}; an error when roadbook, a
 	folder, is given and is not the one open"""
@@ -286,6 +288,9 @@ def importops(dwin, items, setup=None, roadbook=None):
 			known.append([o.number, have.trade])
 			continue
 		t.trade = rb.nextId()
+		found = rb.featuresin("\n".join(str(x) for x in (d.get("notes"), d.get("texts")) if x), t.setup)
+		if found:	# AutoFeatures, on its notes and the texts drawn on its charts
+			t.has = set(t.has or ()) | found
 		g = d.get("graph")
 		if g and os.path.exists(g):
 			t.graf = [g]
@@ -373,7 +378,7 @@ def serve(dwin):
 				except ValueError:
 					r = None
 				if isinstance(r, dict) and isinstance(r.get("known"), list):	# answered at once, as JSON
-					answer = json.dumps({"known": knownof(dwin, r["known"])})
+					answer = json.dumps({"known": knownof(dwin, r["known"]), "roadbook": dwin.rb.dir if dwin.rb else None})	# and the one open
 				elif isinstance(r, dict) and isinstance(r.get("import"), list):
 					try:
 						answer = json.dumps(importops(dwin, r["import"], r.get("setup"), r.get("roadbook")))
