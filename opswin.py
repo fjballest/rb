@@ -382,6 +382,7 @@ def serve(dwin):
 	return srv
 
 IMPORTFLAG = "--import"
+RBFLAG = "--roadbook"	# the roadbook to open, instead of the last one (DayJournal starts it so)
 
 def importfile(dwin, path):
 	"""import the operations in the JSON file at path ({"import": [...],
