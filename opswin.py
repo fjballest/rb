@@ -259,19 +259,28 @@ def knownof(dwin, items):
 		out.append(have.trade if have else None)
 	return out
 
-def importops(dwin, items, setup=None):
+def sameroadbook(a, b):
+	return os.path.realpath(os.path.expanduser(a)) == os.path.realpath(os.path.expanduser(b))
+
+def importops(dwin, items, setup=None, roadbook=None):
 	"""add the operations of items (dicts, see tvops.todict, times local,
-	each with its capture at "graph", if any) to the roadbook of dwin, those
-	it hasn't: {"added": [[number, trade]], "known": [[number, trade]],
-	"saved": whether it was saved (when it had nothing else unsaved), "error"}"""
+	each with its capture at "graph", if any, and maybe its own "setup" and
+	"notes") to the roadbook of dwin, those it hasn't: {"added": [[number,
+	trade]], "known": [[number, trade]], "saved": whether it was saved (when
+	it had nothing else unsaved), "error"}; an error when roadbook, a
+	folder, is given and is not the one open"""
 	rb = dwin.rb
 	if rb is None:
 		return {"error": "RoadBook has no roadbook open."}
+	if roadbook and rb.dir and not sameroadbook(roadbook, rb.dir):
+		return {"error": f"RoadBook has the roadbook {rb.dir} open, not {roadbook}: open that one there, or pick this one in DayJournal."}
 	clean = not rb.dirty
 	added, known = [], []
 	for d in items:
 		o = tvops.fromdict(d)
-		t = tvops.totrade(o, rb, setup or None)
+		t = tvops.totrade(o, rb, d.get("setup") or setup or None)
+		if d.get("notes"):	# written in DayJournal, before the line that tells where it came from
+			t.notes = str(d["notes"]).strip() + "\n" + t.notes
 		have = tvops.known(t, rb.trades)
 		if have:
 			known.append([o.number, have.trade])
@@ -367,7 +376,7 @@ def serve(dwin):
 					answer = json.dumps({"known": knownof(dwin, r["known"])})
 				elif isinstance(r, dict) and isinstance(r.get("import"), list):
 					try:
-						answer = json.dumps(importops(dwin, r["import"], r.get("setup")))
+						answer = json.dumps(importops(dwin, r["import"], r.get("setup"), r.get("roadbook")))
 					except Exception as e:	# a bug: said, not hidden
 						answer = json.dumps({"error": f"RoadBook could not import them: {e}"})
 				else:
@@ -391,7 +400,7 @@ def importfile(dwin, path):
 	try:
 		with open(path, encoding="utf-8") as f:
 			r = json.load(f)
-		res = importops(dwin, r.get("import") or [], r.get("setup"))
+		res = importops(dwin, r.get("import") or [], r.get("setup"))	# it was started with that roadbook
 	except (OSError, ValueError) as e:
 		res = {"error": str(e)}
 	if res.get("error"):

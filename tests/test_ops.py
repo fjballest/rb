@@ -234,5 +234,12 @@ J = os.path.join(D, "imp.json")
 json.dump({"import": [dict(tvops.todict(ors[0]), at="2026-12-02T10:00:00", exitat="2026-12-02T10:05:00")]}, open(J, "w"))
 res = opswin.importfile(w, J)
 check(len(res["added"]) == 1 and len(rb.trades) == n0 + 2, "or given in a file, as DayJournal starts it with")
+one = dict(tvops.todict(ors[0]), at="2026-12-03T10:00:00", exitat="2026-12-03T10:05:00", setup="Rebote", notes="entered late")
+got = ask({"import": [one], "roadbook": "/no/such/roadbook"})
+check(got.get("error") and len(rb.trades) == n0 + 2, "not for another roadbook than the one open: " + str(got.get("error")))
+got = ask({"import": [one], "setup": "ICT", "roadbook": rb.dir})
+t = rb.trades[-1]
+check(len(got["added"]) == 1 and t.setup == "Rebote" and t.notes.startswith("entered late\nTradingView"),
+	"each one with its own setup and notes")
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)
