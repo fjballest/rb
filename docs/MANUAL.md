@@ -281,7 +281,9 @@ importing it. **Space** checks the one selected (or click its box;
 checked as new trades: the instrument from the symbol (`CME_MINI:MNQZ2026`
 is MNQ, that is the NASDAQ by its other names), the setup given above the
 list (empty for none), the size, the points out (the target, or the stop
-for a loss, as the trade form makes them from the entry and exit prices),
+for a loss, as the trade form makes them from the entry and exit prices;
+a loss sent from DayJournal with its target keeps that target as its TP,
+the one it missed, and the trade form keeps a loss's TP as it is),
 its prices and its net result from the file, and a note with its symbol and
 number. With **Captures from DayJournal**, each one gets as its graph the
 multi-TF view DayJournal shows of it: its six panes as you left them,

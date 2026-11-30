@@ -88,6 +88,12 @@ check((t.instrument, t.setup, t.datein, t.timein, t.timeout, t.dir, t.lots, t.ou
 check((t.pricein, t.priceout, t.pricetp, t.pricestop) == (27156.75, 27090.5, 27090.5, None), "with its prices")
 t3 = tvops.totrade(ops[2], rb)
 check(t3.tp == 0 and t3.stop == 12.5 and t3.euros == -25.1, "a loss stops out")
+import dataclasses
+o3 = ops[2]
+lost = dataclasses.replace(o3, stop=o3.exitprice, target=o3.price + o3.dir * 25)
+t4 = tvops.totrade(lost, rb)
+check(t4.tp == 25 and t4.stop == 12.5 and t4.pricetp == lost.target and t4.pricestop == lost.stop,
+	"a loss with its stop and target given keeps the target it missed: " + str((t4.tp, t4.stop, t4.pricetp)))
 
 # a fake DayJournal: it answers a capture with a PNG at the path asked
 fake = r'''

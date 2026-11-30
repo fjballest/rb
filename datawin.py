@@ -463,8 +463,7 @@ class TradeEdit(QDialog):
 				if ptsstop != 0 and ptsstop > ptsin:
 					self.errors.setText("bad stop for long")
 					return None
-				if ptsout < ptsin:
-					t.tp = 0
+				if ptsout < ptsin:	# a loss: its TP stays the one it had (the target missed)
 					t.stop = ptsin-ptsout
 				else:
 					t.tp = ptsout - ptsin
@@ -475,8 +474,7 @@ class TradeEdit(QDialog):
 				if ptsstop != 0 and ptsstop < ptsin:
 					self.errors.setText("bad stop for short")
 					return None
-				if ptsout > ptsin:
-					t.tp = 0
+				if ptsout > ptsin:	# a loss: its TP stays the one it had
 					t.stop = ptsout - ptsin
 				else:
 					t.tp = ptsin - ptsout
