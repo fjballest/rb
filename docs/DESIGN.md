@@ -222,8 +222,7 @@ Operations: `{"known": [ops]}` is answered with the trade each one is
 (`knownof`), and `{"import": [ops with "graph"], "setup"}` with what
 `importops` did (`added`, `known`, `saved`: it saves when the roadbook had
 nothing else unsaved); the ops are `tvops.todict`s, their times local.
-Each item can bring its own `setup` and `notes` (put before the
-TradingView line of the notes), and the request a `roadbook`: when it is
+Each item can bring its own `setup` and `notes` (the notes end with `(TV#n)`), and the request a `roadbook`: when it is
 not the one open, `importops` answers an error and adds nothing.
 `rb.py [--roadbook dir] --import file.json` (how DayJournal starts RoadBook to add them, `--roadbook` opening that roadbook instead of the last one)
 goes to `importfile`. `tests/test_ops.py` checks the parsing, the window,

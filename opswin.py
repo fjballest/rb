@@ -279,8 +279,8 @@ def importops(dwin, items, setup=None, roadbook=None):
 	for d in items:
 		o = tvops.fromdict(d)
 		t = tvops.totrade(o, rb, d.get("setup") or setup or None)
-		if d.get("notes"):	# written in DayJournal, before the line that tells where it came from
-			t.notes = str(d["notes"]).strip() + "\n" + t.notes
+		if d.get("notes"):	# written in DayJournal, ended with where it came from
+			t.notes = str(d["notes"]).strip() + " " + t.notes
 		have = tvops.known(t, rb.trades)
 		if have:
 			known.append([o.number, have.trade])
