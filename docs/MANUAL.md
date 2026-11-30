@@ -260,10 +260,14 @@ never moved. The trade itself is kept when you save the roadbook.
 
 ## Importing operations from TradingView
 
-**File ▸ Import Operations…** reads the list of trades TradingView exports
-(the Strategy Tester's or paper trading's *List of trades ▸ Export*, in
-Spanish or English): a row for the entry and one for the exit of each
-trade, under its number. A window lists them, with their day, direction,
+**File ▸ Import Operations…** reads the trades of a CSV TradingView
+exports, in Spanish or English: the list of trades (the Strategy Tester's
+or paper trading's *List of trades ▸ Export*: a row for the entry and one
+for the exit of each trade, under its number), or paper trading's history
+of orders (*Order History ▸ Export*), which also has the stop and the
+target of each trade: the orders filled open and close each position, and
+the stop and the limit (or take profit) placed while it is open are its
+stop and its target, as they were last. A window lists them, with their day, direction,
 entry and exit times and prices, points and result; those the roadbook has
 already (the same instrument, day, entry time and direction) say which
 trade they are, and can't be checked.
@@ -292,10 +296,13 @@ the candles at their times (this computer's, usually). The trades take
 them in this computer's time, as the others.
 
 Instead of the menu, you can drop the file on the main window (or on the
-list of trades). Dropped on DayJournal, or picked there in **File ▸ Import
-Data…**, a list of trades comes here too, as DayJournal tells it apart from
-candles: RoadBook opens it in this window, and is started if it isn't
-running.
+list of trades).
+
+DayJournal has the same **File ▸ Import Operations** (see its manual),
+where you step through the trades in its multi-TF view without leaving it,
+and send those you pick here: RoadBook adds those it hasn't, each with its
+capture, and saves them when it had nothing else unsaved, without coming
+to the front (it is started if it isn't running).
 
 ![A trade imported, with its multi-TF capture](img/import-ops.png)
 
