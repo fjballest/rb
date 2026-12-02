@@ -1,5 +1,5 @@
 #
-# the user guide (docs/MANUAL.md) in a window of the application, with its
+# the user guide (doc/MANUAL.md) in a window of the application, with its
 # contents on the left and a search: Help ▸ User Guide
 #
 import os
@@ -31,7 +31,7 @@ def guidepath():
 	"""where MANUAL.md is: next to the program, or in its bundle"""
 	for base in (getattr(sys, "_MEIPASS", None), os.path.dirname(os.path.abspath(__file__))):
 		if base:
-			p = os.path.join(base, "docs", "MANUAL.md")
+			p = os.path.join(base, "doc", "MANUAL.md")
 			if os.path.exists(p):
 				return p
 	return None

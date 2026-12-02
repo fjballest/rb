@@ -7,9 +7,9 @@ Provided AS-IS
 
 RoadBook (rb) is a trading journal: it keeps your trades with their setup,
 features, notes and charts, and tells you which features make trades work.
-See near the end for a quick use guide, the [user manual](docs/MANUAL.md)
-for the details, and the [design document](docs/DESIGN.md) to find your way in the source.
-There are PDFs of both in `docs`.
+See near the end for a quick use guide, the [user manual](doc/MANUAL.md)
+for the details, and the [design document](doc/DESIGN.md) to find your way in the source.
+There are PDFs of both in `doc`.
 
 What it does:
 

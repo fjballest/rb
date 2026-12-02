@@ -62,8 +62,8 @@ without a display by setting `QT_QPA_PLATFORM=offscreen`, creating a
 `QApplication`, building the windows and calling their methods or sending
 events with `QtTest`.
 
-`sh docs/mkpdf.sh` makes the PDFs of these documents (pandoc and a headless
-Chrome or Chromium).
+`md2pdf` (the generic one in `~/bin`, see `~/bin/guide`) makes the PDF of
+each document in `doc`, next to it.
 
 ## Source map
 
@@ -620,9 +620,9 @@ the same on every platform.
 
 ## The user guide
 
-`helpwin.py` (the same in DayJournal) shows `docs/MANUAL.md` (`guidepath`:
+`helpwin.py` (the same in DayJournal) shows `doc/MANUAL.md` (`guidepath`:
 next to the program, or in the bundle, where `rb.spec`'s `datas` puts it with
-`docs/img`) in `HelpWindow`, opened by Help ▸ User Guide (`showguide`, one
+`doc/img`) in `HelpWindow`, opened by Help ▸ User Guide (`showguide`, one
 window, not owned by the main window). `sections` splits the markdown at its
 headings for the contents tree; a search keeps the sections whose text,
 without markup, has every word, marks every place found
