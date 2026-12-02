@@ -1,0 +1,109 @@
+#!/bin/sh
+# mkprj [-b] [dir]
+#
+# build a project's app and install it here: on macOS it goes to /Applications
+# in place of the old one, and the Dock icons of it (any copy: dist/, an old
+# one) open that one.
+#	-b	only build it
+#
+# The project is dir, else the git repo holding this script (a copy of it in
+# the project), else the git repo of the current directory.
+# What to build comes from the project's one *.spec (PyInstaller); the app is
+# the name its BUNDLE has. A file .prj in the project may set, as sh:
+#	spec=x.spec	app=X.app	build='command that leaves dist/X.app'
+#
+# The canonical copy is ~/bin/mkprj; projects keep a copy of it (cp ~/bin/mkprj .)
+set -e
+
+usage() { echo "usage: $0 [-b] [dir]" >&2; exit 2; }
+fail() { echo "mkprj: $*" >&2; exit 1; }
+
+buildonly=
+while getopts b o; do
+	case $o in
+	b) buildonly=y ;;
+	*) usage ;;
+	esac
+done
+shift $((OPTIND - 1))
+[ $# -le 1 ] || usage
+
+# the project
+here=$(cd "$(dirname "$0")" && pwd)
+if [ $# -eq 1 ]; then
+	cd "$1"
+elif git -C "$here" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	cd "$here"
+fi
+cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+# what to build
+spec= app= build=
+[ -f .prj ] && . ./.prj
+if [ -z "$spec" ]; then
+	set -- *.spec
+	[ $# -eq 1 ] && [ -f "$1" ] || fail "no single .spec in $(pwd): set spec= in .prj"
+	spec=$1
+fi
+[ -n "$app" ] || app=$(sed -n "/BUNDLE(/,/^)/s/.*name *= *['\"]\([^'\"]*\.app\)['\"].*/\1/p" "$spec" | head -1)
+[ -n "$app" ] || fail "no BUNDLE name in $spec: set app= in .prj"
+name=${app%.app}
+if [ -z "$build" ]; then
+	pyi=pyinstaller
+	[ -x .venv/bin/pyinstaller ] && pyi=.venv/bin/pyinstaller
+	build="$pyi --noconfirm $spec"
+fi
+echo "building $app in $(pwd): $build"
+eval "$build"
+
+if [ -n "$buildonly" ] || [ "$(uname)" != Darwin ]; then
+	echo "built dist/$app"
+	exit 0
+fi
+[ -d "dist/$app" ] || fail "no dist/$app after the build"
+
+# quit it if it is running, so the old one is not in use while replaced
+if pgrep -qf "/$app/Contents/MacOS/"; then
+	osascript -e "quit app \"$name\"" || true
+	sleep 2
+fi
+# copy next to the old one, then swap, so a failed copy leaves the old app
+rm -rf "/Applications/.$app.new"
+ditto "dist/$app" "/Applications/.$app.new"
+rm -rf "/Applications/$app"
+mv "/Applications/.$app.new" "/Applications/$app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/$app"
+
+# the Dock: tiles with its name or bundle id now point to /Applications
+tmp=$(mktemp)
+defaults export com.apple.dock "$tmp"
+if /usr/bin/python3 - "$tmp" "$app" <<'PY'
+import plistlib, sys
+from urllib.parse import unquote
+path, app = sys.argv[1], sys.argv[2]
+name = app[:-4]
+with open(path, "rb") as f:
+	d = plistlib.load(f)
+url = "file:///Applications/%s/" % app
+changed = False
+for t in d.get("persistent-apps", []):
+	td = t.get("tile-data", {})
+	fd = td.get("file-data", {})
+	old = unquote(fd.get("_CFURLString", ""))
+	if td.get("bundle-identifier") == name or td.get("file-label") == name or old.rstrip("/").endswith("/" + app):
+		if fd.get("_CFURLString") != url:
+			print("Dock:", old, "->", url)
+			fd["_CFURLString"], fd["_CFURLStringType"] = url, 15
+			td["file-data"] = fd
+			td.pop("book", None)	# a bookmark of the old place would win over the URL
+			changed = True
+with open(path, "wb") as f:
+	plistlib.dump(d, f)
+sys.exit(0 if changed else 1)
+PY
+then
+	defaults import com.apple.dock "$tmp"
+fi
+rm -f "$tmp"
+killall Dock	# it shows the new icon
+echo "installed /Applications/$app"

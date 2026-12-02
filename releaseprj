@@ -1,0 +1,174 @@
+#!/bin/bash
+# releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] notes.md [dir]
+#
+# make a GitHub release of a project: write the version to version.py, commit
+# and push it, run the release workflow, wait for it, check its downloads, and
+# set the release notes from notes.md, adding the paragraph about the
+# downloads when it is not there.
+#	-n	dry run: only check that the release can be made, and say what it does
+#	-i	then install it here (macOS): mkprj, next to this script
+#	-s vOLD	the release fixes vOLD, which loses its downloads
+# fixes bump the third number, new features the second
+#
+# The project is dir, else the git repo holding this script (a copy of it in
+# the project), else the git repo of the current directory.
+# The program name is the one *.spec's (dj.spec: dj), the app its BUNDLE name,
+# the workflow the one in .github/workflows run by hand (workflow_dispatch,
+# with an input "version"), the branch the default one. A file .prj in the
+# project may set, as sh: spec= app= prog= workflow= branch= assets=N
+# (downloads a release has, 3) versionfile= (version.py; none: "-")
+#
+# The canonical copy is ~/bin/releaseprj; projects keep a copy of it.
+set -e
+
+usage() { echo "usage: $0 [-n] [-i] [-s vOLD] vX.Y[.Z] notes.md [dir]" >&2; exit 2; }
+fail() { echo "releaseprj: $*" >&2; exit 1; }
+
+# options go anywhere, as in releaseprj vX.Y notes.md -i
+dry= install= old= args=()
+while [ $# -gt 0 ]; do
+	case $1 in
+	-n) dry=y ;;
+	-i) install=y ;;
+	-s) [ $# -ge 2 ] || usage; old=$2; shift ;;
+	-*) usage ;;
+	*) args+=("$1") ;;
+	esac
+	shift
+done
+[ ${#args[@]} -ge 2 ] && [ ${#args[@]} -le 3 ] || usage
+tag=${args[0]} notes=${args[1]}
+[[ $tag =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail "$tag is not a version like v2.6 or v2.6.1"
+[ -s "$notes" ] || fail "no notes in $notes"
+notes=$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")
+
+# the project
+here=$(cd "$(dirname "$0")" && pwd)
+if [ ${#args[@]} -eq 3 ]; then
+	cd "${args[2]}"
+elif git -C "$here" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	cd "$here"
+fi
+cd "$(git rev-parse --show-toplevel)" || fail "not in a git repo"
+
+spec= app= prog= workflow= branch= assets= versionfile=
+[ -f .prj ] && . ./.prj
+if [ -z "$spec" ]; then
+	specs=(*.spec)
+	[ ${#specs[@]} -eq 1 ] && [ -f "${specs[0]}" ] || fail "no single .spec in $(pwd): set spec= in .prj"
+	spec=${specs[0]}
+fi
+[ -n "$prog" ] || prog=$(basename "$spec" .spec)
+[ -n "$app" ] || app=$(sed -n "/BUNDLE(/,/^)/s/.*name *= *['\"]\([^'\"]*\.app\)['\"].*/\1/p" "$spec" | head -1)
+if [ -z "$workflow" ]; then
+	wfs=($(grep -l 'workflow_dispatch' .github/workflows/*.y*ml 2>/dev/null | xargs grep -l 'version' 2>/dev/null || true))
+	[ ${#wfs[@]} -eq 1 ] || fail "no single release workflow in .github/workflows: set workflow= in .prj"
+	workflow=$(basename "${wfs[0]}")
+fi
+if [ -z "$branch" ]; then
+	branch=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's,^origin/,,')
+	[ -n "$branch" ] || { git rev-parse -q --verify origin/main >/dev/null && branch=main || branch=master; }
+fi
+assets=${assets:-3}
+versionfile=${versionfile:-version.py}
+
+# owner/name from the remote, and only GitHub's REST API (gh api), which works
+# everywhere gh does
+repo=$(git remote get-url origin | sed -E 's,\.git$,,; s,.*[/:]([^/]+/[^/]+)$,\1,')
+release() { gh api "repos/$repo/releases/tags/$1" "${@:2}"; }
+
+# the release goes from the branch as it is on GitHub, with nothing left out
+[ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || fail "not on $branch"
+if [ -n "$dry" ]; then
+	git fetch -q origin "$branch"
+	[ "$(git rev-list --count "HEAD..origin/$branch")" -eq 0 ] ||
+		echo "releaseprj: $branch is behind origin/$branch: the release pulls it first" >&2
+else
+	git pull -q --ff-only
+fi
+git diff --quiet HEAD || fail "uncommitted changes:
+$(git status --short --untracked-files=no)"
+if release "$tag" >/dev/null 2>&1; then
+	fail "$repo already has a release $tag"
+fi
+if [ -n "$old" ]; then
+	release "$old" >/dev/null 2>&1 || fail "$repo has no release $old"
+fi
+gh api "repos/$repo/actions/workflows/$workflow" -q .state >/dev/null ||
+	fail "$repo has no workflow $workflow on GitHub"
+
+if [ -n "$dry" ]; then
+	cat <<EOF
+dry run: the release can be made. It would:
+	write ${tag#v} to $versionfile, commit and push it to $repo $branch
+	run $workflow for $tag and wait for $assets downloads ($prog-$tag-*)
+	set the notes of $tag from $notes
+EOF
+	[ -z "$old" ] || echo "	remove the downloads of $old"
+	[ -z "$install" ] || echo "	install $app here with $here/mkprj"
+	exit 0
+fi
+
+# the version About shows
+if [ "$versionfile" != - ]; then
+	cat > "$versionfile" <<EOF
+# the version of the release: the release workflow writes the one it
+# builds here; fixes bump the third number, new features the second
+VERSION = "${tag#v}"
+EOF
+	if ! git diff --quiet "$versionfile" 2>/dev/null || ! git ls-files --error-unmatch "$versionfile" >/dev/null 2>&1; then
+		git add "$versionfile"
+		git commit -q -m "${tag#v}" "$versionfile"
+		git push -q origin "$branch"
+		echo "pushed version ${tag#v}"
+	fi
+fi
+
+# run the workflow and find its run: one that was not there before
+runs="repos/$repo/actions/workflows/$workflow/runs?event=workflow_dispatch&per_page=5"
+before=$(gh api "$runs" -q '[.workflow_runs[].id]')
+gh api -X POST "repos/$repo/actions/workflows/$workflow/dispatches" -f "ref=$branch" -f "inputs[version]=$tag"
+run=
+for i in $(seq 30); do
+	sleep 3
+	run=$(gh api "$runs" -q "[.workflow_runs[] | select(.id as \$i | $before | index(\$i) | not)][0].id // empty")
+	[ -n "$run" ] && break
+done
+[ -n "$run" ] || fail "the workflow run did not show up"
+echo "building $tag: https://github.com/$repo/actions/runs/$run"
+while :; do
+	sleep 30
+	state=$(gh api "repos/$repo/actions/runs/$run" -q '.status + " " + (.conclusion // "")')
+	case $state in completed*) break ;; esac
+done
+[ "$state" = "completed success" ] ||
+	fail "the build ended ${state#completed }: https://github.com/$repo/actions/runs/$run"
+
+n=$(release "$tag" -q '.assets | length')
+[ "$n" -eq "$assets" ] || fail "release $tag has $n downloads, not $assets"
+
+# the notes, with the paragraph on what each download holds
+tmp=$(mktemp)
+cat "$notes" > "$tmp"
+if ! grep -q -- "-macos.zip" "$notes" && release "$tag" -q '.assets[].name' | grep -q -- "^$prog-$tag-macos.zip$"; then
+	cat >> "$tmp" <<EOF
+
+\`$prog-$tag-macos.zip\` holds the app ($app), \`$prog-$tag-linux.tar.gz\` and \`$prog-$tag-windows.zip\` a \`$prog\` folder with the program inside. On macOS the app is not signed: the first time, right click it and pick Open.
+EOF
+fi
+gh api -X PATCH "repos/$repo/releases/$(release "$tag" -q .id)" -F "body=@$tmp" >/dev/null
+rm -f "$tmp"
+echo "released https://github.com/$repo/releases/tag/$tag"
+
+# the release it fixes keeps its notes but not its downloads
+if [ -n "$old" ]; then
+	for a in $(release "$old" -q '.assets[].id'); do
+		gh api -X DELETE "repos/$repo/releases/assets/$a"
+	done
+	echo "removed the downloads of $old"
+fi
+
+if [ -n "$install" ]; then
+	[ "$(uname)" = Darwin ] || fail "-i installs on macOS only"
+	"$here/mkprj" .
+fi

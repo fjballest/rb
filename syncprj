@@ -1,0 +1,79 @@
+#!/bin/bash
+# syncprj [-I] [-r vX.Y[.Z] notes.md [-s vOLD] [-n]] [dir]
+#
+# sync a project with GitHub and install it here: pull (rebasing local commits
+# on top), push the commits GitHub does not have, then build and install the
+# app with mkprj.
+#	-I	do not build and install it
+#	-r vX.Y notes.md	then make the release vX.Y with releaseprj, and install
+#		that (releaseprj -i) instead of building twice; -s and -n go to releaseprj
+#		(with -n the sync is still done, but no release)
+# Uncommitted changes stay here, and are not pushed.
+#
+# The project is dir, else the git repo holding this script (a copy of it in
+# the project), else the git repo of the current directory.
+# mkprj and releaseprj are the ones next to this script.
+# The canonical copy is ~/bin/syncprj; projects keep a copy of it.
+set -e
+
+usage() { echo "usage: $0 [-I] [-r vX.Y[.Z] notes.md [-s vOLD] [-n]] [dir]" >&2; exit 2; }
+fail() { echo "syncprj: $*" >&2; exit 1; }
+
+noinstall= rel=() dir= tag=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-I) noinstall=y ;;
+	-r) [ $# -ge 3 ] || usage; [ -s "$3" ] || fail "no notes in $3"
+		tag=$2; rel+=("$2" "$(cd "$(dirname "$3")" && pwd)/$(basename "$3")"); shift 2 ;;
+	-s) [ $# -ge 2 ] || usage; rel+=(-s "$2"); shift ;;
+	-n) rel+=(-n) ;;
+	-*) usage ;;
+	*) [ -z "$dir" ] || usage; dir=$1 ;;
+	esac
+	shift
+done
+[ ${#rel[@]} -eq 0 ] || [ -n "$tag" ] || fail "-s and -n go with -r"
+
+# the project
+here=$(cd "$(dirname "$0")" && pwd)
+if [ -n "$dir" ]; then
+	cd "$dir"
+elif git -C "$here" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	cd "$here"
+fi
+cd "$(git rev-parse --show-toplevel)" || fail "not in a git repo"
+br=$(git rev-parse --abbrev-ref HEAD)
+[ "$br" != HEAD ] || fail "not on a branch"
+echo "syncing $(pwd) ($br)"
+
+# pull, keeping local commits on top and uncommitted changes in place
+if git rev-parse -q --verify "@{u}" >/dev/null 2>&1; then
+	git pull --rebase --autostash
+else
+	git fetch origin
+	if git rev-parse -q --verify "origin/$br" >/dev/null; then
+		git rebase --autostash "origin/$br"
+	fi
+fi
+
+# push what GitHub does not have
+if git rev-parse -q --verify "@{u}" >/dev/null 2>&1; then
+	n=$(git rev-list --count "@{u}..HEAD")
+	if [ "$n" -gt 0 ]; then
+		git push
+	else
+		echo "nothing to push"
+	fi
+else
+	git push -u origin "$br"
+fi
+if ! git diff --quiet HEAD; then
+	echo "syncprj: uncommitted changes stay here:"
+	git status --short --untracked-files=no
+fi
+
+if [ ${#rel[@]} -gt 0 ]; then
+	[ -n "$noinstall" ] || rel+=(-i)
+	exec "$here/releaseprj" "${rel[@]}" .
+fi
+[ -n "$noinstall" ] || exec "$here/mkprj" .
