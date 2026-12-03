@@ -54,6 +54,25 @@ NAVKEYS = {Qt.Key.Key_Left: "less", Qt.Key.Key_Right: "more", Qt.Key.Key_Up: "pr
 
 views = []	# the clones open (see ImageViewer.dup), so they are kept
 
+
+def asksave(parent, title, text, verb):
+	"""ask whether to save before verb (Quit, Open, ...): Save (save, then
+	verb), Discard (verb without saving) or Cancel, as QMessageBox buttons"""
+	qm = QMessageBox
+	box = qm(qm.Icon.Question, title, text, qm.StandardButton.Save | qm.StandardButton.Discard | qm.StandardButton.Cancel, parent)
+	box.setDefaultButton(qm.StandardButton.Save)
+	box.button(qm.StandardButton.Save).setText(f"Save && {verb}")
+	box.button(qm.StandardButton.Discard).setText(f"{verb} Without Saving")
+	box.exec()
+	r = box.standardButton(box.clickedButton()) if box.clickedButton() is not None else qm.StandardButton.Cancel
+	return r if r in (qm.StandardButton.Save, qm.StandardButton.Discard) else qm.StandardButton.Cancel
+
+def verbof(why):
+	"""the button word for asking before why: Quit for "quitting"..."""
+	w = why.split()[0] if why else ""
+	return {"quitting": "Quit", "opening": "Open", "closing": "Close", "copying": "Copy", "creating": "Create",
+		"backing": "Back Up"}.get(w, "Continue")
+
 class ImageViewer(QMainWindow):
 	moved = Signal(int)	# asks to show the next (+1) or previous (-1) trade
 	jumped = Signal(bool)	# asks to show the first (False) or last (True) trade
@@ -303,9 +322,8 @@ class ImageViewer(QMainWindow):
 			return True
 		n = len(self.pending)
 		qm = QMessageBox
-		r = qm.question(self, "Unsaved drawings",
-			f"The drawings of {n} graph{'s' if n > 1 else ''} are not saved. Save them before {why}?",
-			qm.StandardButton.Save | qm.StandardButton.Discard | qm.StandardButton.Cancel, qm.StandardButton.Save)
+		r = asksave(self, "Unsaved drawings",
+			f"The drawings of {n} graph{'s' if n > 1 else ''} are not saved. Save them before {why}?", verbof(why))
 		if r == qm.StandardButton.Cancel:
 			return False
 		if r == qm.StandardButton.Save:

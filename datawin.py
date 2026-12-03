@@ -671,7 +671,7 @@ class DataWindow(QMainWindow):
 
 	def newroadbook(self):
 		if self.rb and self.rb.dirty:
-			if not self.askuser('unsaved changed. sure to create another one?'):
+			if not self.keepchanges("Create"):
 				return
 		file_path, _ = QFileDialog.getSaveFileName(
 			self, "New Roadbook", tradedir(), "")
@@ -690,6 +690,24 @@ class DataWindow(QMainWindow):
 		self.changedata(rb)
 		self.updateTitle()
 
+	def keepchanges(self, verb):
+		"""ask what to do with the roadbook's unsaved changes before verb
+		(Quit, Open, Create): save them, drop them or cancel; False on cancel
+		or when saving fails"""
+		from imgwin import asksave
+		qm = QMessageBox
+		r = asksave(self, "Unsaved changes", "The roadbook has unsaved changes. Save them first?", verb)
+		if r == qm.StandardButton.Cancel:
+			return False
+		if r == qm.StandardButton.Save:
+			try:
+				self.saveroadbook()
+			except Exception as e:
+				QMessageBox.warning(self, "Failed to save", f"Failed to save: {e}")
+				return False
+			return not self.rb.dirty
+		return True
+
 	def askuser(self, msg):
 		qm = QMessageBox
 		r = qm.question(self, '', msg, qm.StandardButton.Yes, qm.StandardButton.No)
@@ -697,7 +715,7 @@ class DataWindow(QMainWindow):
 
 	def openroadbook1(self, s):
 		if self.rb and self.rb.dirty:
-			if not self.askuser('unsaved changed. sure to open another one?'):
+			if not self.keepchanges("Open"):
 				return
 		if not RoadBook.isRoadBook(s):
 			QMessageBox.warning(
@@ -712,7 +730,7 @@ class DataWindow(QMainWindow):
 
 	def openroadbook(self):
 		if self.rb and self.rb.dirty:
-			if not self.askuser('unsaved changed. sure to open another one?'):
+			if not self.keepchanges("Open"):
 				return
 		file_path = QFileDialog.getExistingDirectory(
 			self, "Open Roadbook", tradedir(), QFileDialog.Option.ShowDirsOnly)
@@ -1323,7 +1341,7 @@ class DataWindow(QMainWindow):
 				ev.ignore()
 				return
 		if self.rb and self.rb.dirty:
-			if not self.askuser('unsaved changed. sure to quit?'):
+			if not self.keepchanges("Quit"):
 				ev.ignore()
 				return
 		ev.accept()

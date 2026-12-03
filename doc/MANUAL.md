@@ -702,8 +702,10 @@ file. The previous version of each CSV is kept with a `~` suffix.
 ones) to another directory, and copies their graphs when the account's *Copy
 Graphs* is set. The open roadbook stays the same.
 
-RoadBook warns you before quitting or opening another roadbook with unsaved
-changes.
+RoadBook asks before quitting, or opening or creating another roadbook,
+with unsaved changes: **Save & Quit** (or **Save & Open**, **Save & Create**)
+saves them first, **Quit Without Saving** drops them, and **Cancel** stays.
+Unsaved drawings on the graphs are asked about the same way.
 
 ### Backups
 
