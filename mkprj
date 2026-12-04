@@ -49,9 +49,7 @@ fi
 [ -n "$app" ] || fail "no BUNDLE name in $spec: set app= in .prj"
 name=${app%.app}
 if [ -z "$build" ]; then
-	pyi=pyinstaller
-	[ -x .venv/bin/pyinstaller ] && pyi=.venv/bin/pyinstaller
-	build="$pyi --noconfirm $spec"
+	build="python3 -m PyInstaller --noconfirm $spec"
 fi
 echo "building $app in $(pwd): $build"
 eval "$build"
@@ -77,7 +75,7 @@ mv "/Applications/.$app.new" "/Applications/$app"
 # the Dock: tiles with its name or bundle id now point to /Applications
 tmp=$(mktemp)
 defaults export com.apple.dock "$tmp"
-if /usr/bin/python3 - "$tmp" "$app" <<'PY'
+if python3 - "$tmp" "$app" <<'PY'
 import plistlib, sys
 from urllib.parse import unquote
 path, app = sys.argv[1], sys.argv[2]
