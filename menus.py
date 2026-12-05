@@ -15,6 +15,7 @@ from icons import icon
 from winlayout import windowmenu
 from version import VERSION
 from helpwin import addtopics, showguide
+from upath import showpath, samepath, uniqpaths
 
 RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button
@@ -26,37 +27,6 @@ def trashdropped():
 	"""whether the captures dropped on a trade go to the Trash once copied
 	into the roadbook (File ▸ Move Dropped Captures to Trash)"""
 	return settings().value("trashdropped", True) not in (False, "false")
-
-def showpath(p):
-	"""p as shown and kept in the recent list: a full path, and /u/... rather
-	than $HOME/u/... when both are the same place (a symbolic link)"""
-	p = os.path.abspath(os.path.expanduser(p))
-	hu = os.path.join(os.path.expanduser("~"), "u")
-	if p == hu or p.startswith(hu + os.sep):
-		alt = "/u" + p[len(hu):]
-		try:
-			if os.path.samefile(alt, p):
-				return alt
-		except OSError:
-			pass
-	return p
-
-def samepath(a, b):
-	"""whether paths a and b are the same place, symbolic links resolved"""
-	return os.path.realpath(a) == os.path.realpath(b)
-
-def uniqpaths(paths):
-	"""paths as shown (showpath), without those that are the same place as
-	one before them (through symbolic links)"""
-	seen = set()
-	out = []
-	for p in paths:
-		p = showpath(p)
-		k = os.path.realpath(p)
-		if k not in seen:
-			seen.add(k)
-			out.append(p)
-	return out
 
 def recentrbs():
 	"""recently used roadbook directories, newest first, each once"""

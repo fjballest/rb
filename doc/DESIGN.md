@@ -615,8 +615,10 @@ Recent roadbooks are stored with `QSettings("pylg", "RoadBook")` under
 `DataWindow.changedata`; `updaterecent` rebuilds the toolbar's roadbook
 buttons, and the recent menu is filled each time it opens. `rb.py` opens the
 first recent roadbook that still exists. `uniqpaths` keeps each place once
-(symbolic links resolved with `realpath`) and `showpath` shows `/u/...`
-instead of `$HOME/u/...` when both are the same directory.
+(symbolic links resolved with `realpath`). `upath.py` (the same file as
+DayJournal's) has `showpath`, which every path shown goes through: `/u/...`
+instead of `$HOME/u/...` when both are the same directory. `RoadBook.load`
+keeps the directory and the graphs' paths that way.
 
 In the trades table a double click opens the graphics window and a long
 press (`DTableView.setholdedit`, the style's press and hold interval, at

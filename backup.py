@@ -4,6 +4,7 @@
 # images with the same layout they have in the roadbook
 #
 import os
+from upath import showpath
 import re
 import shutil
 from datetime import date
@@ -113,7 +114,7 @@ class BackupDialog(QDialog):
 		self.setWindowTitle("Backups")
 		self.setMinimumWidth(460)
 
-		where = QLabel(f"Backups of <b>{self.rbdir}</b> go in<br><b>{dumpdir(self.rbdir)}</b>, "
+		where = QLabel(f"Backups of <b>{showpath(self.rbdir)}</b> go in<br><b>{showpath(dumpdir(self.rbdir))}</b>, "
 			"one per day.")
 		where.setWordWrap(True)
 		where.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

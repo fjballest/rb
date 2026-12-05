@@ -28,6 +28,7 @@ from calwin import TradeCalendar, daysign, tradeorder
 from filterwin import FilterWindow, TextFilterEdit
 import imgwin
 from imgwin import ImageViewer
+from upath import showpath
 from menus import MainMenus, addrecent, trashdropped
 from backup import BackupDialog
 from objtbl import ObjectTable
@@ -208,7 +209,7 @@ class TradeEdit(QDialog):
 		self.grafbox.dropped.connect(self.adddropped)
 		self.grafbox.setPlaceholderText("drop your PNGs into this form")
 		if t and t.graf is not None and len(t.graf) > 0:
-			self.grafbox.setText(';'.join(t.graf))
+			self.grafbox.setText(';'.join(map(showpath, t.graf)))
 
 		self.notesbox = mkintxt("your notes", t.notes if t else None)
 
@@ -344,7 +345,7 @@ class TradeEdit(QDialog):
 			paths, self.tOCR = self.ocrbest(paths)
 			if self.tOCR is not None:
 				self.pnginfo()
-		self.grafbox.setText(';'.join(old + paths))
+		self.grafbox.setText(';'.join(map(showpath, old + paths)))
 		self.filltags()
 
 	def pnginfo(self):
@@ -978,9 +979,9 @@ class DataWindow(QMainWindow):
 			self.menus.save.setEnabled(bool(self.rb and self.rb.dir))
 			self.menus.backup.setEnabled(bool(self.rb and self.rb.dir))
 		if self.rb and self.rb.dirty and self.rb.dir:
-			self.setWindowTitle(f"RoadBook {self.rb.dir} (unsaved)")
+			self.setWindowTitle(f"RoadBook {showpath(self.rb.dir)} (unsaved)")
 		elif self.rb and self.rb.dir:
-			self.setWindowTitle(f"RoadBook {self.rb.dir}")
+			self.setWindowTitle(f"RoadBook {showpath(self.rb.dir)}")
 		elif self.rb:
 			self.setWindowTitle("RoadBook")
 		else:

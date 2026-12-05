@@ -12,6 +12,7 @@ import sys
 import shutil
 from csv_mapper import load_objects_from_csv,write_objects_to_csv
 
+from upath import showpath
 from newdata import NEWACCOUNT, NEWCURRENCIES, NEWFEATURES, NEWINSTRUMENTS, NEWSETUPS, NEWTRADES
 
 UDIRS = ("/u", "~/u")	# where the trade directory is, when there is one
@@ -970,7 +971,7 @@ class RoadBook:
 			dirpath = self.dir
 		if dirpath is None:
 			raise ValueError("no directory set")
-		self.dir = dirpath
+		self.dir = showpath(dirpath)	# /u/... rather than $HOME/u/..., as shown
 		errs = self.loadaccount()
 		for tbl in TABLES:
 			errs += self.loadtable(tbl)
@@ -1075,7 +1076,7 @@ class RoadBook:
 		if tbl.attr == "trades":
 			for t in objs:
 				if t.graf:
-					t.graf = [absto(g, self.dir) for g in t.graf]
+					t.graf = [showpath(absto(g, self.dir)) for g in t.graf]
 		objs = sorted(self.named(tbl, objs), key=tbl.key)
 		setattr(self, tbl.attr, objs)
 		if tbl.attr == "instruments":

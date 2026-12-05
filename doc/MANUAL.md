@@ -57,8 +57,9 @@ example trade once you add your own.
   Backup,
   followed by a button for each of your most recent roadbooks. The one that
   is open is highlighted. Click another one to switch. A roadbook reached
-  through a symbolic link is listed once, and when it is both in
-  `$HOME/u/...` and `/u/...` the `/u/...` path is the one shown.
+  through a symbolic link is listed once. Everywhere RoadBook shows a path
+  (window titles, the toolbar, the trade form, Backups), a place that is
+  both `$HOME/u/...` and `/u/...` is shown as the shorter `/u/...`.
 - **Left tabs**: Trades, Calendar, Setups, Features, Instruments,
   Currencies and Account.
 - **Right panels**:

@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction, QIcon, QKeySequence, QPalette
 from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QTimer, Signal
 import json
 import os
+from upath import showpath
 import sys
 
 from data import canonlist
@@ -181,7 +182,7 @@ class ImageViewer(QMainWindow):
 		QTimer.singleShot(0, self.enable_fit_mode)
 
 	def updateTitle(self):
-		t = ("View " if self.clone else "Trade ") + self.file_path
+		t = ("View " if self.clone else "Trade ") + showpath(self.file_path)
 		if len(self.files) >= 2:
 			t += f" ({self.fileno+1} of {len(self.files)})"
 		if self.pending:
@@ -310,7 +311,7 @@ class ImageViewer(QMainWindow):
 				self.pending.pop(path)
 			except OSError as x:
 				ok = False
-				QMessageBox.warning(self, "Save", f"Can't save the drawing of {path}: {x}")
+				QMessageBox.warning(self, "Save", f"Can't save the drawing of {showpath(path)}: {x}")
 		self.updateTitle()
 		return ok
 
