@@ -113,7 +113,7 @@ CSV column order.
 | `Instrument` | `instrument` | `aka`: a list of expressions for other names (`MNQ*`, `*nasdaq*`, see `akapattern`; `DEFAULTAKA` for NASDAQ, DAX and SP500 when empty), `currency`, `pipmoney` (money per point), `scale` (to normalize points), and other per-instrument numbers |
 | `Setup` | `setup` | name and description |
 | `Feature` | `feature` | `setups`: the setups it applies to, empty means all; `aka`: a list of other names (the `AKA` column, optional in the CSV) |
-| `Trade` | `trade` (number) | instrument, setup, date and times, `dir`, `lots`, `tp`, `stop`, `out` (points), `euros`, `graf` (list of graph paths, primary first), `notes`, `has` (set of feature names) |
+| `Trade` | `trade` (number) | instrument, setup, date and times, `dir`, `lots`, `tp`, `stop`, `out` (points), `euros`, `graf` (list of graph paths, primary first; full paths in memory, written relative to the roadbook directory when inside it, see `relto`/`absto` in `data.py`), `notes`, `has` (set of feature names) |
 | `Trade1` | | the version 1 trade format, converted with `Trade.old2new` on load |
 
 Trades reach the roadbook through `t.rb` (set after loading), which they use
@@ -614,7 +614,13 @@ Recent roadbooks are stored with `QSettings("pylg", "RoadBook")` under
 `recent` (newest first, at most 10). `addrecent` is called from
 `DataWindow.changedata`; `updaterecent` rebuilds the toolbar's roadbook
 buttons, and the recent menu is filled each time it opens. `rb.py` opens the
-first recent roadbook that still exists.
+first recent roadbook that still exists. `uniqpaths` keeps each place once
+(symbolic links resolved with `realpath`) and `showpath` shows `/u/...`
+instead of `$HOME/u/...` when both are the same directory.
+
+In the trades table a double click opens the graphics window and a long
+press (`DTableView.setholdedit`, the style's press and hold interval, at
+least a double click interval) edits the cell; typing also edits it.
 
 Icons are SVG strings in `icons.py` rendered by `QSvgRenderer`, so they look
 the same on every platform.

@@ -27,16 +27,46 @@ def trashdropped():
 	into the roadbook (File ▸ Move Dropped Captures to Trash)"""
 	return settings().value("trashdropped", True) not in (False, "false")
 
+def showpath(p):
+	"""p as shown and kept in the recent list: a full path, and /u/... rather
+	than $HOME/u/... when both are the same place (a symbolic link)"""
+	p = os.path.abspath(os.path.expanduser(p))
+	hu = os.path.join(os.path.expanduser("~"), "u")
+	if p == hu or p.startswith(hu + os.sep):
+		alt = "/u" + p[len(hu):]
+		try:
+			if os.path.samefile(alt, p):
+				return alt
+		except OSError:
+			pass
+	return p
+
+def samepath(a, b):
+	"""whether paths a and b are the same place, symbolic links resolved"""
+	return os.path.realpath(a) == os.path.realpath(b)
+
+def uniqpaths(paths):
+	"""paths as shown (showpath), without those that are the same place as
+	one before them (through symbolic links)"""
+	seen = set()
+	out = []
+	for p in paths:
+		p = showpath(p)
+		k = os.path.realpath(p)
+		if k not in seen:
+			seen.add(k)
+			out.append(p)
+	return out
+
 def recentrbs():
-	"""recently used roadbook directories, newest first"""
+	"""recently used roadbook directories, newest first, each once"""
 	v = settings().value("recent", [])
 	if isinstance(v, str):
 		v = [v]
-	return [p for p in (v or []) if p]
+	return uniqpaths(p for p in (v or []) if p)
 
 def addrecent(path):
-	path = os.path.abspath(path)
-	l = [path] + [p for p in recentrbs() if p != path]
+	l = uniqpaths([path] + recentrbs())
 	settings().setValue("recent", l[:RECENTMAX])
 
 def clearrecent():
@@ -227,12 +257,7 @@ class MainMenus:
 
 	def candidates(self):
 		"""roadbooks to offer: recent ones first, then those found on disk"""
-		l = [p for p in recentrbs() if RoadBook.isRoadBook(p)]
-		for p in self.located:
-			p = os.path.abspath(p)
-			if p not in l:
-				l.append(p)
-		return l
+		return uniqpaths([p for p in recentrbs() if RoadBook.isRoadBook(p)] + list(self.located))
 
 	def updaterecent(self):
 		"""a button for each of the most recent roadbooks, the open one checked"""
@@ -241,14 +266,14 @@ class MainMenus:
 			self.toolbar.removeAction(a)
 			self.quickgroup.removeAction(a)
 		self.quick = []
-		cur = os.path.abspath(d.rb.dir) if d.rb and d.rb.dir else None
+		cur = os.path.realpath(d.rb.dir) if d.rb and d.rb.dir else None
 		paths = self.candidates()[:QUICKMAX]
 		for p in paths:
 			a = QAction(icon("book"), rbname(p, paths), d)
 			a.setToolTip(f"open {p}")
 			a.setStatusTip(f"open {p}")
 			a.setCheckable(True)
-			a.setChecked(p == cur)
+			a.setChecked(os.path.realpath(p) == cur)
 			a.triggered.connect(lambda _=False, p=p: self.openrecent(p))
 			self.quickgroup.addAction(a)
 			self.toolbar.addAction(a)

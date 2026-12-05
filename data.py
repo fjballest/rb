@@ -54,6 +54,25 @@ def graphindex(path: str) -> int:
 	m = re.search(r"\.(\d+)\.png$", path, re.IGNORECASE)
 	return int(m.group(1)) if m else 0
 
+def inside(p: str, d: str) -> bool:
+	"""whether path p is d or inside directory d, symbolic links resolved"""
+	rp, rd = os.path.realpath(p), os.path.realpath(d)
+	return rp == rd or rp.startswith(rd.rstrip(os.sep) + os.sep)
+
+def relto(p: str, d: str) -> str:
+	"""p as stored in the roadbook at d: relative to d when it is inside it,
+	so the roadbook keeps working when moved; as it is otherwise"""
+	if not p or not d or not os.path.isabs(p) or not inside(p, d):
+		return p
+	return os.path.relpath(os.path.realpath(p), os.path.realpath(d))
+
+def absto(p: str, d: str) -> str:
+	"""p as stored in the roadbook at d made a full path: relative ones are
+	relative to d; full ones (older roadbooks) are kept"""
+	if not p or not d or os.path.isabs(p):
+		return p
+	return os.path.normpath(os.path.join(d, p))
+
 def canonlist(l):
 	"""graphs in their right order: the primary one first.
 	Roadbooks saved by older versions have the list sorted by name,
@@ -548,6 +567,7 @@ class RoadBook:
 		self.currencies = currencies
 		self.account = Account()
 		self.dir = None
+		self.savingto = False	# saving as another roadbook (see save)
 		self.maxid = 0
 		self.dirty = False
 		self._defaults()
@@ -970,6 +990,7 @@ class RoadBook:
 			self.dir = dirpath
 		saved = self.dir
 		self.dir = dirpath
+		self.savingto = savingas
 		gdir = os.path.join(dirpath, GRAPHSDIR)
 		try:
 			os.makedirs(gdir, exist_ok = True)
@@ -982,6 +1003,7 @@ class RoadBook:
 				self.savegraphs(filtered=filtered)
 		finally:
 			self.dir = saved
+			self.savingto = False
 
 	@staticmethod
 	def isRoadBook(path: str) ->bool:
@@ -1050,6 +1072,10 @@ class RoadBook:
 			self.account.version = VERSION
 			if oldtrades:
 				objs = [Trade.old2new(t) for t in objs]
+		if tbl.attr == "trades":
+			for t in objs:
+				if t.graf:
+					t.graf = [absto(g, self.dir) for g in t.graf]
 		objs = sorted(self.named(tbl, objs), key=tbl.key)
 		setattr(self, tbl.attr, objs)
 		if tbl.attr == "instruments":
@@ -1076,7 +1102,24 @@ class RoadBook:
 			if filtered and self.filteredtrades:
 				objs = self.filteredtrades
 			self.findgraphs(objs)
+			kept = [t.graf for t in objs]
+			try:
+				for t in objs:
+					t.graf = [self.storedgraph(t, i, g) for i, g in enumerate(t.graf or [])]
+				write_objects_to_csv(fname, objs, tbl.cls, tbl.renames)
+			finally:
+				for t, g in zip(objs, kept):
+					t.graf = g
+			return
 		write_objects_to_csv(fname, objs, tbl.cls, tbl.renames)
+
+	def storedgraph(self, t, i: int, g: str) -> str:
+		"""graph g, the i-th of t, as written in the trades file: relative to
+		the roadbook directory when it is in it (or will be copied to it, when
+		saving as another roadbook that copies its graphs)"""
+		if self.savingto and self.account and self.account.copygraphs and g and os.path.exists(g):
+			g = self.mkgraphpath(t, i)
+		return relto(g, self.dir)
 
 	def storegraphs(self, t) -> list[str]:
 		"""copy the graphs of t that are not yet in the roadbook graphs

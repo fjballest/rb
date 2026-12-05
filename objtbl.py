@@ -14,7 +14,7 @@ from find import FindReplaceDialog
 
 from PySide6.QtWidgets import (
 	QWidget, QVBoxLayout, QHBoxLayout, QTableView,
-	QPushButton, QToolButton
+	QPushButton, QToolButton, QAbstractItemView
 )
 from PySide6.QtCore import QTimer, Signal, QPersistentModelIndex
 from winlayout import narrow
@@ -625,6 +625,53 @@ class DTableView(QTableView):
 		self.setDropIndicatorShown(True)
 		self.drop = drop
 		self.corner = None	# a widget kept over the top left corner
+		self.holdedit = False	# a long press edits a cell (not a double click)
+		self.held = None	# the cell pressed, while waiting to edit it
+		self.holdpos = None
+		self.holdtimer = QTimer(self)
+		self.holdtimer.setSingleShot(True)
+		self.holdtimer.timeout.connect(self.holddone)
+
+	def setholdedit(self):
+		"""edit cells by pressing on them for a while, leaving the double
+		click for something else (see ObjectTable's doubleclicked)"""
+		self.holdedit = True
+		self.setEditTriggers(QAbstractItemView.EditTrigger.EditKeyPressed |
+			QAbstractItemView.EditTrigger.AnyKeyPressed)
+		hold = QApplication.styleHints().mousePressAndHoldInterval()
+		self.holdtimer.setInterval(max(hold, QApplication.doubleClickInterval() + 100))
+
+	def mousePressEvent(self, ev):
+		super().mousePressEvent(ev)
+		if self.holdedit and ev.button() == Qt.MouseButton.LeftButton:
+			ix = self.indexAt(ev.position().toPoint())
+			if ix.isValid() and ix.flags() & Qt.ItemFlag.ItemIsEditable:
+				self.held, self.holdpos = QPersistentModelIndex(ix), ev.position().toPoint()
+				self.holdtimer.start()
+
+	def mouseMoveEvent(self, ev):
+		if self.held is not None and (ev.position().toPoint() - self.holdpos).manhattanLength() > QApplication.startDragDistance():
+			self.stophold()
+		super().mouseMoveEvent(ev)
+
+	def mouseReleaseEvent(self, ev):
+		self.stophold()
+		super().mouseReleaseEvent(ev)
+
+	def mouseDoubleClickEvent(self, ev):
+		self.stophold()
+		super().mouseDoubleClickEvent(ev)
+
+	def stophold(self):
+		self.holdtimer.stop()
+		self.held = None
+
+	def holddone(self):
+		ix, self.held = self.held, None
+		if ix is not None and ix.isValid():
+			ix = self.model().index(ix.row(), ix.column())
+			self.setCurrentIndex(ix)
+			self.edit(ix, QAbstractItemView.EditTrigger.AllEditTriggers, None)
 
 	def updateGeometries(self):
 		super().updateGeometries()
@@ -712,6 +759,9 @@ class ObjectTable(QWidget):
 		self.resizecols = set()
 		self.model.dataChanged.connect(self.datachanged)
 		self.view.clicked.connect(self.clicked)
+		if "Graphics" in extrabuttons:	# double click shows the graphics, a long press edits
+			self.view.setholdedit()
+			self.view.doubleClicked.connect(self.doubleclicked)
 		self.setspans()
 
 		self.viewkeypress = self.view.keyPressEvent
@@ -816,6 +866,10 @@ class ObjectTable(QWidget):
 	def clicked(self, index):
 		if self.model.isgroup(index.row()):
 			self.model.toggle(index.row())
+
+	def doubleclicked(self, index):
+		if not self.model.isgroup(index.row()):
+			self.model.graphics(index.row())
 
 	def setspans(self):
 		"""group headers use the whole row"""

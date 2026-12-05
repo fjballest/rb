@@ -56,7 +56,9 @@ example trade once you add your own.
 - **Toolbar**: New, Open (its ▾ lists recent roadbooks), Save, Save As and
   Backup,
   followed by a button for each of your most recent roadbooks. The one that
-  is open is highlighted. Click another one to switch.
+  is open is highlighted. Click another one to switch. A roadbook reached
+  through a symbolic link is listed once, and when it is both in
+  `$HOME/u/...` and `/u/...` the `/u/...` path is the one shown.
 - **Left tabs**: Trades, Calendar, Setups, Features, Instruments,
   Currencies and Account.
 - **Right panels**:
@@ -137,8 +139,10 @@ neutral total.
 - The label at the right of the buttons shows the total and the return on
   the account for the trades listed (all of them, or the filtered ones).
 
-Cells can be edited in place by double-clicking them. Editing the date moves
-the trade to its new group and keeps it selected.
+Double-click a trade to open its graphics window. To edit a cell in place,
+press on it and hold the button down for a moment (or select it and start
+typing). Editing the date moves the trade to its new group and keeps it
+selected.
 
 Buttons:
 
@@ -433,7 +437,7 @@ day works as in the month view.
 
 ## The graphics window
 
-Opened with the **Graphics** button or **View ▸ Graphics** (⌘G). It shows
+Opened by double-clicking a trade, with the **Graphics** button or **View ▸ Graphics** (⌘G). It shows
 the graphs of the selected trade, with the trade's notes beside the buttons
 (hover over them to read notes longer than three lines). Its title is
 *Trade* and the path of the graph shown.
@@ -743,8 +747,11 @@ A roadbook directory holds:
 
 The CSV files use `;` as separator and can be opened with a spreadsheet if
 everything else fails. Sets and lists inside a cell (features, graphs) are
-also separated by `;`. Roadbooks written by older versions are converted
-when opened.
+also separated by `;`. Graphs inside the roadbook are kept as paths relative
+to its directory (`diarygraphs/trade12dax.png`), so the roadbook still works
+when its directory is moved or renamed; graphs elsewhere keep their full path.
+Roadbooks written by older versions (with full paths) are converted when
+opened and saved.
 
 ## Help
 
