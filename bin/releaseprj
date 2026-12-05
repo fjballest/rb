@@ -18,7 +18,8 @@
 # project may set, as sh: spec= app= prog= workflow= branch= assets=N
 # (downloads a release has, 3) versionfile= (version.py; none: "-")
 #
-# The canonical copy is ~/bin/releaseprj; projects keep a copy of it.
+# The canonical copy is ~/bin/releaseprj; projects keep a copy of it in their bin/
+# (or tools/) dir, described by the README.md there.
 set -e
 
 usage() { echo "usage: $0 [-n] [-i] [-s vOLD] vX.Y[.Z] notes.md [dir]" >&2; exit 2; }

@@ -1,0 +1,180 @@
+#!/bin/sh
+# md2pdf [file.md | dir]...	or	md2pdf file.md file.pdf
+#
+# make PDFs from Markdown: each file.md gives file.pdf next to it, and a dir
+# gives a PDF for each *.md in it. With no arguments, the .md files of ./doc
+# (the place for a project's documents), else of the current directory.
+# Each PDF starts with a table of contents of the ## and ### headings, with
+# links and page numbers, has page numbers at the foot, and the headings as
+# its outline (bookmarks). Relative links to x.md go to x.pdf; images and
+# links are relative to the .md. A file md2pdf.css next to the .md files is
+# added to the style.
+# Needs python3 with markdown-it-py, mdit-py-plugins and WeasyPrint; the
+# first run installs them with pip install --user, in ~/lib/python if there
+# is one (see ~/bin/guide). WeasyPrint needs the Pango library, e.g.
+# MacPorts' or Homebrew's pango, built for this machine's CPU.
+# The canonical copy is ~/bin/md2pdf (see ~/bin/guide); projects using it keep
+# a copy in their bin/ (or tools/) dir, described by the README.md there.
+set -e
+usage() { echo 'usage: md2pdf [file.md | dir]...   or   md2pdf file.md file.pdf' >&2; exit 2; }
+case $1 in -*) usage ;; esac
+# the (source, output) pairs, one per line
+pairs=$(mktemp)
+trap 'rm -f "$pairs"' EXIT
+if [ $# -eq 2 ] && [ -f "$1" ] && case $2 in *.pdf) true ;; *) false ;; esac; then
+	printf '%s\n%s\n' "$1" "$2" >"$pairs"
+else
+	if [ $# -eq 0 ]; then
+		if [ -d doc ]; then set -- doc; else set -- .; fi
+	fi
+	for a in "$@"; do
+		if [ -d "$a" ]; then
+			for f in "$a"/*.md; do
+				[ -f "$f" ] && printf '%s\n%s\n' "$f" "${f%.md}.pdf" >>"$pairs"
+			done
+		elif [ -f "$a" ]; then
+			printf '%s\n%s\n' "$a" "${a%.*}.pdf" >>"$pairs"
+		else
+			echo "md2pdf: no $a" >&2; exit 1
+		fi
+	done
+fi
+[ -s "$pairs" ] || { echo "md2pdf: no .md files in $*" >&2; exit 1; }
+# the packages go in ~/lib/python, where there is one, not in ~/.local
+[ -d "$HOME/lib/python" ] && export PYTHONUSERBASE="${PYTHONUSERBASE:-$HOME/lib/python}"
+py=python3
+mods='markdown-it-py mdit-py-plugins weasyprint'
+# installed, whether or not WeasyPrint can load its libraries yet (see below)
+if ! $py -c 'import importlib.util as u, sys; sys.exit(not all(u.find_spec(m) for m in ("markdown_it", "mdit_py_plugins", "weasyprint")))' 2>/dev/null; then
+	echo "md2pdf: installing $mods (once)" >&2
+	$py -m pip -q --disable-pip-version-check install --user $mods ||
+		{ echo "md2pdf: install them with: $py -m pip install --user $mods" >&2; exit 1; }
+fi
+# WeasyPrint loads Pango and GObject at run time, and on macOS they are not
+# in the default library path.  Use the first of MacPorts, Homebrew or
+# /usr/local that has a Pango built for this machine: an x86_64 one in
+# /usr/local cannot be loaded by an arm64 Python.
+if [ "$(uname)" = Darwin ]; then
+	arch=$(uname -m)
+	libdir=
+	for d in /opt/local/lib /opt/homebrew/lib /usr/local/lib; do
+		l=$(ls "$d"/libpango-1.0*.dylib 2>/dev/null | head -1)
+		if [ -n "$l" ] && lipo -archs "$l" 2>/dev/null | grep -qw "$arch"; then
+			libdir=$d
+			break
+		fi
+	done
+	if [ -z "$libdir" ]; then
+		echo "md2pdf: no $arch Pango library in /opt/local/lib, /opt/homebrew/lib or /usr/local/lib" >&2
+		echo "md2pdf: install one with: sudo port install pango   (or: brew install pango)" >&2
+		exit 1
+	fi
+	export DYLD_FALLBACK_LIBRARY_PATH="$libdir${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+fi
+if ! $py -c 'import weasyprint' >/dev/null 2>&1; then
+	echo "md2pdf: WeasyPrint cannot load its libraries (Pango, GObject):" >&2
+	$py -c 'import weasyprint' 2>&1 | tail -1 >&2
+	exit 1
+fi
+$py - "$pairs" <<'EOF'
+import html as htmlmod, os, re, sys
+from markdown_it import MarkdownIt
+from weasyprint import HTML
+from mdit_py_plugins.anchors import anchors_plugin
+
+
+def slug(title):
+	"""GitHub's heading anchors, so the links in the guide work."""
+	s = title.strip().lower()
+	s = re.sub(r'[^\w\- ]', '', s)
+	return s.replace(' ', '-')
+
+CSS = """
+@page { size: A4; margin: 18mm 16mm;
+	@bottom-center { content: counter(page); font-family: "DejaVu Sans", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; color: #666; } }
+body { font-family: "DejaVu Sans", "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt;
+	line-height: 1.45; color: #1a1a1a; }
+h1 { font-size: 22pt; border-bottom: 2px solid #345; padding-bottom: 4px; }
+h2 { font-size: 15pt; color: #234; border-bottom: 1px solid #bbb; margin-top: 1.6em;
+	page-break-after: avoid; }
+h3 { font-size: 12pt; color: #234; page-break-after: avoid; }
+code { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 9.5pt;
+	background: #f2f2f2; padding: 0 2px; }
+pre { background: #f2f2f2; border-left: 3px solid #567; padding: 6px 10px;
+	white-space: pre-wrap; page-break-inside: avoid; tab-size: 4; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: 0.8em 0; page-break-inside: avoid; }
+th, td { border: 1px solid #bbb; padding: 4px 8px; text-align: left; vertical-align: top; }
+th { background: #e8ecf0; }
+a { color: #1a4f8a; text-decoration: none; }
+hr { border: none; border-top: 1px solid #ccc; margin: 1.5em 0; }
+li { margin: 0.2em 0; }
+img { max-width: 100%; border: 1px solid #ccc; }
+figure, p:has(> img) { page-break-inside: avoid; }
+nav.toc { page-break-after: always; }
+nav.toc h2 { border: none; margin-top: 1em; bookmark-level: none; }
+h4, h5, h6 { bookmark-level: none; }
+nav.toc ul { list-style: none; padding: 0; margin: 0; }
+nav.toc li { margin: 0.15em 0; }
+nav.toc li.l3 { padding-left: 1.6em; font-size: 9.5pt; }
+nav.toc li.l2 { margin-top: 0.45em; font-weight: bold; }
+nav.toc a { color: #1a1a1a; }
+nav.toc a::after { content: leader('.') target-counter(attr(href), page); }
+nav.toc code { background: none; padding: 0; }
+"""
+
+def headings(md, text):
+	"""The ## and ### headings, as (level, id, html, plain text)."""
+	toks = md.parse(text)
+	hs = []
+	for i, t in enumerate(toks):
+		if t.type == 'heading_open' and t.tag in ('h2', 'h3'):
+			inl = toks[i + 1]
+			plain = ''.join(c.content for c in inl.children if c.type in ('text', 'code_inline'))
+			hs.append((int(t.tag[1]), t.attrGet('id'), md.renderer.render(inl.children, md.options, {}), plain))
+	return hs
+
+def toc_html(hs):
+	"""WeasyPrint fills in each entry's page number (target-counter in the CSS)."""
+	items = []
+	for lvl, hid, h, _ in hs:
+		items.append('<li class="l%d"><a href="#%s">%s</a></li>'
+			% (lvl, hid, h))
+	return '<nav class="toc"><h2>Contents</h2><ul>%s</ul></nav>' % ''.join(items)
+
+def mdlinks(body):
+	"""Relative links to x.md go to x.pdf, made next to it."""
+	return re.sub(r'href="(?![a-z]+:|#)([^"#]*)\.md(#[^"]*)?"', r'href="\1.pdf\2"', body)
+
+def convert(src, out):
+	out = os.path.abspath(out)
+	text = open(src, encoding='utf-8').read()
+	md = MarkdownIt('commonmark').enable(['table', 'strikethrough']).use(anchors_plugin, max_level=3, slug_func=slug)
+	body = mdlinks(md.render(text))
+	css = CSS
+	extra = os.path.join(os.path.dirname(os.path.abspath(src)), 'md2pdf.css')
+	if os.path.exists(extra):
+		css += open(extra, encoding='utf-8').read()
+	hs = headings(md, text)
+	m = re.search(r'^#\s+(.+)$', text, re.M)
+	title = m.group(1).strip() if m else os.path.basename(src)
+	if hs:
+		# the contents go after the title and its introduction, before the first ##
+		i = body.find('<h2')
+		if i < 0:
+			i = 0
+		body = body[:i] + toc_html(hs) + body[i:]
+	html = ('<!doctype html><html><head><meta charset="utf-8">'
+		'<title>%s</title><style>%s</style></head><body>%s</body></html>'
+		% (htmlmod.escape(title), css, body))
+	# relative links and images are relative to the Markdown file
+	HTML(string=html, base_url=os.path.dirname(os.path.abspath(src)) + '/').write_pdf(out)
+	print(os.path.relpath(out))
+
+def main():
+	lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+	for src, out in zip(lines[0::2], lines[1::2]):
+		convert(src, out)
+
+main()
+EOF

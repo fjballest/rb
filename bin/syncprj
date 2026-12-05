@@ -13,7 +13,8 @@
 # The project is dir, else the git repo holding this script (a copy of it in
 # the project), else the git repo of the current directory.
 # mkprj and releaseprj are the ones next to this script.
-# The canonical copy is ~/bin/syncprj; projects keep a copy of it.
+# The canonical copy is ~/bin/syncprj; projects keep a copy of it in their bin/
+# (or tools/) dir, described by the README.md there.
 set -e
 
 usage() { echo "usage: $0 [-I] [-r vX.Y[.Z] notes.md [-s vOLD] [-n]] [dir]" >&2; exit 2; }

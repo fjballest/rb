@@ -12,7 +12,8 @@
 # the name its BUNDLE has. A file .prj in the project may set, as sh:
 #	spec=x.spec	app=X.app	build='command that leaves dist/X.app'
 #
-# The canonical copy is ~/bin/mkprj; projects keep a copy of it (cp ~/bin/mkprj .)
+# The canonical copy is ~/bin/mkprj; projects keep a copy of it in their bin/
+# (or tools/) dir, described by the README.md there: cp ~/bin/mkprj bin/
 set -e
 
 usage() { echo "usage: $0 [-b] [dir]" >&2; exit 2; }
