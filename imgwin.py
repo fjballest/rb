@@ -3,7 +3,7 @@ from PySide6.QtWidgets import (
 	QHBoxLayout, QSizePolicy, QMessageBox
 )
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPalette
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 import json
 import os
 from upath import showpath
@@ -21,7 +21,8 @@ DRAWEXT = ".drw"
 def buttonstyle():
 	"""how the buttons show (View ▸ Toolbar): "both" their icons and text,
 	"icons" or "text" only"""
-	st = QSettings("pylg", "RoadBook").value("buttonstyle", "both")
+	from menus import settings
+	st = settings().value("buttonstyle", "both")
 	return st if st in ("both", "icons", "text") else "both"
 
 def drawpath(graph):

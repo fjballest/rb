@@ -3,7 +3,7 @@
 #
 import os
 
-from PySide6.QtCore import QSettings, QSize, Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QToolBar, QToolButton
 
@@ -21,7 +21,8 @@ RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button
 
 def settings():
-	return QSettings("pylg", "RoadBook")
+	import appconf
+	return appconf.rbsettings()	# ~/lib/roadbook/settings
 
 def trashdropped():
 	"""whether the captures dropped on a trade go to the Trash once copied

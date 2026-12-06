@@ -79,7 +79,7 @@ downward: the data layer knows nothing about Qt widgets.
 | Entry | `rb.py` | finds roadbooks on disk, creates `DataWindow`, opens the last roadbook used |
 | Main window | `datawin.py` | `DataWindow` (docks, wiring, open and save), `TradeEdit` (trade form), `AccountEdit`, `FileDropLineEdit` |
 | | `opswin.py` | `OpsWindow`, File ▸ Import Operations: the trades of a list, shown in DayJournal as they are gone to and imported with its captures (`djlink.capture`) |
-| | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `QSettings`) |
+| | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `~/lib/roadbook/settings`, see `appconf.py`) |
 | | `backup.py` | daily backups in `<roadbook>.dump/YYMMDD/`: `makebackup`, `cleanup`, `restore` and `BackupDialog` |
 | | `icons.py` | inline SVG icons rendered to `QIcon` |
 | Widgets | `objtbl.py` | `ObjectTable` and `ObjectTableModel`, a generic editable table over dataclasses, with grouping, find and replace, highlighting |
@@ -491,7 +491,7 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   (⇧⌘C), puts it on the clipboard.
 - `drawbar.DrawBar` is the toolbar: tools, color, width, undo, redo, delete,
   and the menu of fib levels (OTE, Quadrants, PO3, Custom; the custom ones
-  are kept in `QSettings("fjballest", "drawing")`, shared with DayJournal).
+  are kept in `~/lib/drawing` (`appconf.drawsettings`), shared with DayJournal).
 - A fib is drawn in steps (`ImageView.fibstep`): the two points, by dragging
   or clicking, then a click for the right end of the lines, or a double
   click on the second point to take them to the right edge; the right
@@ -504,7 +504,7 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   emits `shapesaved(kind, name, preset)` and `DrawBar.shapesaved` keeps the
   `SHAPEKEYS` of it with `saveshape`), as JSON under `savedfibs`,
   `savedrects`, `savedlines`, `savedarrows` and `savedcircles` in
-  `QSettings("fjballest", "drawing")`. `mkfibmenu` and `mkshapemenu(kind)`
+  `~/lib/drawing` (`appconf.drawsettings`). `mkfibmenu` and `mkshapemenu(kind)`
   rebuild the menus after them; picking one calls `ImageView.setpreset(kind,
   preset)` (`presets`, used when the next shape of that kind is made, and
   applied to the ones selected). `SavedDialog` (Edit Saved…) edits
@@ -611,7 +611,7 @@ and `DataWindow.reload` then reads the roadbook again from disk.
 created by `mkaction`, with platform-standard shortcuts (`QKeySequence.StandardKey`)
 and menu roles so Quit and About land in the macOS application menu.
 
-Recent roadbooks are stored with `QSettings("pylg", "RoadBook")` under
+Recent roadbooks are stored in `~/lib/roadbook/settings` (`appconf.rbsettings`) under
 `recent` (newest first, at most 10). `addrecent` is called from
 `DataWindow.changedata`; `updaterecent` rebuilds the toolbar's roadbook
 buttons, and the recent menu is filled each time it opens. `rb.py` opens the
@@ -620,6 +620,15 @@ first recent roadbook that still exists. `uniqpaths` keeps each place once
 DayJournal's) has `showpath`, which every path shown goes through: `/u/...`
 instead of `$HOME/u/...` when both are the same directory. `RoadBook.load`
 keeps the directory and the graphs' paths that way.
+
+Settings live in plain text files in `~/lib`, never in Qt's native place
+(a binary plist on macOS) or in dot files. `appconf.py` (the same file in
+RoadBook and DayJournal) gives them: `~/lib/roadbook/settings`,
+`~/lib/dayjournal/settings` (QSettings' ini format, a `name = value` line
+each), `~/lib/drawing` for the drawing tools of both, and `~/lib/dayjournal/`
+for DayJournal's own data (news fetched, indicators imported). The first
+time a settings file is used it takes what Qt had kept natively, so
+nothing is lost; old data folders are moved in the same way.
 
 In the trades table a double click opens the graphics window and a long
 press (`DTableView.setholdedit`, the style's press and hold interval, at

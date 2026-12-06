@@ -5,7 +5,7 @@
 import json
 import math
 
-from PySide6.QtCore import QPointF, QRectF, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
 	QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
@@ -38,8 +38,10 @@ TOOLS = (
 )
 
 def fibsettings():
-	"""where the custom levels are kept, the same for every program using this"""
-	return QSettings("fjballest", "drawing")
+	"""where the custom levels are kept, the same for every program using
+	this: ~/lib/drawing (appconf.py)"""
+	import appconf
+	return appconf.drawsettings()
 
 def customrows():
 	"""the rows of the custom levels form, [(on, text)...], whether the

@@ -73,9 +73,8 @@ from PySide6.QtWidgets import QApplication
 app = QApplication(sys.argv)
 import data
 from data import RoadBook
-import menus
-from PySide6.QtCore import QSettings
-menus.settings = lambda: QSettings(os.path.join(D, "rb.ini"), QSettings.Format.IniFormat)
+import appconf
+appconf.LIBDIR = D	# settings of its own, not the user's ~/lib
 R = os.path.join(D, "rb")
 RoadBook.mknew(R)
 rb = RoadBook()
