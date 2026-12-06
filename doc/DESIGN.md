@@ -621,7 +621,9 @@ the old window built, is still there for code using it.
 
 Trade types (`Trade.type`, a letter, `D` when a roadbook has none) are
 named in `~/lib/roadbook/tradetypes` (`tradetypes`); `type:` matches the
-letter or name and `tag:` the name too.
+letter or name and `tag:` the name too. `Trade.tags` (a set, the last column)
+holds tags; `Trade.alltags` adds the `#tags` of the notes, and `tag:`
+matches those, the features and the type's name (`Query.tagsof`).
 
 `stats.py` computes values per trade in a `StatUnit` (`tradevalue`), totals
 (`StatTotals`, with the profit factor, payoff, best and worst trades, the

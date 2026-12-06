@@ -13,8 +13,8 @@
 #	#word		the same as tag:word
 #
 # Keys (and their short names): instrument (instr, i), setup (s),
-# feature (feat, has, f), tag (t: a #tag in the notes, or the name of the
-# trade's type), type (the trade's type: D, demo...), dir (direction:
+# feature (feat, has, f), tag (t: a tag of the trade's tags column, a #tag
+# in its notes, one of its features, or the name of its type), type (the trade's type: D, demo...), dir (direction:
 # Long, Short), result (res: OK, KO, Neutral), day (wday: Mon...Fri),
 # hour (h: 9 or 9-11), since and until (a date: yymmdd, yyyymmdd or
 # yyyy-mm-dd). Names ignore case and * matches any letters in them.
@@ -255,7 +255,9 @@ class Query:
 		return k if letter else self.types.get(k, "")
 
 	def tagsof(self, t):
-		tags = t.tags()
+		"""its tags, #tags in its notes, features and the name of its type:
+		features and tags are all tags when searching"""
+		tags = t.alltags() + sorted(t.has or ())
 		n = self.typeof(t)
 		return tags + [n] if n else tags
 
@@ -271,7 +273,7 @@ class Query:
 		op = e[0]
 		if op == "word":
 			if texts[0] is None:
-				texts[0] = [t.notes or ""] + sorted(t.has or ())
+				texts[0] = [t.notes or ""] + sorted(t.has or ()) + sorted(t.tags or ())
 			return any(e[2].search(x) for x in texts[0])
 		if op == "field":
 			return e[3](t)
@@ -405,7 +407,8 @@ def datestate(text, key):
 def known(rb) -> dict:
 	"""the names of a roadbook, for Query's known"""
 	return {"instrument": rb.instrumentNames(), "setup": rb.setupNames(),
-		"feature": rb.featureNames(), "tag": rb.tagNames() + list(tradetypes().values())}
+		"feature": rb.featureNames(),
+		"tag": rb.tagNames() + rb.featureNames() + list(tradetypes().values())}
 
 # ------------------------------------------------ trade types
 

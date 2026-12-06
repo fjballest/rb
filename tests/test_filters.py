@@ -75,6 +75,11 @@ check(ids("dir:short") == [2, 4] and ids("result:KO") == [2, 3] and ids("day:[Mo
 check(ids("hour:9-10") == [3, 4] and ids("hour:15") == [1], "hours, one or a range")
 check(ids("since:261103 until:2026-11-10") == [2, 3], "since: and until: take yymmdd or yyyy-mm-dd")
 check(ids("tag:fomo") == [1, 2] and ids("#late") == [2], "#tags in the notes")
+ts[2].tags = {"revenge", "tired"}
+known = query.known(rb)
+check(rb.tagNames() == ["fomo", "late", "revenge", "tired"], "the tags: the tags column and the notes' #tags")
+check(ids("#revenge") == [3] and ids("tired") == [3], "the tags column, by tag and as words")
+check(ids("tag:FVG") == [1, 4], "features are tags too")
 check(ids("type:R") == [2] and ids("type:backtest") == [4] and ids("#demo") == [1, 3],
 	"trade types by letter or name, and the name is a tag")
 check(ids("setup:ICT (dir:long | result:KO)") == [1, 2], "keys mix with | and ( )")
@@ -123,7 +128,10 @@ check(query.tradetypes()["P"] == "paper" and "P = paper" in open(prefs.path("tra
 # old trades files have no type: they are demo
 rb.save()
 text = open(os.path.join(R, data.TRADESFILE), encoding="utf-8").read()
-check("TYPE" in text.splitlines()[0], "the type is a column of trades.csv")
+check("TYPE" in text.splitlines()[0] and "TAGS" in text.splitlines()[0], "the type and tags are columns of trades.csv")
+again = RoadBook()
+again.load(R)
+check(again.trades[2].tags == {"revenge", "tired"} and again.trades[0].tags == set(), "tags saved and loaded")
 with open(os.path.join(R, data.TRADESFILE), "w", encoding="utf-8") as f:
 	f.write("TRADE;INSTRUMENT;SETUP;DATE;DIR;LOTS;TIMEIN;TIMEOUT;TP;STOP;OUT;EUROS;GRAF;NOTES;WITH\n"
 		'"1";"DAX";"ICT";"2026-05-04";"Long";"2.0";"09:12";"09:40";"92.0";"18.0";"92.0";"184.0";"";"x";"FVG"\n')

@@ -179,6 +179,16 @@ type of the last one, and the trade form can change it. In filters,
 `type:R` or `type:real` asks for a type, and its name works as a tag too
 (`#real`, see [Filters](#filters)).
 
+### Tags
+
+The **tags** column, the last one, holds words to search and filter by,
+separated by `;` like the features (edit it in place or in the trade
+form's **Tags**). A word written as `#word` in the notes is a tag too.
+When searching and filtering, features and tags behave the same:
+`tag:revenge` (or `#revenge`) finds the trades with that tag, that `#tag`
+in the notes, that feature, or that trade type name, and a plain word finds
+tags as it finds features.
+
 ### Columns
 
 Every table (trades, setups, features, instruments and currencies) lets
@@ -236,6 +246,7 @@ The trade form has these fields:
 | Euros Out | the money result; if left at zero, it is computed from the points, the size, the instrument's money per point and its currency |
 | Graphics | the screenshots of the trade |
 | Notes | free text |
+| Tags | words to search and filter by, separated by `;` (see [Tags](#tags)) |
 
 Check the features the trade had in the list of the form. The
 **AutoFeatures** button below the list checks the features named in the
@@ -705,12 +716,12 @@ what the trade is or has:
 | `setup:[ICT, Rebote]` | of either setup |
 | `!instrument:[DAX, SP500]` | of neither instrument |
 | `feature:FVG feature:London` | with both features |
-| `#fomo` or `tag:fomo` | whose notes have the tag `#fomo` |
+| `#fomo` or `tag:fomo` | with the tag fomo (tags column, `#fomo` in the notes, or a feature) |
 | `type:R`, `#real` | real trades (see [Trade types](#trade-types)) |
 | `since:261101 until:261130` | of November 2026 (both days included) |
 | `@good` | those of the filter saved as *good* |
 
-A word matches a whole word of the notes or of a feature, ignoring case. As
+A word matches a whole word of the notes, of a feature or of a tag, ignoring case. As
 in AutoFeatures, a final lowercase `s` is optional (`eql` finds EQLs) and
 `*` matches any letters within a word (`EQ*`). `!` applies to the term or
 parenthesis right after it, *and* comes before `|`.
@@ -722,7 +733,7 @@ The keys, with their short names, are:
 | `instrument` (`instr`, `i`) | the roadbook's instruments |
 | `setup` (`s`) | its setups |
 | `feature` (`feat`, `has`, `f`) | its features: `feature:[a, b]` is a trade with a or b |
-| `tag` (`t`) | the tags written in the notes as `#word`, and the names of the trade types; `#word` is short for `tag:word` |
+| `tag` (`t`) | the tags of the tags column, those written in the notes as `#word`, the features and the names of the trade types; `#word` is short for `tag:word` |
 | `type` | the trade types, by letter or name |
 | `dir` (`direction`) | Long, Short |
 | `result` (`res`) | OK, KO, Neutral |

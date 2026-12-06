@@ -166,6 +166,10 @@ class TradeEdit(QDialog):
 			self.grafbox.setText(';'.join(map(showpath, t.graf)))
 
 		self.notesbox = mkintxt("your notes", t.notes if t else None)
+		self.tagsbox = QLineEdit("; ".join(sorted(t.tags or ())) if t else "")
+		self.tagsbox.setPlaceholderText("tags, separated by ;")
+		self.tagsbox.setToolTip("words to search and filter by (tag:word or #word), "
+			"as the features and the #tags written in the notes")
 
 		layout = QFormLayout()
 		layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
@@ -206,6 +210,7 @@ class TradeEdit(QDialog):
 		notesrow.addWidget(self.notesbox, 1)
 		notesrow.addWidget(self.tagspanel)
 		layout.addRow(QLabel("Notes"), notesrow)
+		layout.addRow(QLabel("Tags"), self.tagsbox)
 
 		fset = []
 		if t and t.has is not None and len(t.has) > 0:
@@ -476,6 +481,7 @@ class TradeEdit(QDialog):
 		t.graf = self.grafs()
 		t.notes = getstr(self.notesbox.toPlainText())
 		t.has = set(self.featuresGroup.checked_items())
+		t.tags = {x.strip().lstrip("#") for x in self.tagsbox.text().replace(",", ";").split(";") if x.strip().lstrip("#")}
 		t.inval()
 		e = t.checkOut()
 		if t.lots == 0:

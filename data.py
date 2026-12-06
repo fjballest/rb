@@ -232,7 +232,7 @@ def instrumentexample():
 TAGRE = r"(?<![\w&])#(\w[\w-]*)"
 
 TRADEVIEWORDER = ["trade", "type", "instrument", "setup", "dir", "out", "datein", "timein",
-	"timeout", "lots", "euros", "notes", "has"]	#
+	"timeout", "lots", "euros", "notes", "has", "tags"]	#
 TRADEVIEWRDONLY = ["trade"]
 
 # old version of data
@@ -288,6 +288,8 @@ class Trade:
 	priceout: Optional[float] = None
 	# D demo, R real, B backtest... (see query.tradetypes); old ones are D
 	type: str = "D"
+	# words to search and filter by, besides the features and #tags in the notes
+	tags: Optional[Set[str]] = field(default_factory= set)
 
 	@staticmethod
 	def old2new(t1):
@@ -354,6 +356,7 @@ class Trade:
 		self.pricetp = o.pricetp
 		self.priceout = o.priceout
 		self.type = o.type
+		self.tags = set(o.tags or ())
 
 	def __post_init__(self):
 		self.rb = None
@@ -371,6 +374,8 @@ class Trade:
 			self.graf = []
 		if self.has is None:
 			self.has = set()
+		if self.tags is None:
+			self.tags = set()
 		if len(self.graf) > 1:
 			self.graf = canonlist(self.graf)
 	def hour(self) -> int:
@@ -458,9 +463,13 @@ class Trade:
 	def hasfeature(self, name) -> bool:
 		return self.has is not None and name in self.has
 
-	def tags(self) -> list[str]:
+	def notetags(self) -> list[str]:
 		"""the #tags written in its notes, without the #"""
 		return re.findall(TAGRE, self.notes or "")
+
+	def alltags(self) -> list[str]:
+		"""its tags: those of its tags column and the #tags of its notes"""
+		return sorted(self.tags or ()) + self.notetags()
 
 	def checkOut(self) -> str|None:
 		t = self
@@ -798,7 +807,7 @@ class RoadBook:
 		"""the #tags written in the notes of the trades, sorted, ignoring case"""
 		seen = {}
 		for t in self.trades:
-			for x in t.tags():
+			for x in t.alltags():
 				seen.setdefault(x.casefold(), x)
 		return sorted(seen.values(), key=str.casefold)
 
