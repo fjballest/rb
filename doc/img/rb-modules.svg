@@ -6,7 +6,7 @@
 <rect x="36" y="100" width="300" height="72" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.4"/>
 <text x="46" y="119" font-weight="600" font-size="13.5" fill="#1f2933">datawin.py · DataWindow</text>
 <text x="46" y="138" font-size="12.5" fill="#52606d">docks, wiring, open and save;</text>
-<text x="46" y="154" font-size="12.5" fill="#52606d">TradeEdit (the trade form)</text>
+<text x="46" y="154" font-size="12.5" fill="#52606d">tradeform.py: TradeEdit</text>
 <rect x="350" y="100" width="200" height="72" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.4"/>
 <text x="360" y="119" font-weight="600" font-size="13.5" fill="#1f2933">menus.py · MainMenus</text>
 <text x="360" y="138" font-size="12.5" fill="#52606d">menus, toolbar, recent</text>
@@ -42,8 +42,8 @@
 <rect x="814" y="230" width="150" height="120" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.4"/>
 <text x="824" y="249" font-weight="600" font-size="13.5" fill="#1f2933">statswin.py</text>
 <text x="824" y="268" font-size="12.5" fill="#52606d">StatsWindow,</text>
-<text x="824" y="284" font-size="12.5" fill="#52606d">TodayPanel; plot,</text>
-<text x="824" y="300" font-size="12.5" fill="#52606d">bar, stackbar, pie</text>
+<text x="824" y="284" font-size="12.5" fill="#52606d">TodayPanel; charts.py</text>
+<text x="824" y="300" font-size="12.5" fill="#52606d">(Qt Charts)</text>
 <rect x="20" y="396" width="440" height="140" rx="10" fill="none" stroke="#2a9d5c" stroke-width="1.2" stroke-dasharray="5 4"/>
 <text x="32" y="390" font-size="12" font-weight="600" fill="#2a9d5c">logic</text>
 <rect x="36" y="410" width="200" height="110" rx="6" fill="#eef7ee" stroke="#2a9d5c" stroke-width="1.4"/>

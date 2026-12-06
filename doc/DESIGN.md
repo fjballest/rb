@@ -36,7 +36,7 @@ author's Mac, MacPorts' python3 with the packages in ~/lib/python, set by
 ```sh
 python3 -m pip install --user -r requirements.txt
 python3 rb.py                 # DEBUG=y prints OCR diagnostics
-python3 -m PyInstaller --noconfirm rb.spec
+python3 -m PyInstaller --noconfirm rb.spec   # dist/rb3.app on macOS
 ```
 
 `.github/workflows/python-app.yml` builds executables for Linux, Windows
@@ -59,10 +59,17 @@ the canonical ones in `~/bin`, the same in both repositories, and
 their own, and use only `gh api` for GitHub. A file `guide` at the top is
 for personal notes and is ignored by git.
 
-The program has no test suite in the repository. Qt code can be tested
-without a display by setting `QT_QPA_PLATFORM=offscreen`, creating a
-`QApplication`, building the windows and calling their methods or sending
-events with `QtTest`.
+Tests run without a display and without easyocr:
+`for t in tests/test_*.py; do QT_QPA_PLATFORM=offscreen python3 $t; done`
+(each prints ALL OK). `test_model.py` checks a roadbook on disk (new,
+saved, loaded again, an old one), names kept coherent, filters and the text
+filter, statistics, AutoFeatures, the OCR of a chart from the text read and
+the trade form with a chart dropped (a fake OCR process answers); it makes
+its roadbooks, and sets `appconf.LIBDIR` so nothing of the user's is
+touched. `test_ops.py` checks Import Operations and the socket, with a fake
+DayJournal; `test_djdata.py` the prices from DayJournal's candles (it needs
+a journal with data, `DJDIR`, else it skips); `test_util.py` that `util/`
+is the same as in DayJournal.
 
 `bin/md2pdf` (a copy of the generic one in `~/bin`) makes the PDF of
 each document in `doc`, next to it.
@@ -76,29 +83,36 @@ downward: the data layer knows nothing about Qt widgets.
 
 | Layer | File | What it holds |
 |-------|------|---------------|
-| Entry | `rb.py` | finds roadbooks on disk, creates `DataWindow`, opens the last roadbook used |
-| Main window | `datawin.py` | `DataWindow` (docks, wiring, open and save), `TradeEdit` (trade form), `AccountEdit`, `FileDropLineEdit` |
+| Entry | `rb.py` | finds roadbooks on disk, creates `DataWindow`, opens the last roadbook used; `rb.py --ocr` is the OCR process |
+| Main window | `datawin.py` | `DataWindow` (docks, wiring, open and save) and `AccountEdit` |
+| | `tradeform.py` | `TradeEdit`, the trade form, with the charts dropped read by OCR in its process, and `FileDropLineEdit` |
 | | `opswin.py` | `OpsWindow`, File ▸ Import Operations: the trades of a list, shown in DayJournal as they are gone to and imported with its captures (`djlink.capture`) |
-| | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `~/lib/roadbook/settings`, see `appconf.py`) |
+| | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `~/lib/roadbook/settings`, see `util/appconf.py`) |
 | | `backup.py` | daily backups in `<roadbook>.dump/YYMMDD/`: `makebackup`, `cleanup`, `restore` and `BackupDialog` |
 | | `icons.py` | inline SVG icons rendered to `QIcon` |
 | Widgets | `objtbl.py` | `ObjectTable` and `ObjectTableModel`, a generic editable table over dataclasses, with grouping, find and replace, highlighting |
 | | `calwin.py` | `TradeCalendar`, `DayCalendar` and `YearView` |
 | | `imgwin.py` | `ImageViewer`, the graphics window, and where drawings are saved |
-| | `viewer.py`, `drawing.py`, `drawbar.py` | drawing on graphs: `ImageView`, the shapes and undo commands, `DrawBar` (shared with DayJournal), with `glyph` (the drawn icons) and `applystyle` (View ▸ Toolbar) |
+| | `util/viewer.py`, `util/drawing.py`, `util/drawbar.py` | drawing on graphs: `ImageView`, the shapes and undo commands, `DrawBar` (shared with DayJournal), with `glyph` (the drawn icons) and `applystyle` (View ▸ Toolbar) |
 | | `filterwin.py` | `FilterWindow` |
 | | `statswin.py` | `StatsWindow` and `TodayPanel` |
 | | `checklist.py` | `CheckBoxGroup`, a list of check boxes |
 | | `find.py` | `FindReplaceDialog` |
-| | `plot.py`, `bar.py`, `stackbar.py`, `pie.py` | chart widgets built on Qt Charts |
+| | `charts.py` | the chart widgets of the statistics, on Qt Charts |
 | Logic | `stats.py` | `Filter`, `StatTotals`, the per-day/week/setup/... aggregations and units |
-| | `tvops.py` | TradingView's lists of trades and histories of orders (the same file is in DayJournal): `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English, or of the orders, `fromorders`, by `ORDERCOLUMNS`, with the stop and target), `kind`, `todict` and `fromdict`, `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 tvops.py file.csv` lists them |
-| | `graphocr.py` | `TradeOCR`: reads trade data from a chart screenshot (EasyOCR and OpenCV, loaded lazily) |
+| | `util/tvops.py` | TradingView's lists of trades and histories of orders (the same file is in DayJournal): `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English, or of the orders, `fromorders`, by `ORDERCOLUMNS`, with the stop and target), `kind`, `todict` and `fromdict`, `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 util/tvops.py file.csv` lists them |
+| | `graphocr.py` | `TradeOCR`: the trade data in the text read from a chart screenshot |
 | Data | `data.py` | the dataclasses, `RoadBook`, the `TABLES` description, graph file naming |
 | | `csv_mapper.py` | generic dataclass ↔ CSV mapping with atomic writes |
 | | `newdata.py` | the CSV contents of a new roadbook |
 
-`cotasfvg.py` is a stand-alone helper and is not used by the application.
+`util/` holds the code shared with DayJournal: the same files in both
+apps, which must stay the same (`util/README.md` has the rules;
+`util/check`, run by `tests/test_util.py`, says when they differ). They are
+imported as the package `util`: `appconf.py` (settings in `~/lib`),
+`upath.py` (paths shown), `applink.py` (the apps talking), `ocr.py` and
+`ocrworker.py` (OCR in a process of its own), `viewer.py`, `drawing.py`,
+`drawbar.py` (drawing), `winlayout.py`, `helpwin.py` and `tvops.py`.
 
 ## Data model
 
@@ -220,18 +234,19 @@ capture that fails stops the import.
 header (`kind`). `DataWindow`
 accepts one dropped (`dragEnterEvent`, `dropEvent`), and the trades table
 sends the files dropped on it through `droppedops` (`opswin.dropped`)
-first. `opswin.serve`, started by `rb.py`, listens on the local socket
-`RoadBook-ops` for `{"operations": path}` from DayJournal, and `rb.py
---operations path` (how DayJournal starts RoadBook) opens one at start;
-both go to `opswin.opened`. The same socket takes DayJournal's Import
-Operations: `{"known": [ops]}` is answered with the trade each one is
-(`knownof`), and `{"import": [ops with "graph"], "setup"}` with what
+first. `opswin.serve`, started by `rb.py`, answers DayJournal's requests
+on the local socket `rb3` (`util/applink.py`: one line per request, a verb
+and a JSON object, and one line back). DayJournal's Import
+Operations: `known {"items": [ops]}` is answered with the trade each one is
+(`knownof`) and the roadbook open, `open {"roadbook": dir}` opens that
+roadbook (`openroadbook`), and `import {"items": [ops with "graph"], "setup"}` with what
 `importops` did (`added`, `known`, `saved`: it saves when the roadbook had
 nothing else unsaved); the ops are `tvops.todict`s, their times local.
 Each item can bring its own `setup` and `notes` (the notes end with `(TV#n)`), and the request a `roadbook`: when it is
 not the one open, `importops` answers an error and adds nothing.
-`rb.py [--roadbook dir] --import file.json` (how DayJournal starts RoadBook to add them, `--roadbook` opening that roadbook instead of the last one)
-goes to `importfile`. `tests/test_ops.py` checks the parsing, the window,
+When RoadBook is not running DayJournal starts it, asks it to `open` the
+roadbook picked and then sends the trades: nothing goes on its command
+line. `tests/test_ops.py` checks the parsing, the window,
 drops and the socket, with a fake DayJournal in another process.
 
 ## The main window
@@ -375,12 +390,18 @@ Graphs:
 - `graphpaths(t)` returns the paths to show, and `findgraphs` / `savegraphs`
   handle Save As.
 
-OCR (`graphocr.py`): `TradeOCR.OCR(path, setups)` runs EasyOCR on a
-screenshot and extracts the instrument, setup, direction, TP and stop points,
-success, size, date and times. EasyOCR and OpenCV are imported on first use,
-because importing them takes seconds. When several files are dropped on a
-trade with no graphs, `TradeEdit.ocrbest` scores each one (`ocrscore`: a
-known instrument counts most) and makes the best the primary graph.
+OCR: the charts dropped on a trade with no graphs are read in a process
+of its own (`TradeEdit.readcharts` with `util/ocrworker.py`, which starts
+`rb.py --ocr`, or the app with `--ocr`, running `util/ocr.serve`), so the
+form keeps working while easyocr loads and reads; the form says "Reading
+the charts…". When they are read (`chartsread`), `graphocr.py` takes the
+text and its boxes: `TradeOCR.OCR(path, setups, instrs, results)` extracts
+the instrument, setup, direction, TP and stop points, success, size, date
+and times. `TradeEdit.ocrbest` scores each chart (`ocrscore`: a known
+instrument counts most), makes the best the primary graph and fills in what
+is still empty (`pnginfo`; its setup brings that setup's features). A new
+trade starts with no instrument or setup, for the charts to fill in.
+`python3 graphocr.py chart.png` reads one here and prints its data.
 
 - Instrument: `instrumentin` matches each text against the roadbook's
   `instrumentpatterns` (each name and its aka expressions; `DEFAULTAKA`
@@ -438,14 +459,13 @@ its Prev and Next are disabled and its `navigate` only takes "less" and
 `imgwin.views`, and `DataWindow.closeEvent` asks about their drawings too.
 **Journal** (`ImageViewer.dayjournal`, with `djlink.py`) sends the trade
 shown (`trade` and `rb`, set by `DataWindow.tradegraphics`) to DayJournal
-as a line of JSON on the local socket `DayJournal-goto`: its instrument and
+in a `goto` request on DayJournal's socket `dayjournal3` (`util/applink.py`): its instrument and
 the names it goes by, its entry and exit as seconds since 1970 (from the
 local times of the trade), its direction and number, and its points out, to the stop and to the target (`out`, `stop`, `tp`), for DayJournal to find its prices, or its prices when it has them (`price`, `sl`, `tpprice`, `exitprice`). With no DayJournal
-listening it starts one with `--goto` and the same text (`open -a
-DayJournal --args` on macOS, `DayJournal` or `dj` on the path elsewhere).
+listening it starts one (`open -a dayjournal3` on macOS, `dayjournal3` on
+the path elsewhere) and sends it once it listens.
 
-`winlayout.py` (the same file in RoadBook and DayJournal; keep them the
-same) makes the Window menu (`windowmenu`). `windows()` are the visible
+`util/winlayout.py` (shared with DayJournal) makes the Window menu (`windowmenu`). `windows()` are the visible
 top level windows of kind Window or Dialog (not tool windows, so not the
 floating draw bar or docks), sorted by their place on the screen with the
 active one first. The layouts in `ALL` take the screen rectangle and the

@@ -5,6 +5,19 @@ An evaluation of RoadBook's design and implementation as of 2.22
 rewrite. Nothing was changed for it. DayJournal has its own evaluation in
 its `doc/REVIEW.md`; the parts that concern both apps are the same in both.
 
+## Done since (3.0, rb3.app)
+
+Francisco asked for the steps below, keeping two repositories, and they
+are in RoadBook 3.0, installed as `rb3.app` next to the old `rb2.app`:
+tests of the model, filters, statistics, AutoFeatures, the OCR and the
+trade form (`tests/test_model.py`); the shared code in `util/`, the same
+in both apps, with its README, rules and `util/check`; the OCR in a
+process of its own; the trade form in `tradeform.py`; one line-based
+protocol with DayJournal (`util/applink.py`); leftovers and dead code
+removed (`cotasfvg.py`, unused methods; the chart widgets in `charts.py`);
+hidden errors said on stderr. The rest of this document is the evaluation
+as it was written.
+
 ## Verdict
 
 No full rewrite. RoadBook is the smaller and the more regular of the two
