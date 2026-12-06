@@ -209,6 +209,14 @@ check(dw.featcheckswidget.isVisible() and not dw.setupcheckswidget.isVisible(), 
 from PySide6.QtGui import QAction
 fileacts = [a for a in dw.menuBar().actions()[0].menu().actions() if a.text() == "&Settings…"]
 check(fileacts and fileacts[0].menuRole() == QAction.MenuRole.NoRole, "Settings stays in the File menu (on macOS too)")
+def allacts(m):
+	for a in m.actions():
+		yield a
+		if a.menu():
+			yield from allacts(a.menu())
+prefs_ = [a.text() for m in dw.menuBar().actions() if m.menu() for a in allacts(m.menu())
+	if a.menuRole() in (QAction.MenuRole.PreferencesRole, QAction.MenuRole.TextHeuristicRole)]
+check(prefs_ == ["Preferences…"], f"only Preferences can go to the macOS application menu as such: {prefs_}")
 dw.filter()
 fw = dw.filterwindow
 fw.picked("setup", ["ICT"], [])

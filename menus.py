@@ -61,10 +61,21 @@ def mkaction(dwin, text, fn, iconname=None, shortcut=None, tip=None, role=None):
 	if tip:
 		a.setToolTip(tip)
 		a.setStatusTip(tip)
-	if role is not None:
-		a.setMenuRole(role)
+	# no role unless given: on macOS Qt otherwise guesses one from the text,
+	# and moved View ▸ Setups to the application menu as its Preferences
+	a.setMenuRole(role if role is not None else QAction.MenuRole.NoRole)
 	a.triggered.connect(lambda _=False: fn())
 	return a
+
+def noroles(menu):
+	"""give no menu role to the actions under menu that have none set: on
+	macOS Qt guesses one from their text, and took View ▸ Setups (and the
+	guide's Settings topic) for the Preferences of the application menu"""
+	for a in menu.actions():
+		if a.menuRole() == QAction.MenuRole.TextHeuristicRole:
+			a.setMenuRole(QAction.MenuRole.NoRole)
+		if a.menu() is not None:
+			noroles(a.menu())
 
 class MainMenus:
 	"""builds the menu bar and toolbar of the DataWindow dwin.
@@ -172,7 +183,9 @@ class MainMenus:
 			self.styleacts[st] = a
 		panels = v.addMenu("Side &Panels")
 		for dock in d.rightdocks:
-			panels.addAction(dock.toggleViewAction())
+			tv = dock.toggleViewAction()
+			tv.setMenuRole(QAction.MenuRole.NoRole)	# "Feature Setups" is no Preferences
+			panels.addAction(tv)
 
 		mb.addMenu(windowmenu(d))
 		h = mb.addMenu("&Help")
@@ -181,6 +194,7 @@ class MainMenus:
 		guide.triggered.connect(lambda: showguide("RoadBook"))
 		addtopics(h, "RoadBook")
 		h.addAction(mkaction(d, "&About RoadBook", self.about, role=QAction.MenuRole.AboutRole))
+		noroles(mb)
 
 	def mktoolbar(self):
 		d = self.dwin
