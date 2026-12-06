@@ -97,8 +97,8 @@ roadbooks' buttons keep their names.
 | Window | Minimize (⌘M), layouts for the windows shown (Tile ⌥⌘T), the windows shown |
 | Help | User Guide (⌘?), About |
 
-On Windows and Linux use Ctrl instead of ⌘. On macOS, Quit, Settings and
-About are in the application menu.
+On Windows and Linux use Ctrl instead of ⌘. On macOS, Quit and About are in
+the application menu, which also has Preferences (the same as File ▸ Settings).
 
 **Window** arranges the windows shown (the main one, the graphics windows and their
 copies, filters, statistics) on the screen of the one you are in,
@@ -426,7 +426,7 @@ empty. Something that is in use cannot be deleted; RoadBook tells you so.
 
 ## Settings
 
-**File ▸ Settings** (⌘,; in the application menu on macOS) has three tabs:
+**File ▸ Settings** (⌘,; also Preferences in the application menu on macOS) has three tabs:
 
 - **Account**, kept in the roadbook:
   - **Account**: the account size, used for the return percentage.

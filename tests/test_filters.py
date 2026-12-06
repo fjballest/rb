@@ -206,6 +206,9 @@ for _ in range(10):
 	app.processEvents()
 check(dw.featcheckswidget.isVisible() and not dw.setupcheckswidget.isVisible(), "and the other way with the trades")
 
+from PySide6.QtGui import QAction
+fileacts = [a for a in dw.menuBar().actions()[0].menu().actions() if a.text() == "&Settings…"]
+check(fileacts and fileacts[0].menuRole() == QAction.MenuRole.NoRole, "Settings stays in the File menu (on macOS too)")
 dw.filter()
 fw = dw.filterwindow
 fw.picked("setup", ["ICT"], [])

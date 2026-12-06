@@ -117,7 +117,11 @@ class MainMenus:
 			tip="the DayJournal folder whose candles give the prices of trades"))
 		f.aboutToShow.connect(lambda: self.trash.setChecked(trashdropped()))
 		f.addSeparator()
+		# NoRole: on macOS Qt would move it to the application menu, out of File
 		f.addAction(mkaction(d, "&Settings…", d.settings, shortcut="Ctrl+,",
+			tip="the account, the trade types and the saved filters", role=QAction.MenuRole.NoRole))
+		# and the application menu's Preferences on macOS, as usual there
+		f.addAction(mkaction(d, "Preferences…", d.settings,
 			tip="the account, the trade types and the saved filters", role=QAction.MenuRole.PreferencesRole))
 		f.addSeparator()
 		f.addAction(self.quit)
