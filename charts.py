@@ -4,12 +4,22 @@
 # stacked bars (XYStackBarWidget) and a pie (PieWidget).
 #
 from PySide6.QtCharts import (
-	QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QLineSeries, QPieSeries,
+	QBarCategoryAxis, QBarSeries, QBarSet, QCategoryAxis, QChart, QChartView, QLineSeries, QPieSeries,
 	QStackedBarSeries, QValueAxis,
 )
 from PySide6.QtCore import QMargins, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QGraphicsSimpleTextItem, QVBoxLayout, QWidget
+
+def labelsat(n, most=9) -> list[int]:
+	"""the indices of n points to label: at most about most of them, evenly
+	spaced, always the first and the last"""
+	if n <= 0:
+		return []
+	if n <= most:
+		return list(range(n))
+	step = (n - 1) / (most - 1)
+	return sorted({round(k * step) for k in range(most)} | {0, n - 1})
 
 class AspectRatioWidget(QWidget):
 	def __init__(self, child: QWidget, aspect_ratio: float, parent=None):
@@ -47,9 +57,10 @@ class XYPlotWidget(QWidget):
 		self._chart.legend().hide()
 
 		# --- Axes ---
-		self._axis_x = QBarCategoryAxis()
+		# labels only at some points, the first and last among them (labelsat)
+		self._axis_x = QCategoryAxis()
+		self._axis_x.setLabelsPosition(QCategoryAxis.AxisLabelsPosition.AxisLabelsPositionOnValue)
 		self._axis_y = QValueAxis()
-		#self._axis_y.setLabelFormat("%f")
 
 		self._chart.addAxis(self._axis_x, Qt.AlignmentFlag.AlignBottom)
 		self._chart.addAxis(self._axis_y, Qt.AlignmentFlag.AlignLeft)
@@ -94,20 +105,25 @@ class XYPlotWidget(QWidget):
 
 		# Clear old data
 		self._series.clear()
-		self._axis_x.clear()
+		for lbl in self._axis_x.categoriesLabels():
+			self._axis_x.remove(lbl)
 
 		# Append new data
 		for i, y in enumerate(y_values):
 			self._series.append(i, y)
 
-		self._axis_x.append(x_labels)
-		# Auto-rotate labels if crowded
-		if len(x_labels) > 8:
-			self._axis_x.setLabelsAngle(90)
-			self._chart.setMargins(QMargins(10, 10, 10, 30))
-		else:
-			self._axis_x.setLabelsAngle(0)
-			self._chart.setMargins(QMargins(10, 10, 10, 10))
+		n = len(x_labels)
+		self._axis_x.setRange(0, max(n - 1, 1))
+		used = set()
+		for i in labelsat(n):
+			lbl = str(x_labels[i])
+			while lbl in used:	# the axis wants them all different
+				lbl += " "
+			used.add(lbl)
+			self._axis_x.append(lbl, i)
+		self._axis_x.setStartValue(0)
+		self._axis_x.setLabelsAngle(0)
+		self._chart.setMargins(QMargins(10, 10, 10, 10))
 		self._axis_x.setGridLineVisible(False)
 		# Auto-scale Y axis
 		if y_values:
@@ -118,7 +134,7 @@ class XYPlotWidget(QWidget):
 
 		if y_values:
 			self._last_value_label.setText(f"{y_values[-1]:.1f}")
-			QTimer.singleShot(0, self._update_last_value_label)
+			QTimer.singleShot(0, self, self._update_last_value_label)	# not once it is gone
 
 	def _update_last_value_label(self):
 		if self._series.count() == 0:

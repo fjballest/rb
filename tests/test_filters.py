@@ -235,6 +235,30 @@ check(prefs.get("stats", "zoom") == "2.00" and all(w.width() >= 600 for w, bw, b
 	"and its zoom, sizing the charts")
 sw2 = statswin.StatsWindow(rb)
 check(sw2.order[0] == "breakdown" and "equity" in sw2.hidden and sw2.zoom == 2.0, "a new one starts as it was left")
+sw.setzoom(1.0)
+sw.expandall()
+sw.resize(1200, 700)
+sw.show()
+for _ in range(10):
+	app.processEvents()
+sw.scroll.verticalScrollBar().setValue(sw.scroll.verticalScrollBar().maximum() // 3)
+for _ in range(5):
+	app.processEvents()
+from PySide6.QtCore import QPoint
+def ytitle(id):
+	return sw.titles[id].mapTo(sw.scroll.viewport(), QPoint(0, 0)).y()
+mid = next(i for i in sw.titles if sw.titles[i].kind == "stat" and 0 < ytitle(i) < 600)
+y0 = ytitle(mid)
+sw.toggle(mid)
+y1 = ytitle(mid)
+sw.toggle(mid)
+check(y0 == y1 == ytitle(mid), f"the title clicked stays in place ({mid}: {y0} {y1})")
+check(sw.titles["weekcurve"].mapTo(sw.scroll.widget(), QPoint(0, 0)).y()
+	== sw.titles["monthcurve"].mapTo(sw.scroll.widget(), QPoint(0, 0)).y(), "the week and month curves side by side")
+from charts import labelsat
+check(labelsat(5) == [0, 1, 2, 3, 4] and labelsat(269)[0] == 0 and labelsat(269)[-1] == 268
+	and len(labelsat(269)) <= 9, "a few labels on a long axis, the first and the last among them")
+sw.hide()
 for u in StatUnit:
 	sw.setunit(u)
 check(True, "every unit makes its statistics")

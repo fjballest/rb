@@ -788,10 +788,14 @@ not). It is one page of statistics in groups:
   normalized points (PtsNorm), stop points, successes or failures.
 - **Tot**, **Avg** and **Cnt** choose totals, averages and counts in the bars.
 - Click the title of a group or of a statistic to hide it (▶) or show it
-  again (▼). **Expand All** and **Collapse All** show or hide them all.
+  again (▼); the title clicked stays where it was on the screen. **Expand All** and **Collapse All** show or hide them all.
 - Drag a group's title onto another to move it before (or after, on its
   lower half) that one; a statistic's title moves it inside its group.
   Right click a title for **Default Order**.
+- The totals show the counts on the left and the other figures on their
+  right; the week and month curves go side by side when next to each
+  other. Long curves label a few points of their axis, the first and the
+  last among them.
 - Shift and the mouse wheel (or **−**, **100%** and **+**) zoom the page,
   which scrolls both ways when it doesn't fit.
 

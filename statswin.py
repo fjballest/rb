@@ -11,7 +11,7 @@
 from dataclasses import dataclass
 from functools import partial
 
-from PySide6.QtCore import QMimeData, Qt, Signal
+from PySide6.QtCore import QMimeData, QPoint, Qt, Signal
 from PySide6.QtGui import QDrag, QFont
 from PySide6.QtWidgets import (
 	QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMenu,
@@ -72,6 +72,7 @@ PERFN = {"perday": (perday, 10), "perweek": (perweek, 10), "permonth": (permonth
 	"perdirection": (perdirection, None), "pertype": (pertype, None),
 	"perfeature": (perfeature, None)}
 WIDE = ("perinstrument", "perfeature", "persetup")	# bars that need room
+SMALL = ("weekcurve", "monthcurve")	# side by side when next to each other
 
 MIME = "application/x-roadbook-stat"
 PREFS = "stats"
@@ -222,6 +223,7 @@ class StatsWindow(QMainWindow):
 		(self.order, self.statorder, self.hidden, self.zoom,
 			self.unit, self.kinds) = loadprefs()
 		self.sized = []	# (widget, width, height) at zoom 1
+		self.titles = {}	# id -> its Title shown
 
 		bar = QHBoxLayout()
 		self.unit_bs = {}
@@ -298,7 +300,7 @@ class StatsWindow(QMainWindow):
 	def toggle(self, id):
 		self.hidden ^= {id}
 		self.save()
-		self.plotchanged()
+		self.plotchanged(anchor=id)
 
 	def drop(self, src, dst, after):
 		kind, s = src.split(":")
@@ -360,9 +362,14 @@ class StatsWindow(QMainWindow):
 	def trades(self):
 		return self.rb.listedtrades() if self.rb else []
 
-	def plotchanged(self):
+	def plotchanged(self, anchor=None):
+		"""make the page again; anchor, the id of a title, stays where it
+		was in the view (the one clicked), else the scroll stays"""
 		h, v = self.scroll.horizontalScrollBar().value(), self.scroll.verticalScrollBar().value()
+		old = self.titles.get(anchor) if anchor else None
+		oldy = old.mapTo(self.scroll.viewport(), QPoint(0, 0)).y() if old is not None else None
 		self.sized = []
+		self.titles = {}
 		page = QWidget()
 		lay = QVBoxLayout(page)
 		lay.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -373,38 +380,64 @@ class StatsWindow(QMainWindow):
 			if g in self.hidden:
 				gt.setopen(False)
 				continue
+			row = None	# small statistics go side by side in a row
 			for sid in self.statorder[g]:
-				stat = STATS[sid][1]
-				st = Title("stat", sid, stat.title, 1, stat.tip)
-				self.wiretitle(st)
-				row = QHBoxLayout()
-				row.addSpacing(18)
-				row.addWidget(st)
-				lay.addLayout(row)
-				if sid in self.hidden:
-					st.setopen(False)
-					continue
-				body = QHBoxLayout()
-				body.setAlignment(Qt.AlignmentFlag.AlignLeft)
-				body.addSpacing(18)
-				try:
-					for w in self.mkstat(sid):
-						body.addWidget(w)
-				except Exception as e:	# a statistic that can't be made leaves the others
-					import sys
-					import traceback
-					print(f"rb: statistic {sid}: {e}", file=sys.stderr)
-					traceback.print_exc()
-					body.addWidget(QLabel(f"can't make it: {e}"))
-				body.addStretch()
-				lay.addLayout(body)
+				if sid not in SMALL:
+					row = None
+				elif row is None:
+					row = QHBoxLayout()
+					row.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+					lay.addLayout(row)
+				box = QVBoxLayout()
+				box.setAlignment(Qt.AlignmentFlag.AlignTop)
+				self.addstat(box, sid)
+				if row is not None:
+					row.addLayout(box)
+				else:
+					lay.addLayout(box)
+			if row is not None:
+				row.addStretch()
 		lay.addStretch()
 		self.scroll.setWidget(page)
 		self.applyzoom()
 		self.scroll.horizontalScrollBar().setValue(h)
 		self.scroll.verticalScrollBar().setValue(v)
+		new = self.titles.get(anchor) if anchor else None
+		if new is not None and oldy is not None:
+			page.adjustSize()
+			lay.activate()
+			y = new.mapTo(page, QPoint(0, 0)).y()
+			self.scroll.verticalScrollBar().setValue(y - oldy)
+
+	def addstat(self, box, sid):
+		"""the title and charts of a statistic, in box"""
+		stat = STATS[sid][1]
+		st = Title("stat", sid, stat.title, 1, stat.tip)
+		self.wiretitle(st)
+		top = QHBoxLayout()
+		top.addSpacing(18)
+		top.addWidget(st)
+		box.addLayout(top)
+		if sid in self.hidden:
+			st.setopen(False)
+			return
+		body = QHBoxLayout()
+		body.setAlignment(Qt.AlignmentFlag.AlignLeft)
+		body.addSpacing(18)
+		try:
+			for w in self.mkstat(sid):
+				body.addWidget(w)
+		except Exception as e:	# a statistic that can't be made leaves the others
+			import sys
+			import traceback
+			print(f"rb: statistic {sid}: {e}", file=sys.stderr)
+			traceback.print_exc()
+			body.addWidget(QLabel(f"can't make it: {e}"))
+		body.addStretch()
+		box.addLayout(body)
 
 	def wiretitle(self, t):
+		self.titles[t.id] = t
 		t.clicked.connect(lambda: self.toggle(t.id))
 		t.dropped.connect(self.drop)
 		t.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -525,11 +558,16 @@ def totalswidget(rb, trades, u):
 	]
 	if u == StatUnit.Euros and acc:
 		more.insert(0, ("Return", f"{t.pcent:+.1f}% of {acc.account:,.0f}€", "the total over the account"))
-	for r, (name, val, tip) in enumerate(more, len(rows) + 1):
-		cell(r, 0, name, True, align=Qt.AlignmentFlag.AlignLeft)
+	# the rest beside the counts, to use the width
+	sep = QFrame()
+	sep.setFrameShape(QFrame.Shape.VLine)
+	sep.setFrameShadow(QFrame.Shadow.Sunken)
+	g.addWidget(sep, 0, 5, max(len(rows) + 1, len(more)), 1)
+	for r, (name, val, tip) in enumerate(more):
+		cell(r, 6, name, True, align=Qt.AlignmentFlag.AlignLeft)
 		lbl = QLabel(val)
 		lbl.setToolTip(tip)
-		g.addWidget(lbl, r, 1, 1, 4, Qt.AlignmentFlag.AlignLeft)
+		g.addWidget(lbl, r, 7, Qt.AlignmentFlag.AlignLeft)
 	return w
 
 class TodayPanel(QWidget):
