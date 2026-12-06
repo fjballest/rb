@@ -11,13 +11,13 @@ import sys
 import tempfile
 
 from PySide6.QtCore import QEvent, QMimeData, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QUndoStack
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QUndoStack
 from PySide6.QtWidgets import (
-	QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsPixmapItem,
+	QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem, QGraphicsPixmapItem,
 	QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider
 )
 
-from drawing import (
+from util.drawing import (
 	DRAWVERSION, FIBSETS, AddCmd, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
 	PropsCmd, RECTSETS, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
 )
@@ -25,6 +25,7 @@ from drawing import (
 DCLICKZOOM = 2.0
 DRAWMIME = "application/x-drawings"	# drawings copied, as saved (see drawingdata)
 HANDLE = 7	# the size of the handles of a drawing selected, in pixels
+GRAB = 16	# how near a point of a drawing (or a level of a position) a drag takes it, in pixels
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
 	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib",
@@ -80,6 +81,8 @@ class ImageView(QGraphicsView):
 		# takes it first (to delete the image when the mouse is on a list of
 		# them, say): it says if it did
 		self.delkey = None
+		# Return or Enter calls enterkey, when set by the window (with nothing being typed)
+		self.enterkey = None
 		self.fibform = None	# see editfib
 		# the configurations of a kind of drawing for its context menu: set by
 		# the window (the drawing bar), called with the menu, the kind and the
@@ -90,11 +93,14 @@ class ImageView(QGraphicsView):
 		self.undo.indexChanged.connect(self.undochanged)
 		self.loading = False
 		self.navkeys = NAVKEYS
+		self.resizehook = None	# called when the view changes size
+		self.zoomhook = None	# zoomhook(factor, viewport point), True when it zoomed instead (factor None: all again)
 		self.datalike = True	# scrolls zoom, scroll or stretch by where they are, as in a data chart (see wheelzone)
 		self.dclickzoom = True	# double clicks on the image zoom; a trackpad double tap always does
 		# the crosshair: a horizontal and a vertical line through the mouse,
 		# across the image, to compare levels; cross is where, in the scene
 		self.crosshair = True
+		self.axesfn = None	# a data chart's: () -> (x of its price axis, y of its time axis, the time at x as text)
 		self.cross = None
 		self.hidden = False	# the drawings are hidden, for this image and the next ones
 		self.scaler = None	# while scaling a panel: see startscale
@@ -183,6 +189,8 @@ class ImageView(QGraphicsView):
 			it.edit = self.editfib
 		elif isinstance(it, TradeShape):
 			it.pricefn = lambda y, it=it: self.priceat(it, y)
+			it.edit = self.edittrade
+			it.axesfn = lambda: self.axesfn() if self.axesfn is not None else None
 
 	def priceat(self, it, y):
 		"""the price at y of shape it, on a data chart, or None"""
@@ -258,6 +266,35 @@ class ImageView(QGraphicsView):
 			self.shapesaved.emit(it.kind, saveas, preset)
 		self.drawchanged.emit()
 
+	def edittrade(self, it):
+		"""the label of position it and where its text goes, from a double click"""
+		before = allprops(it)
+		dlg = QDialog(self)
+		dlg.setWindowTitle("Position")
+		form = QFormLayout(dlg)
+		label = QLineEdit(it.label)
+		label.setPlaceholderText("Long #7")
+		form.addRow("Label:", label)
+		at = combo(TradeShape.TEXTATS, it.textat)
+		at.setToolTip("its tags right of it, so the candles in it are seen, or in the middle of its zones")
+		form.addRow("Text:", at)
+		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+		bb.accepted.connect(dlg.accept)
+		bb.rejected.connect(dlg.reject)
+		form.addRow(bb)
+		self.shapedlg = dlg	# for the tests
+		props = lambda: {"label": label.text().strip(), "textat": at.currentData()}
+		at.currentIndexChanged.connect(lambda *_: it.setprops(props()))
+		ok = dlg.exec() == QDialog.DialogCode.Accepted
+		dlg.deleteLater()
+		if not ok:
+			it.setprops(before)
+			return
+		after = dict(before, **props())
+		if after != before:
+			self.undo.push(PropsCmd(it, before, after))
+		self.drawchanged.emit()
+
 	def setselprops(self, d, text):
 		"""set d on the drawings selected that have those properties, in one undo step"""
 		sel = [it for it in self.scene().selectedItems() if set(d) <= set(getattr(it, "PROPS", ()))]
@@ -313,6 +350,8 @@ class ImageView(QGraphicsView):
 	def zoom(self, factor, at=None):
 		"""zoom by factor keeping the image point at viewport point at in place"""
 		if not self.pixitem:
+			return
+		if self.zoomhook is not None and self.zoomhook(factor, at):
 			return
 		self.mode = "zoom"
 		if at is None:
@@ -397,6 +436,8 @@ class ImageView(QGraphicsView):
 		super().resizeEvent(ev)
 		if self.mode == "fit":
 			self.fit()
+		if self.resizehook is not None:
+			self.resizehook()
 
 	# ---- tools ----
 	def settool(self, tool):
@@ -549,9 +590,13 @@ class ImageView(QGraphicsView):
 		if self.tool != "select" and self.hidden:
 			self.setdrawingsshown(True)	# drawing shows them again
 		if self.tool == "select":
-			h = self.handleat(ev.position().toPoint())
-			if h is not None:
+			h = self.handleat(ev.position().toPoint(), grab=True)
+			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
+				if not h[0].isSelected():
+					self.scene().clearSelection()
+					h[0].setSelected(True)
 				self.reshaping = (h[0], h[1], h[0].geom())
+				self.reshapex = h[2] if len(h) > 2 else None
 				return
 			super().mousePressEvent(ev)
 			self.pressed = {it: it.pos() for it in self.scene().selectedItems()}
@@ -603,7 +648,10 @@ class ImageView(QGraphicsView):
 			return
 		if self.reshaping is not None:
 			it, i, start = self.reshaping
-			it.movehandle(i, self.clamp(self.mapToScene(ev.position().toPoint())), start,
+			q = self.clamp(self.mapToScene(ev.position().toPoint()))
+			if getattr(self, "reshapex", None) is not None:	# a level taken by its line: only up or down
+				q.setX(self.reshapex)
+			it.movehandle(i, q, start,
 				bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
 			self.viewport().update()
 			return
@@ -611,27 +659,50 @@ class ImageView(QGraphicsView):
 		if ev.buttons() != Qt.MouseButton.NoButton and self.scene().selectedItems():
 			self.viewport().update()	# the handles go with what is dragged
 		elif self.tool == "select" and ev.buttons() == Qt.MouseButton.NoButton:
-			if self.handleat(ev.position().toPoint()) is not None:
-				self.viewport().setCursor(Qt.CursorShape.SizeAllCursor)
+			h = self.handleat(ev.position().toPoint(), grab=True)
+			if h is not None:	# what a drag from here does
+				self.viewport().setCursor(Qt.CursorShape.SizeVerCursor if len(h) > 2 else Qt.CursorShape.SizeAllCursor)
 			else:
 				self.setcursor()
 		self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
 
 	# ---- handles: the points of a drawing selected that can be dragged to reshape it ----
-	def handleat(self, at):
-		"""(item, handle number) of the handle at viewport point at, or None"""
+	def handleat(self, at, grab=False):
+		"""(item, handle number) of the handle at viewport point at, or None.
+		With grab (a press), also within GRAB pixels of a point of any
+		drawing, the selected ones first, or on a level of a position:
+		(item, handle number, the x the point keeps)"""
 		if self.tool != "select" or self.pixitem is None:
 			return None
-		best = None
-		for it in self.scene().selectedItems():
-			if not hasattr(it, "handles"):
-				continue
-			for i, h in enumerate(it.handles()):
-				v = self.mapFromScene(h)
-				d = max(abs(v.x() - at.x()), abs(v.y() - at.y()))
-				if d <= HANDLE and (best is None or d < best[0]):
-					best = (d, it, i)
-		return best[1:] if best else None
+		sel = [it for it in self.scene().selectedItems() if hasattr(it, "handles")]
+		def nearest(items, reach):
+			best = None
+			for it in items:
+				for i, h in enumerate(it.handles()):
+					v = self.mapFromScene(h)
+					d = max(abs(v.x() - at.x()), abs(v.y() - at.y()))
+					if d <= reach and (best is None or d < best[0]):
+						best = (d, it, i)
+			return best[1:] if best else None
+		h = nearest(sel, HANDLE)
+		if h is not None or not grab:
+			return h
+		others = [it for it in self.scene().items() if hasattr(it, "handles") and it.isVisible()
+			and it not in sel and it.flags() & QGraphicsItem.GraphicsItemFlag.ItemIsSelectable]
+		h = nearest(sel, GRAB) or nearest(others, GRAB)
+		if h is not None:
+			it, i = h
+			if hasattr(it, "levelat") and i in (1, 2):	# near the stop or target of a position: its level, up or down
+				return it, i, it.handles()[i].x()
+			return h
+		q = self.mapToScene(at)
+		s = self.transform().m11() or 1
+		for it in sel + others:	# the line of a level of a position
+			if hasattr(it, "levelat"):
+				i = it.levelat(q, GRAB / s)
+				if i is not None:
+					return it, i, it.handles()[i].x()
+		return None
 
 	def drawhandles(self, painter):
 		items = [it for it in self.scene().selectedItems() if hasattr(it, "handles")]
@@ -948,6 +1019,8 @@ class ImageView(QGraphicsView):
 				w = self.viewport().rect()
 				self.viewport().update(QRect(w.left(), v.y() - 2, w.width(), 5))
 				self.viewport().update(QRect(v.x() - 2, w.top(), 5, w.height()))
+				for r, _ in self.crosstags(q):	# and its tags on the axes
+					self.viewport().update(self.mapFromScene(r).boundingRect().adjusted(-3, -3, 3, 3))
 
 	def drawForeground(self, painter, rect):
 		super().drawForeground(painter, rect)
@@ -969,6 +1042,44 @@ class ImageView(QGraphicsView):
 		painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 		painter.drawLine(QPointF(r.left(), p.y()), QPointF(r.right(), p.y()))
 		painter.drawLine(QPointF(p.x(), r.top()), QPointF(p.x(), r.bottom()))
+		painter.restore()
+		self.drawcrosstags(painter, p)
+
+	def crosstags(self, p):
+		"""[(rect, text)] in scene coordinates: on a data chart, the price and
+		the time at the crosshair p, on its price and time axes"""
+		fn = getattr(self, "axesfn", None)
+		ax = fn() if fn is not None else None
+		if ax is None or getattr(self, "pricefn", None) is None:
+			return []
+		px, ty, timeat = ax
+		f = QFont()
+		f.setPixelSize(13)
+		fm = QFontMetricsF(f)
+		h = fm.height() + 4
+		out = []
+		price = self.pricefn(p.y()) if p.y() < ty else None
+		if price is not None:
+			text = f"{price:.2f}"
+			out.append((QRectF(px + 1, p.y() - h / 2, fm.horizontalAdvance(text) + 10, h), text))
+		text = timeat(p.x()) if p.x() < px else ""
+		if text:
+			w = fm.horizontalAdvance(text) + 10
+			out.append((QRectF(p.x() - w / 2, ty + 1, w, h), text))
+		return out
+
+	def drawcrosstags(self, painter, p):
+		tags = self.crosstags(p)
+		if not tags:
+			return
+		painter.save()
+		f = QFont()
+		f.setPixelSize(13)
+		painter.setFont(f)
+		for r, text in tags:
+			painter.fillRect(r, QColor(50, 54, 62))
+			painter.setPen(QColor("white"))
+			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 		painter.restore()
 
 	def scrollContentsBy(self, dx, dy):
@@ -1114,6 +1225,9 @@ class ImageView(QGraphicsView):
 			self.dstep += 1
 			self.zoom(DCLICKZOOM, at)
 		else:
+			if self.zoomhook is not None and self.zoomhook(None, at):
+				self.dstep = 0
+				return
 			self.fit()
 
 	def viewportEvent(self, ev):
@@ -1221,6 +1335,8 @@ class ImageView(QGraphicsView):
 		if k in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
 			if self.delkey is None or not self.delkey():
 				self.deleteselected()
+		elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.enterkey is not None and self.enterkey():
+			pass
 		elif k == Qt.Key.Key_Escape and self.scaler is not None:
 			self.cancelscale()
 		elif k == Qt.Key.Key_Escape:

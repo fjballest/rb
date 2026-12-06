@@ -6,13 +6,13 @@ from PySide6.QtGui import QAction, QIcon, QKeySequence, QPalette
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 import json
 import os
-from upath import showpath
+from util.upath import showpath
 import sys
 
 from data import canonlist
-from viewer import ImageView
-from drawbar import DrawBar, glyph
-from winlayout import narrow, windowmenu
+from util.viewer import ImageView
+from util.drawbar import DrawBar, glyph
+from util.winlayout import narrow, windowmenu
 
 # the drawings on a graph are kept next to it, with its name and this extension:
 # trade12dax.png -> trade12dax.drw

@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
 	QWidget
 )
 
-from drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, FibShape, fmtlevels, parselevels
-from viewer import askreplace, pickcolor
+from util.drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, FibShape, fmtlevels, parselevels
+from util.viewer import askreplace, pickcolor
 
 COLORS = (("Red", "#e53935"), ("Green", "#2e7d32"), ("Blue", "#1e63d6"), ("Orange", "#f57c00"),
 	("Purple", "#8e24aa"), ("Black", "#000000"), ("White", "#ffffff"))
@@ -40,7 +40,7 @@ TOOLS = (
 def fibsettings():
 	"""where the custom levels are kept, the same for every program using
 	this: ~/lib/drawing (appconf.py)"""
-	import appconf
+	from util import appconf
 	return appconf.drawsettings()
 
 def customrows():
@@ -363,7 +363,7 @@ class FibDialog(QDialog):
 		lay.addLayout(row)
 		self.width = self.dash = self.color = None
 		if style is not None:	# (width, dash, color) of a fib drawn
-			from viewer import DASHNAMES, WIDTHS, ColorButton, combo
+			from util.viewer import DASHNAMES, WIDTHS, ColorButton, combo
 			row = QHBoxLayout()
 			row.addWidget(QLabel("Width:"))
 			self.width = combo([(f"{w:g} px", w) for w in WIDTHS], style[0])
@@ -501,7 +501,7 @@ def lineswatch(d, kind):
 
 def glyph(kind, color):
 	"""a drawn icon: "undo" and "redo" (a curved arrow), "delete" (a bin), "zoomin",
-	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", "page" and "strip" (paging or continuous data charts), the drawing tools ("select", "pencil", "line", "arrow",
+	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", "camera", "page" and "strip" (paging or continuous data charts), the drawing tools ("select", "pencil", "line", "arrow",
 	"circle", "rect", "text", "fib", "trade") and "detach" """
 	pm = QPixmap(36, 36)
 	pm.setDevicePixelRatio(2)
@@ -578,6 +578,12 @@ def glyph(kind, color):
 		p.drawEllipse(QPointF(9, 9), 2.4, 2.4)
 		if kind == "eyeoff":
 			p.drawLine(QPointF(3.5, 15.5), QPointF(14.5, 2.5))
+	elif kind == "camera":	# a body with its lens and its top bump
+		p.drawRoundedRect(QRectF(2.5, 5.5, 13, 9.5), 2, 2)
+		p.drawLine(QPointF(6.5, 5.5), QPointF(7.8, 3.5))
+		p.drawLine(QPointF(7.8, 3.5), QPointF(10.2, 3.5))
+		p.drawLine(QPointF(10.2, 3.5), QPointF(11.5, 5.5))
+		p.drawEllipse(QPointF(9, 10.2), 2.8, 2.8)
 	elif kind == "gear":
 		path = QPainterPath()
 		for i in range(16):	# 8 teeth
@@ -905,8 +911,8 @@ class DrawBar(QToolBar):
 				return None
 			return self.fibkept(r, style, preset)
 		from PySide6.QtCore import QPointF, QRectF
-		from drawing import CircleShape, LineShape, RectShape
-		from viewer import RectDialog, ShapeDialog
+		from util.drawing import CircleShape, LineShape, RectShape
+		from util.viewer import RectDialog, ShapeDialog
 		d = {k: v for k, v in preset.items() if k not in ("color", "width")}
 		args = (preset.get("color", "#e53935"), float(preset.get("width", 2)))
 		try:
@@ -1008,8 +1014,7 @@ class DrawBar(QToolBar):
 		if kind == "rect":
 			self.rectname = name
 		self.view.setpreset(kind, self.shapesets(kind).get(name))
-		if not any(getattr(it, "kind", "") == kind for it in self.view.scene().selectedItems()):
-			self.view.settool(kind)
+		self.view.settool(kind)	# picked to draw one (those selected change too)
 
 	def setrect(self, name):
 		self.setshape("rect", name)
@@ -1056,8 +1061,7 @@ class DrawBar(QToolBar):
 		self.fibname = name
 		self.fibacts[name].setChecked(True)
 		self.view.setfiblevels(levels, diagonal, from2, style)
-		if not any(getattr(it, "kind", "") == "fib" for it in self.view.scene().selectedItems()):
-			self.view.settool("fib")	# else it was for the fibs selected
+		self.view.settool("fib")	# picked to draw one (those selected change too)
 
 	def fibdefaults(self, preset=None):
 		"""the (width, dash, color) a fib set's form starts with: those it

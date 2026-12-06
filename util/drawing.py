@@ -973,10 +973,14 @@ class TradeShape(QGraphicsItem):
 	charts), gives the price at y, to tag the levels with their prices and
 	points; else they say the ratio of target to stop. While it is being
 	drawn (step "stop" or "target") the point of that step follows the
-	mouse."""
-	PROPS = ("label",)
+	mouse. textat says where its tags go: "right" of its zones (the
+	default, so the candles in it are seen) or in their "middle"; on a
+	data chart they tell only the points of each level from the entry.
+	Double clicked, edit asks for its label and that."""
+	PROPS = ("label", "textat")
+	TEXTATS = (("Right of it", "right"), ("In the middle", "middle"))
 
-	def __init__(self, pts, label="", width=1.0):
+	def __init__(self, pts, label="", width=1.0, textat="right"):
 		super().__init__()
 		self.kind = "trade"
 		self.pts = [QPointF(p) for p in pts]
@@ -987,6 +991,9 @@ class TradeShape(QGraphicsItem):
 		self.width = width
 		self.step = None	# "stop" or "target" while it is being drawn
 		self.pricefn = None
+		self.axesfn = None	# on a data chart: () -> (x of the price axis, y of the time axis, the time at x as text)
+		self.textat = textat if textat in ("right", "middle") else "right"
+		self.edit = None
 		self.setFlags(FLAGS)
 		self.setZValue(ZDRAW)
 
@@ -1023,6 +1030,29 @@ class TradeShape(QGraphicsItem):
 			self.pts[2] = QPointF(self.pts[1].x(), self.pts[0].y())
 		self.update()
 
+	def levelat(self, q, reach):
+		"""the point (1 stop, 2 target, 0 entry) whose level, the line of
+		its zone from the entry to the right of it, is within reach of
+		scene point q, the nearest; else the stop or target whose zone q
+		is in; or None"""
+		p = self.mapFromScene(q)
+		e = self.pts[0]
+		if not e.x() - reach <= p.x() <= self.right() + reach * 8:	# (its tags, right of it)
+			return None
+		best = None
+		for i in (1, 2, 0):
+			d = abs(p.y() - self.pts[i].y())
+			if d <= reach and (best is None or d < best[0]):
+				best = (d, i)
+		if best:
+			return best[1]
+		if p.x() <= self.right():	# inside its stop or target zone: that level
+			for i in (1, 2):
+				lo, hi = sorted((e.y(), self.pts[i].y()))
+				if lo <= p.y() <= hi:
+					return i
+		return None
+
 	def tags(self):
 		"""(text, y, color) of the target, stop and exit, and the label"""
 		e, s, t = self.pts[:3]
@@ -1033,12 +1063,12 @@ class TradeShape(QGraphicsItem):
 		out = []
 		def pts(y):
 			return (pf(y) - pf(e.y())) * d
-		if pf is not None:
+		if pf is not None:	# only the points from the entry
 			if t.y() != e.y():
-				out.append((f"Target {pf(t.y()):.2f} ({pts(t.y()):+.2f})", t.y(), ZGREEN))
+				out.append((f"{pts(t.y()):+.2f}", t.y(), ZGREEN))
 			if s.y() != e.y():
-				out.append((f"Stop {pf(s.y()):.2f} ({pts(s.y()):+.2f})", s.y(), ZRED))
-			entry = f"Entry {pf(e.y()):.2f}"
+				out.append((f"{pts(s.y()):+.2f}", s.y(), ZRED))
+			entry = f"{pts(self.pts[3].y()):+.2f}" if len(self.pts) > 3 else ""
 		else:
 			r = abs(t.y() - e.y()) / abs(s.y() - e.y()) if s.y() != e.y() else None
 			if t.y() != e.y():
@@ -1056,7 +1086,50 @@ class TradeShape(QGraphicsItem):
 		ys = [p.y() for p in self.pts]
 		fm = QFontMetricsF(self.font())
 		w = max((fm.horizontalAdvance(t) for t, _, _ in self.tags()), default=0) + 20
-		return QRectF(QPointF(min(xs) - 8, min(ys) - fm.height() - 10), QPointF(max(xs) + w, max(ys) + fm.height() + 10))
+		r = QRectF(QPointF(min(xs) - 8, min(ys) - fm.height() - 10), QPointF(max(xs) + w, max(ys) + fm.height() + 10))
+		ax = self.axes()
+		if ax is not None:	# its tags on the axes too
+			sc = self.scene()
+			if sc is not None:
+				r = r.united(self.mapRectFromScene(sc.sceneRect()))
+		return r
+
+	def axes(self):
+		ax = self.axesfn() if self.axesfn is not None else None
+		return ax if ax is not None and self.pricefn is not None else None
+
+	def axistags(self):
+		"""[(rect, text, color)] in scene coordinates: the entry's and the
+		exit's prices on the price axis and times on the time axis, the
+		exit's left out where it would be over the entry's"""
+		ax = self.axes()
+		if ax is None:
+			return []
+		px, ty, timeat = ax
+		fm = QFontMetricsF(self.font())
+		h = fm.height() + 4
+		pts = [(self.pts[0], QColor(37, 125, 224))]
+		if len(self.pts) > 3:
+			won = (self.pts[0].y() - self.pts[3].y()) * self.dir() > 0
+			pts.append((self.pts[3], QColor(ZGREEN if won else ZRED)))
+		out, prices, times = [], [], []
+		for p, col in pts:
+			sp = self.mapToScene(p)
+			price = self.pricefn(p.y())
+			if price is not None:
+				text = f"{price:.2f}"
+				r = QRectF(px + 1, sp.y() - h / 2, fm.horizontalAdvance(text) + 10, h)
+				if not any(r.intersects(q) for q in prices):
+					prices.append(r)
+					out.append((r, text, col))
+			text = timeat(sp.x())
+			if text:
+				w = fm.horizontalAdvance(text) + 10
+				r = QRectF(sp.x() - w / 2, ty + 1, w, h)
+				if not any(r.intersects(q) for q in times):
+					times.append(r)
+					out.append((r, text, col))
+		return out
 
 	def shape(self):
 		e = self.pts[0]
@@ -1099,14 +1172,22 @@ class TradeShape(QGraphicsItem):
 		painter.setFont(f)
 		fm = QFontMetricsF(f)
 		mid = (e.x() + xr) / 2
+		axis = [self.mapRectFromScene(r) for r, _, _ in self.axistags()]
 		for text, y, col in self.tags():
 			w, h = fm.horizontalAdvance(text) + 10, fm.height() + 4
 			above = y < e.y() or (y == e.y() and self.dir() < 0)
-			if y == e.y():	# the label: right of the zones
+			if y == e.y() or self.textat == "right":	# right of the zones, the candles in them seen
 				r = QRectF(xr + 6, y - h / 2, w, h)
+				if any(r.intersects(q) for q in axis):	# under a tag of the axis: above or below its level
+					r.translate(0, -h / 2 - 3 if above or y == e.y() else h / 2 + 3)
 			else:
 				r = QRectF(mid - w / 2, (y - h - 3) if above else (y + 3), w, h)
 			painter.fillRect(r, QColor(col))
+			painter.setPen(QColor("white"))
+			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
+		for r, text, col in self.axistags():	# its prices and times, on the axes
+			r = self.mapRectFromScene(r)
+			painter.fillRect(r, col)
 			painter.setPen(QColor("white"))
 			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 		if self.isSelected():
@@ -1117,7 +1198,15 @@ class TradeShape(QGraphicsItem):
 		d = {"kind": "trade", "points": [pt(self.mapToScene(p)) for p in self.pts], "width": self.width}
 		if self.label:
 			d["label"] = self.label
+		if self.textat != "right":
+			d["textat"] = self.textat
 		return d
+
+	def mouseDoubleClickEvent(self, ev):
+		if self.edit is not None:
+			self.edit(self)
+			return
+		super().mouseDoubleClickEvent(ev)
 
 	def small(self):
 		e = self.pts[0]
@@ -1204,7 +1293,7 @@ def fromdict(d):
 				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")))
 		if k == "trade":
 			pts = [QPointF(*p) for p in d["points"]]
-			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1))) if pts else None
+			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None
 		if k == "text":
 			return TextShape(QPointF(*d["pos"]), str(d.get("text", "")), color, int(d.get("size", 18)))
 	except (KeyError, TypeError, ValueError):

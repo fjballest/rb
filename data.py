@@ -12,7 +12,7 @@ import sys
 import shutil
 from csv_mapper import load_objects_from_csv,write_objects_to_csv
 
-from upath import showpath
+from util.upath import showpath
 from newdata import NEWACCOUNT, NEWCURRENCIES, NEWFEATURES, NEWINSTRUMENTS, NEWSETUPS, NEWTRADES
 
 UDIRS = ("/u", "~/u")	# where the trade directory is, when there is one

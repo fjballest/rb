@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (
 
 import djdata
 import djlink
-import tvops
+from util import applink, tvops
+from util.upath import samepath
 
 HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "RoadBook"]
 GREEN, RED = QColor("#089981"), QColor("#f23645")
@@ -259,9 +260,6 @@ def knownof(dwin, items):
 		out.append(have.trade if have else None)
 	return out
 
-def sameroadbook(a, b):
-	return os.path.realpath(os.path.expanduser(a)) == os.path.realpath(os.path.expanduser(b))
-
 def importops(dwin, items, setup=None, roadbook=None):
 	"""add the operations of items (dicts, see tvops.todict, times local,
 	each with its capture at "graph", if any, and maybe its own "setup",
@@ -274,7 +272,7 @@ def importops(dwin, items, setup=None, roadbook=None):
 	rb = dwin.rb
 	if rb is None:
 		return {"error": "RoadBook has no roadbook open."}
-	if roadbook and rb.dir and not sameroadbook(roadbook, rb.dir):
+	if roadbook and rb.dir and not samepath(roadbook, rb.dir):
 		return {"error": f"RoadBook has the roadbook {rb.dir} open, not {roadbook}: open that one there, or pick this one in DayJournal."}
 	clean = not rb.dirty
 	added, known = [], []
@@ -345,81 +343,31 @@ def dropped(dwin, paths):
 
 # ---------------------------------------------------------------- from DayJournal
 
-SERVER = "RoadBook-ops"	# DayJournal sends the lists of trades dropped on it here (link.py there)
-FLAG = "--operations"
+SERVER = applink.RB	# DayJournal sends the trades it picked here (link.py there)
 
 def serve(dwin):
-	"""listen for lists of trades to import, {"operations": path} a line,
-	and open each in dwin; the server, or None if another RoadBook listens"""
-	import json
-	from PySide6.QtCore import QTimer
-	from PySide6.QtNetwork import QLocalServer, QLocalSocket
-	probe = QLocalSocket()
-	probe.connectToServer(SERVER)
-	if probe.waitForConnected(200):
-		probe.abort()
+	"""answer DayJournal's requests (util/applink.py) for dwin: known (the
+	numbers of the trades that are those of items, and the roadbook open),
+	import (add the trades of items) and open (open a roadbook); the
+	server, or None if another RoadBook listens"""
+	def answer(verb, args):
+		if verb == "known":
+			return {"known": knownof(dwin, args.get("items") or []), "roadbook": dwin.rb.dir if dwin.rb else None}
+		if verb == "import":
+			return importops(dwin, args.get("items") or [], args.get("setup"), args.get("roadbook"))
+		if verb == "open":
+			return openroadbook(dwin, args.get("roadbook"))
+		return "failed"
+	return applink.serve(SERVER, dwin, answer)
+
+def openroadbook(dwin, path):
+	"""open the roadbook at path in dwin, unless it is open: None, or {"error": why}"""
+	from data import RoadBook
+	if not path or not RoadBook.isRoadBook(path):
+		return {"error": f"{path} is not a roadbook"}
+	if dwin.rb is not None and dwin.rb.dir and samepath(dwin.rb.dir, path):
 		return None
-	QLocalServer.removeServer(SERVER)	# one left by a RoadBook that crashed
-	srv = QLocalServer(dwin)
-	if not srv.listen(SERVER):
-		return None
-
-	def accept():
-		while srv.hasPendingConnections():
-			s = srv.nextPendingConnection()
-			buf = bytearray()
-
-			def read(s=s, buf=buf):
-				buf.extend(bytes(s.readAll()))
-				if b"\n" not in buf:
-					return
-				try:
-					r = json.loads(bytes(buf).split(b"\n")[0])
-				except ValueError:
-					r = None
-				if isinstance(r, dict) and isinstance(r.get("known"), list):	# answered at once, as JSON
-					answer = json.dumps({"known": knownof(dwin, r["known"]), "roadbook": dwin.rb.dir if dwin.rb else None})	# and the one open
-				elif isinstance(r, dict) and isinstance(r.get("import"), list):
-					try:
-						answer = json.dumps(importops(dwin, r["import"], r.get("setup"), r.get("roadbook")))
-					except Exception as e:	# a bug: said, not hidden
-						answer = json.dumps({"error": f"RoadBook could not import them: {e}"})
-				else:
-					answer = "ok"
-				s.write((answer + "\n").encode("utf-8"))
-				s.flush()
-				s.disconnectFromServer()
-				if isinstance(r, dict) and isinstance(r.get("operations"), str):
-					QTimer.singleShot(0, lambda p=r["operations"]: opened(dwin, p))
-			s.readyRead.connect(read)
-	srv.newConnection.connect(accept)
-	return srv
-
-IMPORTFLAG = "--import"
-RBFLAG = "--roadbook"	# the roadbook to open, instead of the last one (DayJournal starts it so)
-
-def importfile(dwin, path):
-	"""import the operations in the JSON file at path ({"import": [...],
-	"setup": ...}, as sent on the socket), as DayJournal starts RoadBook to"""
-	import json
-	try:
-		with open(path, encoding="utf-8") as f:
-			r = json.load(f)
-		res = importops(dwin, r.get("import") or [], r.get("setup"))	# it was started with that roadbook
-	except (OSError, ValueError) as e:
-		res = {"error": str(e)}
-	if res.get("error"):
-		QMessageBox.warning(dwin, "Import Operations", res["error"])
-	return res
-
-def opened(dwin, path):
-	"""open the list of trades at path, sent by DayJournal or given with --operations"""
-	dwin.raise_()
-	dwin.activateWindow()
-	if dwin.rb is None:
-		QMessageBox.information(dwin, "Import Operations", f"Open a roadbook to import {os.path.basename(path)}.")
-		return
-	dwin.opswin = openoperations(dwin, path)
-	if dwin.opswin is not None:
-		dwin.opswin.raise_()
-		dwin.opswin.activateWindow()
+	rb = RoadBook()
+	rb.load(path)
+	dwin.changedata(rb)
+	return None

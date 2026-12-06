@@ -29,7 +29,8 @@ class GuideView(QTextBrowser):
 
 def guidepath():
 	"""where MANUAL.md is: next to the program, or in its bundle"""
-	for base in (getattr(sys, "_MEIPASS", None), os.path.dirname(os.path.abspath(__file__))):
+	top = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))	# above util/
+	for base in (getattr(sys, "_MEIPASS", None), top):
 		if base:
 			p = os.path.join(base, "doc", "MANUAL.md")
 			if os.path.exists(p):

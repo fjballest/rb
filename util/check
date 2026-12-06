@@ -1,0 +1,58 @@
+#!/bin/sh
+# util/check [-w] [-s dir] [dir]
+#
+# util/ holds code shared by RoadBook (rb) and DayJournal (pyjou): it must
+# be the same in both apps. Without options, check that the files of util/
+# are those listed in util/SUMS (cksum), and, when the other app's clone is
+# found (dir, else ../pyjou, ../pylg or ../rb), that both util/ are the
+# same. -w writes SUMS again after changing a shared file; -s dir copies
+# this util/ over dir's (the other app's clone), to keep them in step.
+# Exits 1 when they differ.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(dirname "$here")
+sums() {
+	(cd "$here" && for f in $(ls | grep -v '^SUMS$' | grep -v '^__pycache__$' | sort); do
+		[ -f "$f" ] && cksum "$f"
+	done)
+}
+case $1 in
+-w)
+	sums >"$here/SUMS"
+	echo "util/check: wrote $here/SUMS"
+	exit 0 ;;
+-s)
+	[ -d "$2/util" ] || { echo "util/check: no $2/util" >&2; exit 2; }
+	sums >"$here/SUMS"
+	for f in "$here"/*; do
+		[ -f "$f" ] && cp "$f" "$2/util/"
+	done
+	echo "util/check: copied $here to $2/util"
+	exit 0 ;;
+-*)
+	echo 'usage: util/check [-w] [-s dir] [dir]' >&2; exit 2 ;;
+esac
+bad=0
+if ! sums | cmp -s - "$here/SUMS"; then
+	echo "util/check: util/ differs from util/SUMS (run util/check -w, then -s to the other app):" >&2
+	sums | diff "$here/SUMS" - >&2 || true
+	bad=1
+fi
+other=
+for d in "$1" "$top/../pyjou" "$top/../pylg" "$top/../rb"; do
+	[ -n "$d" ] && [ -d "$d/util" ] || continue
+	[ "$(cd "$d" && pwd)" = "$top" ] && continue
+	other=$d
+	break
+done
+if [ -n "$other" ]; then
+	for f in "$here"/* "$other"/util/*; do
+		n=$(basename "$f")
+		[ "$n" = __pycache__ ] && continue
+		if ! cmp -s "$here/$n" "$other/util/$n"; then
+			echo "util/check: $n differs from $other/util/$n" >&2
+			bad=1
+		fi
+	done
+fi
+exit $bad

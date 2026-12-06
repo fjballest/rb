@@ -28,7 +28,7 @@ from calwin import TradeCalendar, daysign, tradeorder
 from filterwin import FilterWindow, TextFilterEdit
 import imgwin
 from imgwin import ImageViewer
-from upath import showpath
+from util.upath import showpath
 from menus import MainMenus, addrecent, trashdropped
 from backup import BackupDialog
 from objtbl import ObjectTable
@@ -1207,7 +1207,7 @@ class DataWindow(QMainWindow):
 		return opswin.dropped(self, paths)
 
 	def dragEnterEvent(self, ev):
-		import tvops
+		from util import tvops
 		md = ev.mimeData()
 		if md.hasUrls() and any(tvops.ispositions(u.toLocalFile()) for u in md.urls() if u.isLocalFile()):
 			ev.acceptProposedAction()

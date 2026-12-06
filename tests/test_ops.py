@@ -27,7 +27,7 @@ def check(c, what):
 	print(("ok " if c else "FAIL ") + what)
 	ok = ok and bool(c)
 
-import tvops
+from util import tvops
 
 D = tempfile.mkdtemp()
 ES = os.path.join(D, "es.csv")
@@ -73,7 +73,7 @@ from PySide6.QtWidgets import QApplication
 app = QApplication(sys.argv)
 import data
 from data import RoadBook
-import appconf
+from util import appconf
 appconf.LIBDIR = D	# settings of its own, not the user's ~/lib
 R = os.path.join(D, "rb")
 RoadBook.mknew(R)
@@ -101,9 +101,10 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtGui import QGuiApplication, QImage, QColor
 from PySide6.QtNetwork import QLocalServer
 app = QGuiApplication([])
-QLocalServer.removeServer("DayJournal-goto")
+name = sys.argv[2]
+QLocalServer.removeServer(name)
 srv = QLocalServer()
-assert srv.listen("DayJournal-goto")
+assert srv.listen(name)
 log = open(sys.argv[1], "a")
 def accept():
 	while srv.hasPendingConnections():
@@ -112,8 +113,10 @@ def accept():
 		def read(s=s, buf=buf):
 			buf.extend(bytes(s.readAll()))
 			if b"\n" in buf:
-				r = json.loads(bytes(buf).split(b"\n")[0])
-				log.write(json.dumps(r) + "\n"); log.flush()
+				verb, _, rest = bytes(buf).split(b"\n")[0].decode().partition(" ")
+				r = json.loads(rest) if rest.strip() else {}
+				if verb == "goto":
+					log.write(json.dumps(r) + "\n"); log.flush()
 				if r.get("capture"):
 					img = QImage(330, 115, QImage.Format.Format_RGB32); img.fill(QColor("white"))
 					img.save(r["capture"])
@@ -124,10 +127,14 @@ QTimer.singleShot(60000, app.quit)
 app.exec()
 '''
 LOG = os.path.join(D, "dj.log")
-dj = subprocess.Popen([sys.executable, "-c", fake, LOG], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+from util import applink
+from util.upath import samepath
 import djlink
+djlink.SERVER = f"dayjournal3-test{os.getpid()}"	# not the DayJournal running here
+djlink.command = lambda: None	# none started
+dj = subprocess.Popen([sys.executable, "-c", fake, LOG, djlink.SERVER], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
 for _ in range(100):
-	if djlink.ask("{}", 200) is not None:
+	if applink.up(djlink.SERVER):
 		break
 	time.sleep(0.1)
 
@@ -182,18 +189,10 @@ rest = opswin.dropped(w, [EN, bogus])
 check(rest == [bogus] and w.opswin is not None and w.opswin.path == EN and w.opswin.table.rowCount() == 1,
 	"dropped on the window, a list of trades opens to import, the rest is left")
 w.opswin.close()
+opswin.SERVER = f"rb3-test{os.getpid()}"	# not the RoadBook running here
 srv = opswin.serve(w)
 check(srv is not None and opswin.serve(w) is None, "RoadBook listens for DayJournal, once")
 from PySide6.QtNetwork import QLocalSocket
-s = QLocalSocket()
-s.connectToServer(opswin.SERVER)
-s.waitForConnected(1000)
-s.write((json.dumps({"operations": ES}) + "\n").encode())
-s.flush()
-for _ in range(50):
-	app.processEvents()
-	time.sleep(0.02)
-check(w.opswin is not None and w.opswin.path == ES and w.opswin.isVisible(), "a list sent by DayJournal opens to import")
 # the trades DayJournal picked: which it has, and those added with their captures
 OR = os.path.join(D, "orders.csv")
 with open(OR, "w", encoding="utf-8") as f:
@@ -211,11 +210,12 @@ from PySide6.QtGui import QImage, QColor
 cap = os.path.join(D, "cap.png")
 img = QImage(330, 115, QImage.Format.Format_RGB32); img.fill(QColor("white")); img.save(cap)
 items = [dict(tvops.todict(ors[0]), graph=cap), tvops.todict(ops[1])]
-def ask(r):
+def ask(verb, r):
+	"""a request as DayJournal sends it, with a socket of its own"""
 	s = QLocalSocket()
 	s.connectToServer(opswin.SERVER)
 	s.waitForConnected(1000)
-	s.write((json.dumps(r) + "\n").encode())
+	s.write((applink.line(verb, r) + "\n").encode())
 	s.flush()
 	got = bytearray()
 	for _ in range(100):
@@ -224,25 +224,31 @@ def ask(r):
 		if b"\n" in got:
 			break
 		time.sleep(0.02)
-	return json.loads(bytes(got).decode())
-got = ask({"known": items})
+	return applink.answerof(bytes(got).decode().strip())
+check(ask("ping", None) == "ok" and ask("nonsense", None) == "failed", "it answers ping, and fails what it doesn't know")
+got = ask("known", {"items": items})
 check(got["known"][0] is None and got["known"][1] == new[0].trade, "RoadBook says which ones it has")
 rb.save()
 n0 = len(rb.trades)
-got = ask({"import": items, "setup": "ICT"})
+got = ask("import", {"items": items, "setup": "ICT"})
 t = rb.trades[-1]
 check(got["added"] == [[1, t.trade]] and got["known"] == [[2, new[0].trade]] and got["saved"] and len(rb.trades) == n0 + 1,
 	"those sent it hasn't are added, and saved: " + str(got))
 check(len(t.graf) == 1 and os.path.exists(t.graf[0]) and t.setup == "ICT" and t.pricestop == 26515.5 and not rb.dirty,
 	"with their captures, setup, stops and targets")
-J = os.path.join(D, "imp.json")
-json.dump({"import": [dict(tvops.todict(ors[0]), at="2026-12-02T10:00:00", exitat="2026-12-02T10:05:00")]}, open(J, "w"))
-res = opswin.importfile(w, J)
-check(len(res["added"]) == 1 and len(rb.trades) == n0 + 2, "or given in a file, as DayJournal starts it with")
+R2 = os.path.join(D, "rb2")
+RoadBook.mknew(R2)
+check(ask("open", {"roadbook": R2}) == "ok" and samepath(w.rb.dir, R2), "asked to open another roadbook, it does")
+check(ask("open", {"roadbook": R}) == "ok" and samepath(w.rb.dir, R), "and back")
+check(ask("open", {"roadbook": "/no/such/rb"}).get("error"), "not one that isn't")
+rb = w.rb
+got = ask("import", {"items": [dict(tvops.todict(ors[0]), at="2026-12-02T10:00:00", exitat="2026-12-02T10:05:00")]})
+n0 = len(rb.trades) - 2
+check(len(got["added"]) == 1, "another one added: " + str(got))
 one = dict(tvops.todict(ors[0]), at="2026-12-03T10:00:00", exitat="2026-12-03T10:05:00", setup="Rebote", notes="entered late")
-got = ask({"import": [one], "roadbook": "/no/such/roadbook"})
+got = ask("import", {"items": [one], "roadbook": "/no/such/roadbook"})
 check(got.get("error") and len(rb.trades) == n0 + 2, "not for another roadbook than the one open: " + str(got.get("error")))
-got = ask({"import": [one], "setup": "ICT", "roadbook": rb.dir})
+got = ask("import", {"items": [one], "setup": "ICT", "roadbook": rb.dir})
 t = rb.trades[-1]
 check(len(got["added"]) == 1 and t.setup == "Rebote" and t.notes == "entered late (TV#1)",
 	"each one with its own setup and notes")
@@ -250,7 +256,7 @@ feats = [f for f in rb.features if not f.setups or "Rebote" in f.setups]
 check(feats, "the roadbook has features for the setup: " + str([f.feature for f in rb.features][:5]))
 f0, f1 = feats[0].feature, feats[-1].feature
 two = dict(one, at="2026-12-04T10:00:00", exitat="2026-12-04T10:05:00", notes=f"saw {f0} there", texts=f"{f1}\nOTE")
-got = ask({"import": [two], "roadbook": rb.dir})
+got = ask("import", {"items": [two], "roadbook": rb.dir})
 t = rb.trades[-1]
 check(len(got["added"]) == 1 and {f0, f1} <= set(t.has or ()),
 	"with the features AutoFeatures finds in its notes and in the texts drawn: " + str(t.has))

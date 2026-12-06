@@ -7,21 +7,21 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QToolBar, QToolButton
 
-from drawbar import applystyle
+from util.drawbar import applystyle
 from imgwin import ImageViewer, buttonstyle
 
 from data import RoadBook
 from icons import icon
-from winlayout import windowmenu
+from util.winlayout import windowmenu
 from version import VERSION
-from helpwin import addtopics, showguide
-from upath import showpath, samepath, uniqpaths
+from util.helpwin import addtopics, showguide
+from util.upath import showpath, samepath, uniqpaths
 
 RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button
 
 def settings():
-	import appconf
+	from util import appconf
 	return appconf.rbsettings()	# ~/lib/roadbook/settings
 
 def trashdropped():

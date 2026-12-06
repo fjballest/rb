@@ -317,12 +317,11 @@ with its capture, setup and notes (ended with the trade's number in the
 file, as in `(TV#44)`), and saves it when it had nothing else unsaved, without coming to
 the front. If DayJournal sends it for another roadbook than the one open,
 RoadBook says so and adds nothing. If it isn't running, DayJournal asks whether to start it
-with its last roadbook or with another one you pick
-(`rb2 --roadbook folder` opens that one instead of the last).
+with its last roadbook or with another one you pick, which it then opens.
 
 ![A trade imported, with its multi-TF capture](img/import-ops.png)
 
-`python3 tvops.py operations.csv` lists the trades of a file without
+`python3 util/tvops.py operations.csv` lists the trades of a file without
 opening RoadBook.
 
 ## Setups, features, instruments and currencies

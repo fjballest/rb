@@ -1,17 +1,19 @@
 
 
+#
+# RoadBook: a trading journal (see README.md and doc/DESIGN.md)
+#
+#	python3 rb.py
+#
+# With --ocr it is the OCR process the window starts (util/ocrworker.py):
+# nothing else is imported then, so torch loads without PySide's import
+# hook. DayJournal talks to it on its socket (opswin.serve).
+#
 import os
 import sys
-from datawin import DataWindow
-from menus import recentrbs
-from data import RoadBook, tradedirs
-from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QLoggingCategory, QStandardPaths
-#
-# roadbook using qt & python; take 2
-#
 
 def dirrbs(d):
+	from data import RoadBook
 	rbs = []
 	try:
 		for f in os.listdir(d):
@@ -24,6 +26,8 @@ def dirrbs(d):
 		return []
 
 def locaterbs():
+	from data import tradedirs
+	from PySide6.QtCore import QStandardPaths
 	dirs = []
 	rbs = []
 	e = os.getenv('RBDIR')
@@ -37,51 +41,47 @@ def locaterbs():
 		rbs += dirrbs(dir)
 	return rbs
 
-if __name__ == "__main__":
+OCRFLAG = "--ocr"	# as ocrworker.OCRFLAG, which imports Qt
 
-
+def main():
+	if OCRFLAG in sys.argv:	# the OCR process the window starts (util/ocrworker.py)
+		from util import ocr
+		ocr.serve()
+		return
+	from util import ocrworker
+	ocrworker.SCRIPT = os.path.abspath(__file__)
+	from PySide6.QtCore import QLoggingCategory
+	from PySide6.QtWidgets import QApplication
+	from data import RoadBook
+	from datawin import DataWindow
+	from menus import recentrbs
 	QLoggingCategory.setFilterRules(".")
 	app = QApplication(sys.argv)
 	rbs = locaterbs()
 	win = DataWindow(app, rbs)
 	win.show()
 	import opswin
-	# the one asked for (DayJournal can ask), else the last roadbook used,
-	# else one found on disk, preferably named rb
-	p = None
-	if opswin.RBFLAG in sys.argv[1:-1]:
-		p = sys.argv[sys.argv.index(opswin.RBFLAG) + 1]
-		p = p if RoadBook.isRoadBook(p) else None
-	if p is None:
-		p = next((x for x in recentrbs() if RoadBook.isRoadBook(x)), None)
+	# the last roadbook used, else one found on disk, preferably named rb
+	# (DayJournal asks for another one on the socket, see opswin.serve)
+	p = next((x for x in recentrbs() if RoadBook.isRoadBook(x)), None)
 	if p is None and len(rbs) > 0:
-		for rb in rbs:
-			if os.path.basename(rb) == 'rb':
-				p = rb
-				break
-		if p is None:
-			p = rbs[0]
+		p = next((x for x in rbs if os.path.basename(x) == "rb"), rbs[0])
 	if p is not None:
 		rb = RoadBook()
 		rb.load(p)
 		win.changedata(rb)
-	win.opsserver = opswin.serve(win)	# lists of trades sent by DayJournal
-	if opswin.FLAG in sys.argv[1:-1]:	# or given to start with (DayJournal starts it so)
-		path = sys.argv[sys.argv.index(opswin.FLAG) + 1]
-		from PySide6.QtCore import QTimer
-		QTimer.singleShot(0, lambda: opswin.opened(win, path))
-	if opswin.IMPORTFLAG in sys.argv[1:-1]:	# the trades DayJournal picked, to add
-		path = sys.argv[sys.argv.index(opswin.IMPORTFLAG) + 1]
-		from PySide6.QtCore import QTimer
-		QTimer.singleShot(0, lambda: opswin.importfile(win, path))
+	win.opsserver = opswin.serve(win)	# requests of DayJournal
 	code = app.exec()
 	# end at once (os._exit), with what is kept written: PySide's own clean
 	# up at exit deletes again widgets Qt had already deleted with their
 	# windows, and crashed on macOS when quitting
 	from menus import settings
-	from drawbar import fibsettings
+	from util.drawbar import fibsettings
 	settings().sync()
 	fibsettings().sync()
 	sys.stdout.flush()
 	sys.stderr.flush()
 	os._exit(code)
+
+if __name__ == "__main__":
+	main()

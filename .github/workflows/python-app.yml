@@ -56,7 +56,7 @@ jobs:
           elif [[ "$RUNNER_OS" == "Linux" ]]; then
             tar -C dist -czf rb-$VERSION-linux.tar.gz rb
           elif [[ "$RUNNER_OS" == "macOS" ]]; then
-            ditto -c -k --keepParent "dist/rb2.app" rb-$VERSION-macos.zip
+            ditto -c -k --keepParent "dist/rb3.app" rb-$VERSION-macos.zip
           fi
           ls -l rb-$VERSION-*
         shell: bash

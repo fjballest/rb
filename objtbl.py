@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 	QPushButton, QToolButton, QAbstractItemView
 )
 from PySide6.QtCore import QTimer, Signal, QPersistentModelIndex
-from winlayout import narrow
+from util.winlayout import narrow
 
 def findfield(flds, n):
 	for i, f in enumerate(flds):
