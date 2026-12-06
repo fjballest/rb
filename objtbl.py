@@ -270,8 +270,8 @@ class ObjectTableModel(QAbstractTableModel):
 					if r < 0:
 						return QColor('red')
 					return None
-				except Exception:
-					pass
+				except Exception as e:	# a trade without what it needs (its instrument)
+					print(f"rb: result of {obj}: {e}", file=sys.stderr)
 			x = 0
 			if hasattr(obj, "euros"):
 				x = obj.euros

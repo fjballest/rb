@@ -45,8 +45,6 @@ class TextFilter:
 	any letters within the word. ! binds tighter than the implicit and,
 	which binds tighter than |. An empty text matches every trade.
 	A bad expression raises ValueError when the filter is made."""
-	SPECIAL = "!|()"
-
 	def __init__(self, text: str):
 		self.text = text or ""
 		self.toks = self.tokens(self.text)
@@ -188,13 +186,6 @@ class Filter:
 		m = trades[-1].month()
 		return [t for t in trades if t.year() == y and t.month() == m]
 
-	@staticmethod
-	def thisyear(trades: list[Trade]) -> list[Trade]:
-		if len(trades) == 0:
-			return trades
-		y = trades[-1].year()
-		return [t for t in trades if t.year() == y]
-
 def tradevalue(t: Trade, u: StatUnit, tots=False) -> float:
 	if t is None:
 		return 0.0
@@ -263,10 +254,6 @@ class StatTotals:
 		self.neutralpcent = 100 * self.nneutral / self.ntrades if self.ntrades > 0 else 0
 		if acc and acc.account > 0:
 			self.pcent = self.total / acc.account * 100
-
-def tradevalues(ts: list[Trade], u: StatUnit) -> list[float]:
-	return [tradevalue(t, u) for t in ts]
-
 
 def tradevaluetots(ts: list[Trade], u: StatUnit, initial=0) -> list[float]:
 	tots = []

@@ -8,7 +8,7 @@ import math
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-	QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
+	QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
 	QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QStatusBar, QToolBar, QToolButton, QVBoxLayout,
 	QWidget
 )
@@ -305,13 +305,6 @@ def rowlevels(rows):
 	"""the levels of the rows that are on, sorted; ValueError if one is not
 	a number or there are none"""
 	return parselevels(" ".join(t for on, t in rows if on and t.strip()))
-
-def customlevels():
-	rows, diag, from2 = customrows()
-	try:
-		return rowlevels(rows), diag, from2
-	except ValueError:
-		return list(FIBALL), diag, from2
 
 class FibDialog(QDialog):
 	"""the custom fib levels: FIBROWS levels in two columns, each one with a
@@ -974,7 +967,7 @@ class DrawBar(QToolBar):
 			x.triggered.connect(lambda _=False, n=name: self.setshape(kind, n))
 			acts[name] = x
 		m.addSeparator()
-		h = m.addAction(f"To save one: double click it and give it a name")
+		h = m.addAction("To save one: double click it and give it a name")
 		h.setEnabled(False)
 		self.editsavedact(m, kind, bool(mine) or bool(builtinsets(kind)))
 		self.setmenu(a, m)
@@ -1015,9 +1008,6 @@ class DrawBar(QToolBar):
 			self.rectname = name
 		self.view.setpreset(kind, self.shapesets(kind).get(name))
 		self.view.settool(kind)	# picked to draw one (those selected change too)
-
-	def setrect(self, name):
-		self.setshape("rect", name)
 
 	def setfib(self, name):
 		"""use the levels of set name for the fibs, asking for the custom ones"""

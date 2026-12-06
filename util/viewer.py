@@ -476,9 +476,6 @@ class ImageView(QGraphicsView):
 		if sel:
 			self.applyfib(sel, levels, diagonal, from2, style)
 
-	def setrectpreset(self, preset):
-		self.setpreset("rect", preset)
-
 	def setpreset(self, kind, preset):
 		"""the look for the next shapes of kind (rect, line, arrow, circle: a
 		RECTSETS entry or one saved; None for the plain one), and for the

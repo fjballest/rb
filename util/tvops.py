@@ -16,7 +16,7 @@ import csv
 import re
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime
 from typing import Optional
 
 # the columns used, by what their headers start with, lowercase, without accents

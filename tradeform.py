@@ -65,7 +65,7 @@ def mkintxt(txt, v=None):
 def nborzero(q):
 	try:
 		return float(q)
-	except Exception:
+	except (TypeError, ValueError):
 		return 0.0
 
 def getstr(txt):

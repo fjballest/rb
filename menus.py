@@ -15,7 +15,7 @@ from icons import icon
 from util.winlayout import windowmenu
 from version import VERSION
 from util.helpwin import addtopics, showguide
-from util.upath import showpath, samepath, uniqpaths
+from util.upath import uniqpaths
 
 RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button

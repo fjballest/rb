@@ -432,10 +432,6 @@ class DataWindow(QMainWindow):
 		self.setupchecks.set_items(self.rb.setupNames(), fset)
 		self.setupcheckswidget.raise_()
 
-	def coloured(self, t) -> int:
-		return int(t.result()) if t else 0
-
-
 	def mkfilter(self):
 		self.filterwindow = FilterWindow(self.rb)
 		self.filterwindow.filterChanged.connect(self.setfilter)

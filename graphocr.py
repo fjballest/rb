@@ -31,14 +31,14 @@ def s2i(s):
 	try:
 		s = s.replace(',','.').replace('..','.').replace('_','-')
 		return round(float(s))
-	except Exception:
+	except (TypeError, ValueError):
 		return 0
 
 def s2f(s):
 	try:
 		s = s.replace(',','.').replace('..','.').replace('_','-')
 		return float(s)
-	except Exception:
+	except (TypeError, ValueError):
 		return 0
 
 def s2t(s):
@@ -47,7 +47,7 @@ def s2t(s):
 		if re.fullmatch(r"\d{4}", s):	# the separator was lost
 			s = s[:2] + ":" + s[2:]
 		return datetime.datetime.strptime(s, "%H:%M").time()
-	except Exception:
+	except (AttributeError, ValueError):
 		return None
 
 def defaultinstrs():
@@ -268,7 +268,6 @@ class TradeOCR:
 	def _OCR(path, setups, instrs, results):
 		first=True
 		instr=None
-		ninstr=0
 		votes = {}	# instrument -> how many texts name it
 		ys = {}		# "stop", "target", "entry" -> the middle of their labels
 		sizenext = False
@@ -285,8 +284,8 @@ class TradeOCR:
 		try:
 			mt = os.path.getmtime(path)
 			at = datetime.datetime.fromtimestamp(mt)
-		except Exception:
-			pass
+		except OSError as e:
+			print(f"OCR: {path}: {e}", file=sys.stderr)
 		img = imread(path)	# for the colors of the labels
 
 		dprint(f"setups: {setups}")
@@ -301,8 +300,6 @@ class TradeOCR:
 				first = False
 				if text.isupper():
 					instr=text
-			if text == instr:
-				ninstr += 1
 			if re.search(r'\b(Cerrado|Abierto|Closed|Open)\b.*(PyG|P&L)', text):
 				ys.setdefault("entry", ymid)
 			if sizenext:	# "Cantidad:" ended the text before; the number came apart

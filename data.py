@@ -109,9 +109,6 @@ class Account:
 	copygraphs: bool = True
 	version: float = VERSION
 
-def accountexample():
-	return Account()
-
 @dataclass
 class Setup:
 	setup: str = ""
@@ -542,10 +539,13 @@ def totrash(path: str) -> bool:
 	return False
 
 def copyfile(src: str, dst: str) -> None:
+	"""copy src to dst, saying on stderr when it can't (none yet is fine)"""
 	try:
 		shutil.copyfile(src, dst)
-	except Exception:
+	except FileNotFoundError:
 		pass
+	except OSError as e:
+		print(f"rb: can't copy {src} to {dst}: {e}", file=sys.stderr)
 
 class RoadBook:
 	def __init__(self, trades = None, instrs = None,
@@ -792,9 +792,6 @@ class RoadBook:
 			if f.setups is None or len(f.setups) == 0 or setup in f.setups:
 				rr.append(f.feature)
 		return rr
-	def currencyNames(self):
-		return [c.name for c in self.currencies]
-
 	def setupUsed(self, name):
 		for t in self.trades:
 			if t.setup == name:
@@ -1012,7 +1009,7 @@ class RoadBook:
 			p1 = os.path.join(path, TRADESFILE)
 			p2 = os.path.join(path, ACCOUNTFILE)
 			return os.path.exists(p1) and os.path.exists(p2)
-		except Exception:
+		except (OSError, TypeError):
 			return False
 
 	def path(self, fname: str) -> str:
@@ -1179,7 +1176,7 @@ class RoadBook:
 				try:
 					if os.path.samefile(g, npath):
 						continue
-				except Exception:
+				except OSError:	# not there yet
 					pass
 				try:
 					shutil.copyfile(g, npath)

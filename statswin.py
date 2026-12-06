@@ -11,10 +11,7 @@ from stats import (
 	perday, perweek, permonth, perresult, perhour, perdayofweek, persetup, perinstrument
 )
 from functools import partial
-from plot import XYPlotWidget
-from bar import XYBarWidget
-from stackbar import XYStackBarWidget
-from pie import PieWidget
+from charts import PieWidget, XYBarWidget, XYPlotWidget, XYStackBarWidget
 
 class StatsWindow(QMainWindow):
 	def __init__(self, rb, parent=None):
