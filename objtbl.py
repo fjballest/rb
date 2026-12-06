@@ -6,9 +6,10 @@ from dataclasses import fields, is_dataclass
 from csv_mapper import convert_value, format_value, is_optional, unwrap_optional
 import re
 import sys
-from PySide6.QtGui import QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPolygon, QShortcut
 from PySide6.QtWidgets import (
-	QLabel, QStyledItemDelegate, QStyleOptionViewItem, QStyle, QApplication
+	QLabel, QStyledItemDelegate, QStyleOptionViewItem, QStyle, QApplication,
+	QHeaderView, QMenu
 )
 from find import FindReplaceDialog
 
@@ -16,7 +17,8 @@ from PySide6.QtWidgets import (
 	QWidget, QVBoxLayout, QHBoxLayout, QTableView,
 	QPushButton, QToolButton, QAbstractItemView
 )
-from PySide6.QtCore import QTimer, Signal, QPersistentModelIndex
+from PySide6.QtCore import QPoint, QTimer, Signal, QPersistentModelIndex
+import prefs
 from util.winlayout import narrow
 
 def findfield(flds, n):
@@ -75,6 +77,7 @@ class ObjectTableModel(QAbstractTableModel):
 		self.field_defs = fields(obj0)
 		self.rdonly = rdonly
 
+		self.order0 = list(order or [])
 		if order is not None and len(order) > 0:
 			flds = [x for x in self.field_defs]
 			defs = []
@@ -89,7 +92,23 @@ class ObjectTableModel(QAbstractTableModel):
 		self.field_pos = {}
 		for i, f in enumerate(self.field_defs):
 			self.field_pos[f.name] = i
+		self.labelcol = 0	# the column of the group headers' text: the first shown
 		self.build()
+
+	def colnames(self):
+		return [f.name for f in self.field_defs]
+
+	def setorder(self, names):
+		"""show the columns in the order of names; the others go after them"""
+		byname = {f.name: f for f in self.field_defs}
+		defs = [byname[n] for n in names if n in byname]
+		defs += [f for f in self.field_defs if f not in defs]
+		if defs == self.field_defs:
+			return
+		self.beginResetModel()
+		self.field_defs = defs
+		self.field_pos = {f.name: i for i, f in enumerate(defs)}
+		self.endResetModel()
 
 	# ----- Groups -----
 
@@ -221,7 +240,7 @@ class ObjectTableModel(QAbstractTableModel):
 		return txt
 
 	def groupdata(self, g, index, role):
-		if index.column() != 0:
+		if index.column() != self.labelcol:
 			return None
 		if role == Qt.ItemDataRole.DisplayRole:
 			return self.grouptext(g)
@@ -617,6 +636,98 @@ class HighlightDelegate(QStyledItemDelegate):
 		painter.restore()
 
 
+class ColumnHeader(QHeaderView):
+	"""the column titles of an ObjectTable: drag a title to move its column,
+	right click to hide or show columns. A small triangle marks where
+	columns are hidden; a click on it shows them again."""
+	MARK = 7	# the width of the triangle
+
+	def __init__(self, table):
+		super().__init__(Qt.Orientation.Horizontal, table.view)
+		self.table = table
+		self.setSectionsMovable(True)
+		self.setSectionsClickable(True)
+		self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+		self.customContextMenuRequested.connect(table.columnmenu)
+		self.sectionMoved.connect(lambda *_: QTimer.singleShot(0, table.columnsmoved))
+
+	def hiddenbefore(self, logical):
+		"""the hidden columns just before logical"""
+		out = []
+		v = self.visualIndex(logical) - 1
+		while v >= 0 and self.isSectionHidden(self.logicalIndex(v)):
+			out.append(self.logicalIndex(v))
+			v -= 1
+		return out
+
+	def hiddenafter(self, logical):
+		"""the hidden columns after logical when it is the last shown"""
+		out = []
+		v = self.visualIndex(logical) + 1
+		while v < self.count():
+			lg = self.logicalIndex(v)
+			if not self.isSectionHidden(lg):
+				return []
+			out.append(lg)
+			v += 1
+		return out
+
+	def paintSection(self, painter, rect, logical):
+		painter.save()
+		super().paintSection(painter, rect, logical)
+		painter.restore()
+		marks = []
+		if self.hiddenbefore(logical):
+			marks.append((rect.left() + 1, 1))
+		if self.hiddenafter(logical):
+			marks.append((rect.right() - 1, -1))
+		if not marks:
+			return
+		painter.save()
+		painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+		painter.setPen(Qt.PenStyle.NoPen)
+		painter.setBrush(QColor(90, 110, 140))
+		y = rect.center().y()
+		h = min(self.MARK, rect.height() // 2)
+		for x, d in marks:
+			painter.drawPolygon(QPolygon([QPoint(x, y - h // 2 - 1), QPoint(x, y + h // 2 + 1),
+				QPoint(x + d * (h - 1), y)]))
+		painter.restore()
+
+	def markat(self, pos):
+		"""the hidden columns whose triangle is at pos, or []"""
+		lg = self.logicalIndexAt(pos)
+		if lg < 0:
+			return []
+		left = self.sectionViewportPosition(lg)
+		right = left + self.sectionSize(lg)
+		x = pos.x()
+		if x - left <= self.MARK + 2:
+			return self.hiddenbefore(lg)
+		if right - x <= self.MARK + 2:
+			return self.hiddenafter(lg)
+		return []
+
+	def mousePressEvent(self, ev):
+		if ev.button() == Qt.MouseButton.LeftButton:
+			cols = self.markat(ev.position().toPoint())
+			if cols:
+				self.table.showcolumns(cols)
+				ev.accept()
+				return
+		super().mousePressEvent(ev)
+
+	def mouseMoveEvent(self, ev):
+		if not ev.buttons():
+			cols = self.markat(ev.position().toPoint())
+			if cols:
+				names = [self.table.model.field_defs[c].name for c in cols]
+				self.setToolTip("show " + ", ".join(reversed(names)))
+			else:
+				self.setToolTip("drag a title to move its column; right click to hide or show columns")
+		super().mouseMoveEvent(ev)
+
+
 class DTableView(QTableView):
 	def __init__(self, drop=None):
 		super().__init__()
@@ -718,13 +829,18 @@ class ObjectTable(QWidget):
 	fieldChanged = Signal(object, str)
 	filterRequested = Signal()
 	statsRequested = Signal()
+	added = Signal(object)	# the user added this object
 
 	def __init__(self, obj, objects, object_factory,
 			order=None, rdonly=None, hasedit=True, parent=None, drop=False,
 			uniquekey=False, editor=None, canremove=None, info=None, extrabuttons=(),
-			groupby=None, sortkey=None, groupinfo=None):
+			groupby=None, sortkey=None, groupinfo=None, name=None):
+		"""name keeps the order of the columns and those hidden in the
+		preferences (prefs.py, columns) under that name"""
 		super().__init__(parent)
 		self.info = info
+		self.name = name
+		self.hidden = set()	# names of the columns hidden
 		self.finddlg = None
 		if order is None:
 			order = []
@@ -743,7 +859,10 @@ class ObjectTable(QWidget):
 		self.view = DTableView(self.add_row if drop else None)
 		self.marker = HighlightDelegate(self.view)
 		self.view.setItemDelegate(self.marker)
+		self.header = ColumnHeader(self)
+		self.view.setHorizontalHeader(self.header)
 		self.view.setModel(self.model)
+		self.loadcolumns()
 		self.view.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
 		self.view.setSelectionMode(QTableView.SelectionMode.SingleSelection)
 		self.view.resizeColumnsToContents()
@@ -872,14 +991,109 @@ class ObjectTable(QWidget):
 			self.model.graphics(index.row())
 
 	def setspans(self):
-		"""group headers use the whole row"""
+		"""group headers use the whole row, from the first column shown"""
 		self.view.clearSpans()
 		if not self.model.grouped():
 			return
 		ncols = self.model.columnCount()
+		first = next((c for c in range(ncols) if c not in self.hiddencols()), 0)
+		if first != self.model.labelcol:
+			self.model.labelcol = first
+			self.model.refresh()
 		for row in range(self.model.rowCount()):
 			if self.model.isgroup(row):
-				self.view.setSpan(row, 0, 1, ncols)
+				self.view.setSpan(row, first, 1, ncols - first)
+
+	# ----- Columns: their order and those hidden
+
+	def hiddencols(self):
+		return [i for i, n in enumerate(self.model.colnames()) if n in self.hidden]
+
+	def loadcolumns(self):
+		if not self.name:
+			return
+		spec = prefs.get("columns", self.name, "")
+		names = []
+		for w in spec.split():
+			n = w.lstrip("-")
+			names.append(n)
+			if w.startswith("-"):
+				self.hidden.add(n)
+		self.hidden &= set(self.model.colnames())
+		if len(self.hidden) >= self.model.columnCount():
+			self.hidden = set()
+		if names:
+			self.model.setorder(names)
+		self.applyhidden()
+
+	def savecolumns(self):
+		if not self.name:
+			return
+		spec = " ".join(("-" if n in self.hidden else "") + n for n in self.model.colnames())
+		prefs.put("columns", self.name, spec,
+			"the columns of RoadBook's tables, in order; - marks those hidden")
+
+	def applyhidden(self):
+		for i, n in enumerate(self.model.colnames()):
+			self.view.setColumnHidden(i, n in self.hidden)
+		self.setspans()
+		self.header.viewport().update()
+
+	def columnsmoved(self):
+		"""a title was dragged: move the column in the model, so the
+		columns are shown in the model's order"""
+		h = self.header
+		names = self.model.colnames()
+		order = [names[h.logicalIndex(v)] for v in range(h.count())]
+		h.blockSignals(True)
+		for v in range(h.count()):
+			if h.logicalIndex(v) != v:
+				h.moveSection(h.visualIndex(v), v)
+		h.blockSignals(False)
+		self.model.setorder(order)
+		self.applyhidden()
+		self.view.resizeColumnsToContents()
+		self.savecolumns()
+
+	def showcolumns(self, cols):
+		for c in cols:
+			self.hidden.discard(self.model.field_defs[c].name)
+		self.applyhidden()
+		for c in cols:
+			self.view.resizeColumnToContents(c)
+		self.savecolumns()
+
+	def hidecolumn(self, name, hide=True):
+		if hide:
+			if len(self.hidden | {name}) >= self.model.columnCount():
+				return	# one at least is shown
+			self.hidden.add(name)
+		else:
+			self.hidden.discard(name)
+		self.applyhidden()
+		if not hide:
+			self.view.resizeColumnToContents(self.model.field_pos[name])
+		self.savecolumns()
+
+	def resetcolumns(self):
+		self.hidden = set()
+		names = [f.name for f in fields(self.model.obj0)]
+		self.model.setorder([n for n in self.model.order0 if n in names] + names)
+		self.applyhidden()
+		self.view.resizeColumnsToContents()
+		self.savecolumns()
+
+	def columnmenu(self, pos):
+		m = QMenu(self)
+		for n in self.model.colnames():
+			a = m.addAction(n)
+			a.setCheckable(True)
+			a.setChecked(n not in self.hidden)
+			a.toggled.connect(lambda on, n=n: self.hidecolumn(n, not on))
+		m.addSeparator()
+		m.addAction("Show All Columns", lambda: self.showcolumns(range(self.model.columnCount())))
+		m.addAction("Default Order", self.resetcolumns)
+		m.exec(self.header.mapToGlobal(pos))
 
 	def beforereset(self):
 		cur = self.view.currentIndex()
@@ -925,7 +1139,7 @@ class ObjectTable(QWidget):
 
 	def afterreset(self):
 		"""after regrouping, keep the current object or group and the scroll position"""
-		self.setspans()
+		self.applyhidden()
 		self.updatecorner()
 		if self.keep is None:
 			return
@@ -981,6 +1195,7 @@ class ObjectTable(QWidget):
 		obj = self.model.newRow(self.model.rowCount(), filepath)
 		if obj is not None:
 			self.selectobj(obj)
+			self.added.emit(obj)
 
 	def delete_row(self):
 		indexes = self.view.selectionModel().selectedRows()

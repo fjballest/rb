@@ -126,6 +126,19 @@ class TradeEdit(QDialog):
 			else:
 				self.dirbox.setCurrentText("Short")
 
+		# the trade's type: a new one takes that of the last trade
+		import query
+		self.types = query.tradetypes()
+		self.typebox = QComboBox()
+		for k, n in self.types.items():
+			self.typebox.addItem(f"{k}  {n}", k)
+		cur = t.type if t is not None and any(x is t for x in rb.trades) else None
+		if cur is None:
+			cur = rb.trades[-1].type if rb.trades else "D"
+		if cur not in self.types:
+			self.typebox.addItem(cur, cur)
+		self.typebox.setCurrentIndex(self.typebox.findData(cur))
+
 		self.sizebox = mkindouble("contracts", t.lots if t else None)
 
 		self.timeinbox = QTimeEdit()
@@ -156,6 +169,7 @@ class TradeEdit(QDialog):
 
 		layout = QFormLayout()
 		layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+		layout.addRow(QLabel("Type"), self.typebox)
 		layout.addRow(QLabel("Instrument"), self.instrbox)
 		layout.addRow(QLabel("Setup"), self.setupbox)
 		layout.addRow(QLabel("Date"), self.datebox)
@@ -418,6 +432,7 @@ class TradeEdit(QDialog):
 		t.timeout = self.timeoutbox.time().toPython()
 		ds = getstr(self.dirbox.currentText())
 		t.dir = Dir.Long if ds == "Long" else Dir.Short
+		t.type = self.typebox.currentData() or "D"
 		t.lots = nborzero(self.sizebox.text())
 		ptsin = nborzero(self.ptsinbox.text())
 		ptsout = nborzero(self.ptsoutbox.text())

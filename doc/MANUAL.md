@@ -16,7 +16,7 @@ directory of graphs. You can have several roadbooks and switch between them.
 4. [Adding and editing a trade](#adding-and-editing-a-trade)
 5. [Importing operations from TradingView](#importing-operations-from-tradingview)
 6. [Setups, features, instruments and currencies](#setups-features-instruments-and-currencies)
-7. [Account](#account)
+7. [Settings](#settings)
 8. [Find and replace](#find-and-replace)
 9. [The calendar](#the-calendar)
 10. [The graphics window](#the-graphics-window)
@@ -60,13 +60,19 @@ example trade once you add your own.
   through a symbolic link is listed once. Everywhere RoadBook shows a path
   (window titles, the toolbar, the trade form, Backups), a place that is
   both `$HOME/u/...` and `/u/...` is shown as the shorter `/u/...`.
-- **Left tabs**: Trades, Calendar, Setups, Features, Instruments,
-  Currencies and Account.
+- **Left tabs**: Trades, Calendar, Setups, Features, Instruments and
+  Currencies. The account is in **File ▸ Settings** (see
+  [Settings](#settings)).
 - **Right panels**:
   - *Trade N Features*: the features of the selected trade, as check boxes.
-    Checking or unchecking one changes the trade.
-  - *Feature Setups*: the setups the selected feature applies to.
-  - *Today*: pies with today's result.
+    Checking or unchecking one changes the trade. It is shown only while
+    the Trades tab is (in front, or in a window of its own).
+  - *Feature Setups*: the setups the selected feature applies to. It is
+    shown only while the Features tab is.
+  - *Today*: the trades, OK and KO trades, the share won and the euros of
+    the last day with trades, its week and its month; the running total of
+    that day and of its week, and a pie of the day's results. Adding a
+    trade leaves Today in front.
 - The window title shows the roadbook directory and "(unsaved)" when there
   are changes to save.
 
@@ -85,14 +91,14 @@ roadbooks' buttons keep their names.
 
 | Menu | Entries |
 |------|---------|
-| File | New Roadbook (⌘N), Open Roadbook (⌘O), Open Recent, Save (⌘S), Save As (⌘⇧S), Backups (⌘B), Move Dropped Captures to Trash, Import Operations, DayJournal Folder, Quit (⌘Q) |
+| File | New Roadbook (⌘N), Open Roadbook (⌘O), Open Recent, Save (⌘S), Save As (⌘⇧S), Backups (⌘B), Move Dropped Captures to Trash, Import Operations, DayJournal Folder, Settings (⌘,), Quit (⌘Q) |
 | Edit | New Trade (⌘T), Edit Trade (⌘E), Delete Trade, Recompute Euros of Trade, Recompute Euros of Trades Listed, Infer Prices of Trade, Infer Prices of Trades Listed, Find and Replace (⌘F) |
-| View | one entry per tab (⌘1 to ⌘7), Expand or Collapse All Trades (⌘⇧E), Graphics (⌘G), Filter (⌘⇧F), Statistics, Toolbar, Side Panels |
+| View | one entry per tab (⌘1 to ⌘6), Expand or Collapse All Trades (⌘⇧E), Graphics (⌘G), Filter (⌘⇧F), Statistics, Toolbar, Side Panels |
 | Window | Minimize (⌘M), layouts for the windows shown (Tile ⌥⌘T), the windows shown |
 | Help | User Guide (⌘?), About |
 
-On Windows and Linux use Ctrl instead of ⌘. On macOS, Quit and About are in
-the application menu.
+On Windows and Linux use Ctrl instead of ⌘. On macOS, Quit, Settings and
+About are in the application menu.
 
 **Window** arranges the windows shown (the main one, the graphics windows and their
 copies, filters, statistics) on the screen of the one you are in,
@@ -163,6 +169,32 @@ them.
 Selecting a trade updates the *Trade Features* panel, moves the calendar to
 its day, and refreshes the graphics window if it is open.
 
+### Trade types
+
+The **type** column, after the trade number, says what kind of trade it
+is by a letter: **D** demo, **R** real, **B** backtest. Trades of roadbooks
+made before there were types are D. The types, their letters and names,
+are defined in **File ▸ Settings ▸ Trade Types**. A new trade takes the
+type of the last one, and the trade form can change it. In filters,
+`type:R` or `type:real` asks for a type, and its name works as a tag too
+(`#real`, see [Filters](#filters)).
+
+### Columns
+
+Every table (trades, setups, features, instruments and currencies) lets
+you choose its columns:
+
+- Drag a column title to move the column.
+- Right click a title for the list of columns: uncheck one to hide it,
+  check it to show it again. **Show All Columns** shows them all, and
+  **Default Order** puts them back as they were at first.
+- Where columns are hidden, a small triangle marks the place on the
+  title next to them; click it to show them again (its tooltip names them).
+
+The order and the hidden columns of each table are remembered (in
+`~/lib/roadbook/columns`). When the trade number is hidden, the group
+titles go in the first column shown.
+
 ### Prices of a trade
 
 A trade keeps its points (out, to the stop, to the target); its prices are
@@ -191,6 +223,7 @@ The trade form has these fields:
 
 | Field | Meaning |
 |-------|---------|
+| Type | D demo, R real, B backtest... (see [Trade types](#trade-types)) |
 | Instrument | what was traded, from the instruments list (you may type a new one) |
 | Setup | the setup used, from the setups list (you may type a new one) |
 | Date, Time In, Time Out | when the trade was opened and closed |
@@ -380,16 +413,26 @@ Renaming a setup, feature, instrument or currency updates every trade (and
 feature or instrument) that uses it. Names must be unique and cannot be
 empty. Something that is in use cannot be deleted; RoadBook tells you so.
 
-## Account
+## Settings
 
-The Account tab holds:
+**File ▸ Settings** (⌘,; in the application menu on macOS) has three tabs:
 
-- **Account**: the account size, used for the return percentage.
-- **Neutral**: the result, in euros, below which a trade, a day or a group
-  counts as neutral rather than positive or negative.
-- **Fixed risk**: kept in the roadbook. It does not change any computation
-  yet.
-- **Copy Graphs**: whether Save As also copies the graphs.
+- **Account**, kept in the roadbook:
+  - **Account**: the account size, used for the return percentage.
+  - **Neutral**: the result, in euros, below which a trade, a day or a group
+    counts as neutral rather than positive or negative.
+  - **Fixed risk**: kept in the roadbook. It does not change any
+    computation yet.
+  - **Copy Graphs**: whether Save As also copies the graphs.
+- **Trade Types**: a letter and a name per type of trade (D demo, R real,
+  B backtest at first). Add, rename or remove them; trades of a type
+  removed keep their letter. The name, one word, is also a tag in filters.
+- **Saved Filters**: the filters saved in the filter window, by name, to
+  rename, edit or remove them.
+
+**Save** keeps the trade types and saved filters, after checking them, in
+`~/lib/roadbook/tradetypes` and `~/lib/roadbook/filters`: plain text files
+of `name = value` lines that can also be edited by hand.
 
 ## Find and replace
 
@@ -640,58 +683,109 @@ A graph with no drawings left has no `.drw` file.
 
 ## Filters
 
-**Filter** opens the filter window. Pick:
+A filter is an expression, written in the box of the Trades tab or in the
+filter window. Both apply together, to the trades table, its totals, the
+calendar and the statistics. An empty box doesn't filter. A wrong
+expression turns red and its tooltip says why; the trades stay as they were
+until it is fixed. Esc empties the box. Opening another roadbook clears
+both filters.
 
-- instruments and setups, each with **Is** or **Is not** to keep or drop the
-  checked ones,
-- features the trades must have (*With features*) or must not have
-  (*Without features*),
-- direction and result,
-- day of the week and hour, again with **Is** or **Is not**,
-- a **Since** and **Until** date range (ignored when Since is not before
-  Until),
-- a **Text** expression (see below; Enter applies it).
+### Expressions
 
-**Apply** filters the trades table, the totals, the calendar and the
-statistics. **Clear** resets the choices, and **No Filter** shows all trades
-again.
-
-### Text filter
-
-The box after the buttons of the Trades tab filters as you type, and the
-same expression can go in the filter window's **Text** box. Both filters
-apply together. An empty box doesn't filter.
-
-A word matches a trade when it is a whole word of the trade's notes or of
-one of its features, ignoring case. As in AutoFeatures, a final lowercase
-`s` is optional (`eql` finds EQLs) and `*` matches any letters within a word
-(`EQ*`).
+Words look in the trade's notes and features, and *key:values* ask for
+what the trade is or has:
 
 | Expression | Trades shown |
 |------------|--------------|
-| `late entry` | with both words (words one after another mean *and*) |
+| `late entry` | with both words (terms one after another mean *and*) |
 | `late \| early` | with either word |
 | `!late` | without the word |
 | `(a b) \| !(c d)` | with a and b, or without both c and d together |
+| `setup:ICT` | of the setup ICT |
+| `setup:[ICT, Rebote]` | of either setup |
+| `!instrument:[DAX, SP500]` | of neither instrument |
+| `feature:FVG feature:London` | with both features |
+| `#fomo` or `tag:fomo` | whose notes have the tag `#fomo` |
+| `type:R`, `#real` | real trades (see [Trade types](#trade-types)) |
+| `since:261101 until:261130` | of November 2026 (both days included) |
+| `@good` | those of the filter saved as *good* |
 
-`!` applies to the word or parenthesis right after it, *and* comes before
-`|`. A wrong expression turns red and its tooltip says why; the trades stay
-as they were until it is fixed. Esc empties the box. Opening another
-roadbook clears both filters.
+A word matches a whole word of the notes or of a feature, ignoring case. As
+in AutoFeatures, a final lowercase `s` is optional (`eql` finds EQLs) and
+`*` matches any letters within a word (`EQ*`). `!` applies to the term or
+parenthesis right after it, *and* comes before `|`.
+
+The keys, with their short names, are:
+
+| Key | Values |
+|-----|--------|
+| `instrument` (`instr`, `i`) | the roadbook's instruments |
+| `setup` (`s`) | its setups |
+| `feature` (`feat`, `has`, `f`) | its features: `feature:[a, b]` is a trade with a or b |
+| `tag` (`t`) | the tags written in the notes as `#word`, and the names of the trade types; `#word` is short for `tag:word` |
+| `type` | the trade types, by letter or name |
+| `dir` (`direction`) | Long, Short |
+| `result` (`res`) | OK, KO, Neutral |
+| `day` (`wday`) | Mon, Tue, Wed, Thu, Fri, Sat, Sun |
+| `hour` (`h`) | the hour the trade was entered, `9` or a range `9-11` |
+| `since`, `until` | a day as `yymmdd`, `yyyymmdd` or `yyyy-mm-dd` |
+| `filter` | a saved filter, as `@name` |
+
+Names ignore case, and `*` in one matches any letters (`instrument:NAS*`).
+A name the roadbook doesn't have, or a key it doesn't know, is an error.
+
+### The filter window
+
+**Filter** (⌘⇧F) opens the filter window: the expression on top, and below
+it a list for each key (instrument, setup, type, direction, result,
+features, tags, day and hour) and the dates.
+
+- Click a list's button to open it, and click its values: once for ✓ (the
+  trade must be one of these, or have it, for features and tags), again for
+  ✗ (it must not), and again for neither. **All ✓**, **All ✗** and **Clear**
+  set them all. Click outside the list to close it; the button shows what
+  is picked.
+- **Since** and **Until** check a day for the trades to start or end with.
+- What is picked is written in the expression as it is done
+  (`setup:[ICT, Rebote] !instrument:DAX feature:FVG since:261101`), and
+  editing the expression shows its terms in the lists, so either can be
+  used. Terms the lists can't show (inside `|`, words) are kept as they are.
+- The filter applies as you go; the line at the bottom says how many trades
+  pass it.
+- **Saved** lists the filters saved: pick one to use it. **Save…** keeps the
+  expression with a name, **Delete** removes the one picked (not while
+  another uses it). A saved filter can be used in any expression as
+  `@name`, and the **@** button next to the Trades tab's box lists them.
+  They are kept in `~/lib/roadbook/filters` and can be edited in
+  **Settings**.
+- **Clear** removes the filter.
 
 ## Statistics
 
 **Stats** opens the statistics window for the trades listed (filtered or
-not).
+not). It is one page of statistics in groups:
+
+| Group | Statistics |
+|-------|-----------|
+| Summary | **Totals**: trades, OK, KO and neutral ones with their share, totals and averages; the return on the account, the profit factor (what the OK trades won over what the KO ones lost), the payoff (the average OK trade over the average KO one), the best and worst trades, the largest drawdown (and its days, and its share of the account then) and the longest runs of OK and KO trades |
+| Equity | the running total (equity curve), the drawdown (how far the running total is below its high so far, trade by trade), and the running totals of the week and month of the last trade |
+| Results | pies of OK, neutral and KO trades: totals, averages and counts, for all the trades and for the last day, week and month |
+| Over time | bars per day, week and month (the last 10 with trades), per day of the week and per hour |
+| Breakdown | bars per setup, instrument, direction, trade type and feature (a trade counts for each of its features) |
 
 - The radio buttons at the top choose the unit: Euros, points (Pts),
   normalized points (PtsNorm), stop points, successes or failures.
-- **Tot**, **Avg** and **Cnt** choose totals, averages and counts.
-- The buttons on the left show or hide each chart: the cumulative plot,
-  results split by positive, negative and neutral, results per day, week and
-  month, and totals per day, week, month, setup, instrument, weekday and
-  hour. **One** and **All** show one or all charts, and **Size +** and
-  **Size −** make them larger or smaller.
+- **Tot**, **Avg** and **Cnt** choose totals, averages and counts in the bars.
+- Click the title of a group or of a statistic to hide it (▶) or show it
+  again (▼). **Expand All** and **Collapse All** show or hide them all.
+- Drag a group's title onto another to move it before (or after, on its
+  lower half) that one; a statistic's title moves it inside its group.
+  Right click a title for **Default Order**.
+- Shift and the mouse wheel (or **−**, **100%** and **+**) zoom the page,
+  which scrolls both ways when it doesn't fit.
+
+The order, what is hidden, the zoom, the unit and the kinds are remembered
+in `~/lib/roadbook/stats`.
 
 Comparing these with filters on different features is the point of the
 program: it shows which features make trades more likely to fail or succeed.
@@ -753,6 +847,19 @@ when its directory is moved or renamed; graphs elsewhere keep their full path.
 Roadbooks written by older versions (with full paths) are converted when
 opened and saved.
 
+RoadBook's own settings, the same for every roadbook, are plain text files
+in `~/lib/roadbook`:
+
+| File | Contents |
+|------|----------|
+| `settings` | windows, recent roadbooks, toolbar style |
+| `columns` | the order of each table's columns, `-` before those hidden |
+| `filters` | the filters saved, `name = expression` |
+| `tradetypes` | the trade types, `letter = name` |
+| `stats` | the order of the statistics, those hidden, the zoom, unit and kinds |
+
+Errors reading or writing them are told on the standard error.
+
 ## Help
 
 **Help ▸ RoadBook User Guide** (⌘?, F1 elsewhere) opens this guide in a window
@@ -776,10 +883,12 @@ open it with that search.
 | Anywhere | ⌘N, ⌘O, ⌘S, ⌘⇧S, ⌘B, ⌘Q | new, open, save, save as, backups, quit |
 | Anywhere | ⌘T, ⌘E | new trade, edit trade |
 | Anywhere | ⌘F | find and replace in the table shown |
-| Anywhere | ⌘1 … ⌘7 | show a tab |
+| Anywhere | ⌘1 … ⌘6 | show a tab |
+| Anywhere | ⌘, | settings |
 | Anywhere | ⌘G, ⌘⇧F, ⌘⇧E | graphics, filter, expand or collapse all trades |
 | Anywhere | ⌘M, ⌥⌘T | minimize, tile the windows |
 | Tables | Home, End | scroll to the top or bottom |
+| Stats | ⇧ wheel | zoom the page |
 | Trades, on a group | Enter, Space, ←, → | toggle, toggle, collapse, expand |
 | Graphics window | ← → | previous or next graph of the trade |
 | Graphics window | ↑ ↓ | previous or next trade |

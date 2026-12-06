@@ -1,10 +1,10 @@
 
-import re
 from enum import IntEnum, IntFlag, auto
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Set
-from data import Dir, Result, RoadBook, Trade, WDay
+from data import Dir, Result, Trade, WDay
+from query import Query
 
 class StatKind(IntFlag):
 	Tot = auto()
@@ -36,87 +36,8 @@ class StatPlot(IntEnum):
 	PerHour = auto()
 
 
-class TextFilter:
-	"""trades whose notes or features match a text expression.
-	Words one after another must all match, ! is not, | is or, and
-	parentheses group: "(a b) | !(c d)". A word matches, ignoring case,
-	when it is a whole word of the notes or of a feature name, with the
-	same rules as AutoFeatures: a final lowercase s is optional and * matches
-	any letters within the word. ! binds tighter than the implicit and,
-	which binds tighter than |. An empty text matches every trade.
-	A bad expression raises ValueError when the filter is made."""
-	def __init__(self, text: str):
-		self.text = text or ""
-		self.toks = self.tokens(self.text)
-		self.pos = 0
-		self.expr = None
-		if self.toks:
-			self.expr = self.parseor()
-			if self.pos < len(self.toks):
-				raise ValueError(f"unexpected {self.toks[self.pos]!r}")
-
-	@classmethod
-	def tokens(cls, text):
-		return re.findall(r"[!|()]|[^\s!|()]+", text)
-
-	def peek(self):
-		return self.toks[self.pos] if self.pos < len(self.toks) else None
-
-	def parseor(self):
-		terms = [self.parseand()]
-		while self.peek() == "|":
-			self.pos += 1
-			terms.append(self.parseand())
-		return terms[0] if len(terms) == 1 else ("or", terms)
-
-	def parseand(self):
-		terms = []
-		while self.peek() not in (None, "|", ")"):
-			terms.append(self.parsenot())
-		if not terms:
-			tok = self.peek()
-			raise ValueError("expression missing " + (f"before {tok!r}" if tok else "at the end"))
-		return terms[0] if len(terms) == 1 else ("and", terms)
-
-	def parsenot(self):
-		tok = self.peek()
-		if tok == "!":
-			self.pos += 1
-			if self.peek() in (None, "|", ")"):
-				raise ValueError("! needs something after it")
-			return ("not", self.parsenot())
-		if tok == "(":
-			self.pos += 1
-			e = self.parseor()
-			if self.peek() != ")":
-				raise ValueError("missing )")
-			self.pos += 1
-			return e
-		self.pos += 1
-		pat = RoadBook.namepattern(tok, wild="*" in tok)
-		return ("word", re.compile(rf"(?<!\w)(?:{pat})(?!\w)", re.IGNORECASE))
-
-	@staticmethod
-	def eval(e, texts):
-		op, arg = e
-		if op == "word":
-			return any(arg.search(x) for x in texts)
-		if op == "not":
-			return not TextFilter.eval(arg, texts)
-		if op == "and":
-			return all(TextFilter.eval(x, texts) for x in arg)
-		return any(TextFilter.eval(x, texts) for x in arg)
-
-	def match(self, t: Trade) -> bool:
-		if self.expr is None:
-			return True
-		texts = [t.notes or ""] + sorted(t.has or ())
-		return self.eval(self.expr, texts)
-
-	def apply(self, trades: list[Trade]) -> list[Trade]:
-		if self.expr is None:
-			return trades
-		return [t for t in trades if self.match(t)]
+# the filter language is in query.py; TextFilter is its old name
+TextFilter = Query
 
 @dataclass
 class Filter:
@@ -213,9 +134,52 @@ def tradevalue(t: Trade, u: StatUnit, tots=False) -> float:
 		case _:
 			return t.ptseuros()
 
+def drawdowns(ts: list[Trade], u: StatUnit) -> list[float]:
+	"""after each trade, how far the running total is below its highest
+	value so far (0 or less): the underwater curve"""
+	tot = peak = 0.0
+	dd = []
+	for t in ts:
+		tot += tradevalue(t, u, tots=True)
+		peak = max(peak, tot)
+		dd.append(tot - peak)
+	return dd
+
+def maxdrawdown(ts: list[Trade], u: StatUnit) -> tuple[float, int, int]:
+	"""the largest fall of the running total from a high, as (amount, a
+	positive number, index of the trade of the high, index of the trade
+	of the low); (0, -1, -1) when it never falls"""
+	tot = peak = 0.0
+	ipeak = -1
+	best = (0.0, -1, -1)
+	for i, t in enumerate(ts):
+		tot += tradevalue(t, u, tots=True)
+		if tot > peak:
+			peak, ipeak = tot, i
+		if peak - tot > best[0]:
+			best = (peak - tot, ipeak, i)
+	return best
+
+def streaks(ts: list[Trade]) -> tuple[int, int]:
+	"""the longest runs of OK and of KO trades in a row (neutral ones
+	don't break a run)"""
+	ok = ko = bestok = bestko = 0
+	for t in ts:
+		if t.isOK():
+			ok, ko = ok + 1, 0
+		elif t.isKO():
+			ok, ko = 0, ko + 1
+		bestok, bestko = max(bestok, ok), max(bestko, ko)
+	return bestok, bestko
+
 class StatTotals:
+	"""the totals of trades in unit u. Besides counts, totals and averages
+	of all, OK, KO and neutral trades: profitfactor (won / lost),
+	payoff (average OK / average KO), best and worst trade, maxdd (the
+	largest drawdown) and maxddpcent (of the account, for euros), and the
+	longest runs of OK and KO trades"""
 	def __init__(self, acc, trades, u = StatUnit.Euros):
-		self.account = acc.account
+		self.account = acc.account if acc else 0
 		self.ntrades = 0
 		self.total = 0.0
 		self.average = 0.0
@@ -254,6 +218,21 @@ class StatTotals:
 		self.neutralpcent = 100 * self.nneutral / self.ntrades if self.ntrades > 0 else 0
 		if acc and acc.account > 0:
 			self.pcent = self.total / acc.account * 100
+		vals = [tradevalue(t, u) for t in trades]
+		won = sum(v for v in vals if v > 0)
+		lost = -sum(v for v in vals if v < 0)
+		self.profitfactor = won / lost if lost > 0 else (float("inf") if won > 0 else 0.0)
+		self.payoff = abs(self.averageok / self.averageko) if self.averageko else 0.0
+		self.best = max(vals) if vals else 0.0
+		self.worst = min(vals) if vals else 0.0
+		self.maxdd, ipeak, ilow = maxdrawdown(trades, u)
+		self.maxddpeak = trades[ipeak] if ipeak >= 0 else None
+		self.maxddlow = trades[ilow] if ilow >= 0 else None
+		self.maxddpcent = 0.0
+		if acc and acc.account > 0 and u == StatUnit.Euros and ipeak >= 0:
+			high = acc.account + sum(vals[:ipeak + 1])
+			self.maxddpcent = 100 * self.maxdd / high if high > 0 else 0.0
+		self.okrun, self.korun = streaks(trades)
 
 def tradevaluetots(ts: list[Trade], u: StatUnit, initial=0) -> list[float]:
 	tots = []
@@ -354,3 +333,20 @@ def persetup(ts: list[Trade], u: StatUnit, k: StatKind, nb = 0) -> tuple[list[st
 
 def perinstrument(ts: list[Trade], u: StatUnit, k: StatKind, nb = 0) -> tuple[list[str],list[float]]:
 	return perfield(ts, u, k, lambda t: t.instrument)
+
+
+def perdirection(ts: list[Trade], u: StatUnit, k: StatKind, nb = 0) -> tuple[list[str],list[float]]:
+	return perfield(ts, u, k, lambda t: t.dir.name if t.dir else "none")
+
+def pertype(ts: list[Trade], u: StatUnit, k: StatKind, nb = 0) -> tuple[list[str],list[float]]:
+	return perfield(ts, u, k, lambda t: t.type)
+
+def perfeature(ts: list[Trade], u: StatUnit, k: StatKind, nb = 0) -> tuple[list[str],list[float]]:
+	"""like perfield, but a trade counts for each of its features"""
+	vdict, vcnt = {}, {}
+	for t in ts:
+		v = tradevalue(t, u)
+		for f in (t.has or ()) or ("none",):
+			vdict[f] = vdict.get(f, 0) + v
+			vcnt[f] = vcnt.get(f, 0) + 1
+	return forkind(sorted(vdict, key=str.casefold), vdict, vcnt, k)

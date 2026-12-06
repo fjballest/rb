@@ -117,6 +117,9 @@ class MainMenus:
 			tip="the DayJournal folder whose candles give the prices of trades"))
 		f.aboutToShow.connect(lambda: self.trash.setChecked(trashdropped()))
 		f.addSeparator()
+		f.addAction(mkaction(d, "&Settings…", d.settings, shortcut="Ctrl+,",
+			tip="the account, the trade types and the saved filters", role=QAction.MenuRole.PreferencesRole))
+		f.addSeparator()
 		f.addAction(self.quit)
 
 		t = d.tradestbl

@@ -84,22 +84,25 @@ downward: the data layer knows nothing about Qt widgets.
 | Layer | File | What it holds |
 |-------|------|---------------|
 | Entry | `rb.py` | finds roadbooks on disk, creates `DataWindow`, opens the last roadbook used; `rb.py --ocr` is the OCR process |
-| Main window | `datawin.py` | `DataWindow` (docks, wiring, open and save) and `AccountEdit` |
+| Main window | `datawin.py` | `DataWindow` (docks, wiring, open and save; Trade Features and Feature Setups shown with their tabs, `syncdocks`) |
+| | `settingswin.py` | `SettingsDialog` (File ▸ Settings): `AccountEdit`, the trade types and the saved filters (`PairsEdit`) |
 | | `tradeform.py` | `TradeEdit`, the trade form, with the charts dropped read by OCR in its process, and `FileDropLineEdit` |
 | | `opswin.py` | `OpsWindow`, File ▸ Import Operations: the trades of a list, shown in DayJournal as they are gone to and imported with its captures (`djlink.capture`) |
 | | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `~/lib/roadbook/settings`, see `util/appconf.py`) |
 | | `backup.py` | daily backups in `<roadbook>.dump/YYMMDD/`: `makebackup`, `cleanup`, `restore` and `BackupDialog` |
 | | `icons.py` | inline SVG icons rendered to `QIcon` |
-| Widgets | `objtbl.py` | `ObjectTable` and `ObjectTableModel`, a generic editable table over dataclasses, with grouping, find and replace, highlighting |
+| Widgets | `objtbl.py` | `ObjectTable` and `ObjectTableModel`, a generic editable table over dataclasses, with grouping, find and replace, highlighting, and columns moved and hidden (`ColumnHeader`, kept by table name in `~/lib/roadbook/columns`) |
 | | `calwin.py` | `TradeCalendar`, `DayCalendar` and `YearView` |
 | | `imgwin.py` | `ImageViewer`, the graphics window, and where drawings are saved |
 | | `util/viewer.py`, `util/drawing.py`, `util/drawbar.py` | drawing on graphs: `ImageView`, the shapes and undo commands, `DrawBar` (shared with DayJournal), with `glyph` (the drawn icons) and `applystyle` (View ▸ Toolbar) |
-| | `filterwin.py` | `FilterWindow` |
-| | `statswin.py` | `StatsWindow` and `TodayPanel` |
+| | `filterwin.py` | `FilterWindow`, `TextFilterEdit`, and the lists picking ✓/✗ values (`ChoiceButton`, `ChoicePopup`) |
+| | `statswin.py` | `StatsWindow` (one page of statistics in groups, `GROUPS`; order, hidden ones and zoom in `~/lib/roadbook/stats`) and `TodayPanel` |
 | | `checklist.py` | `CheckBoxGroup`, a list of check boxes |
 | | `find.py` | `FindReplaceDialog` |
 | | `charts.py` | the chart widgets of the statistics, on Qt Charts |
-| Logic | `stats.py` | `Filter`, `StatTotals`, the per-day/week/setup/... aggregations and units |
+| Logic | `query.py` | the filter language: `Query` (parse, match, `render`), `setkey`/`keystate` and `setdate`/`datestate` for the filter window, trade types and saved filters |
+| | `stats.py` | `Filter`, `StatTotals`, `drawdowns`, `maxdrawdown`, `streaks`, the per-day/week/setup/feature/... aggregations and units |
+| | `prefs.py` | RoadBook's `name = value` files in `~/lib/roadbook` (`load`, `save`, `get`, `put`) |
 | | `util/tvops.py` | TradingView's lists of trades and histories of orders (the same file is in DayJournal): `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English, or of the orders, `fromorders`, by `ORDERCOLUMNS`, with the stop and target), `kind`, `todict` and `fromdict`, `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 util/tvops.py file.csv` lists them |
 | | `graphocr.py` | `TradeOCR`: the trade data in the text read from a chart screenshot |
 | Data | `data.py` | the dataclasses, `RoadBook`, the `TABLES` description, graph file naming |
@@ -589,26 +592,46 @@ A graph's drawings are in `drawpath(graph)`, the graph's name with `.drw`:
 
 ![From the filters to the trades shown](img/rb-filter.svg)
 
-`stats.Filter` is a dataclass of criteria (feature sets that must and must
-not be present, instruments, setups, directions, results, hours, weekdays,
-dates, and a `text` expression); `apply(trades)` returns the matching ones.
-`stats.TextFilter` parses a text expression (words, `!`, `|`, parentheses)
-with a small recursive descent parser into a tree of word regexes
-(`RoadBook.namepattern`) and raises `ValueError` on a bad one.
-`filterwin.TextFilterEdit` is the line edit used for it in the filter window
-and in the trades tab: it shows errors and emits `edited` after a short
-pause. `FilterWindow` builds a `Filter` from its controls and emits it.
+A filter is an expression of `query.py`. `Query(text, known, saved, types)`
+parses it with a small recursive descent parser: words (regexes of
+`RoadBook.namepattern`), `key:value` and `key:[a, b]` terms (`field`, a test
+of a trade made when parsing), `#tag`, `@name` (a saved filter, parsed in
+place, refusing loops), `!`, `|` and parentheses, into a tree of tuples
+(`("word", text, re)`, `("field", key, values, test)`, `("ref", name,
+tree)`, `("not", e)`, `("and", [..])`, `("or", [..])`). A bad expression,
+an unknown key, or a name the roadbook doesn't have (`known(rb)`) raises
+`ValueError`. `render` writes a tree back as text with the parentheses it
+needs. `stats.TextFilter` is its old name.
+
+The filter window's lists edit the expression: `setkey(text, key, yes,
+no)` replaces the terms of key that hold at the top (`conjuncts`,
+`ownterm`) with `key:[yes]` and `!key:[no]` (for features and tags, one
+term per value, all needed), and `keystate` reads them back; `setdate`
+and `datestate` do the same for `since:` and `until:`. So the expression is
+the filter: it is what `FilterWindow` emits (as a `Query`), what is saved
+with a name (`savedfilters`, `~/lib/roadbook/filters`) and what the
+trades tab's box takes. `filterwin.TextFilterEdit` is the line edit for an
+expression: it shows errors and emits `edited` after a short pause.
 `DataWindow` keeps the window's filter (`winfilter`) and the trades tab's
-text filter (`quickfilter`); `applyfilters` runs both, stores the result in
+one (`quickfilter`); `applyfilters` runs both, stores the result in
 `rb.filteredtrades` (`None` when neither is set), shows it in the trades
 table and refreshes the calendar and statistics. Code that wants the trades
-shown uses `rb.listedtrades()`.
+shown uses `rb.listedtrades()`. `stats.Filter`, the dataclass of criteria
+the old window built, is still there for code using it.
+
+Trade types (`Trade.type`, a letter, `D` when a roadbook has none) are
+named in `~/lib/roadbook/tradetypes` (`tradetypes`); `type:` matches the
+letter or name and `tag:` the name too.
 
 `stats.py` computes values per trade in a `StatUnit` (`tradevalue`), totals
-(`StatTotals`) and aggregations per day, week, month, setup, instrument,
-weekday and hour. `StatsWindow` lays out the chart widgets for the selected
-plots, unit and kinds (total, average, count), and `TodayPanel` shows today's
-pies.
+(`StatTotals`, with the profit factor, payoff, best and worst trades, the
+largest drawdown and the longest runs), the drawdown after each trade
+(`drawdowns`) and aggregations per day, week, month, setup, instrument,
+direction, trade type, feature, weekday and hour. `StatsWindow` shows the
+statistics of `GROUPS` in the order kept, each title a `Title` that
+toggles it when clicked and moves it when dragged onto another; the charts
+are sized by the zoom (`sizedw`, `applyzoom`; shift and the wheel in
+`ZoomScroll`). `TodayPanel` shows the last day, week and month.
 
 ## Backups
 
@@ -690,10 +713,10 @@ Show All Help Topics opens the guide with that search.
 
 | To... | Change |
 |-------|--------|
-| add a field to trades | the `Trade` dataclass (and `copy_from`, `old2new` if relevant), `TRADEVIEWORDER`, the `TradeEdit` form and `newdata.py` |
+| add a field to trades | the `Trade` dataclass, at the end, with a default (and `copy_from`, `old2new` if relevant), `TRADEVIEWORDER`, the `TradeEdit` form and `newdata.py` |
 | add a new kind of named table | a dataclass, a `Table` line in `TABLES`, a template in `newdata.py`, an `mknamestbl` call and dock in `DataWindow` |
-| add a statistic | an aggregation in `stats.py`, a `StatPlot` value and its layout in `StatsWindow.mkstats` |
-| add a filter criterion | a field in `stats.Filter` and its check in `apply`, and a control in `FilterWindow.getFilter` |
+| add a statistic | an aggregation in `stats.py`, a `Stat` in `statswin.GROUPS` and its widgets in `StatsWindow.mkstat` (or a line in `PERFN` for bars) |
+| add a filter criterion | a key in `query.KEYS` and its test in `Query.field` (and `SINGLE` or `MULTI`), and a `ChoiceButton` in `FilterWindow` if it has a list |
 | add a menu entry or shortcut | `MainMenus.mkmenubar` |
 | change what a trade's colour means | `Trade.result`, which the table, groups and calendar all use |
 

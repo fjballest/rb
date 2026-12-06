@@ -10,7 +10,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-	QApplication, QCheckBox, QDialog, QDockWidget, QFileDialog, QFormLayout, QLabel, QMainWindow,
+	QApplication, QDialog, QDockWidget, QFileDialog, QMainWindow, QMenu, QToolButton,
 	QMessageBox, QTableView, QWidget
 )
 
@@ -28,62 +28,10 @@ from util.upath import showpath
 from menus import MainMenus, addrecent
 from backup import BackupDialog
 from objtbl import ObjectTable
-from stats import StatTotals, StatUnit, TextFilter, tradevalue
+import query
+from stats import StatTotals, StatUnit, tradevalue
 from statswin import StatsWindow, TodayPanel
-from tradeform import TradeEdit, mkindouble, nborzero
-
-class AccountEdit(QWidget):
-	def __init__(self, dwin):
-		super(AccountEdit, self).__init__()
-		self.dwin = dwin
-		layout = QFormLayout(self)
-
-		self.accbox = mkindouble("Account", 10000)
-		self.accbox.editingFinished.connect(self.edited)
-		self.neutbox = mkindouble("Neutral", 10)
-		self.neutbox.editingFinished.connect(self.edited)
-		self.fixedbox = QCheckBox("Fixed risk")
-		self.fixedbox.checkStateChanged.connect(self.edited)
-		self.fixedbox.setChecked(True)
-		self.cpbox = QCheckBox("Copy Graphs")
-		self.cpbox.checkStateChanged.connect(self.edited)
-		self.cpbox.setChecked(True)
-
-		layout.addRow(QLabel("Account"), self.accbox)
-		layout.addRow(QLabel("Neutral"), self.neutbox)
-		layout.addRow(QLabel("Fixed"), self.fixedbox)
-		layout.addRow(QLabel("Copy Graphs"), self.cpbox)
-		self.refresh()
-
-	def edited(self):
-		rb = self.dwin.rb
-		if not rb or not rb.account:
-			return
-		a = rb.account
-		acc = nborzero(self.accbox.text())
-		neu = nborzero(self.neutbox.text())
-		fx = self.fixedbox.isChecked()
-		cp = self.cpbox.isChecked()
-		if acc != a.account or neu != a.neutral or fx != a.fixed or cp  != a.copygraphs:
-			neutralchanged = neu != a.neutral
-			rb.account.account = acc
-			rb.account.neutral = neu
-			rb.account.fixed = fx
-			rb.account.copygraphs = cp
-			self.dwin.dirtied()
-			if neutralchanged:
-				# the day and group colours depend on it
-				self.dwin.tradestbl.refresh()
-				self.dwin.refreshcalendar()
-
-	def refresh(self):
-		rb = self.dwin.rb
-		if not rb or not rb.account:
-			return
-		self.accbox.setText(f"{rb.account.account}")
-		self.neutbox.setText(f"{rb.account.neutral}")
-		self.fixedbox.setChecked(rb.account.fixed if rb else True)
-		self.cpbox.setChecked(rb.account.copygraphs if rb else True)
+from tradeform import TradeEdit
 
 def setfeats(q):
 	q.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable|QDockWidget.DockWidgetFeature.DockWidgetFloatable)
@@ -110,7 +58,8 @@ class DataWindow(QMainWindow):
 		self.featurestbl = self.mkfeaturestbl()
 		self.instrumentstbl = self.mkinstrumentstbl()
 		self.currenciestbl = self.mkcurrenciestbl()
-		self.accounttbl = AccountEdit(self)
+		self.settingsdlg = None
+		self.adding = False	# a trade is being added: Today stays in front
 		self.calendar = TradeCalendar()
 		self.calendar.tradeSelected.connect(self.calendartrade)
 		self.calendar.tradeActivated.connect(self.calendaropen)
@@ -135,10 +84,6 @@ class DataWindow(QMainWindow):
 		setfeats(currencies)
 		currencies.setWidget(self.currenciestbl)
 
-		account = QDockWidget("Account", self)
-		setfeats(account)
-		account.setWidget(self.accounttbl)
-
 		w = QWidget(self)
 		w.setFixedSize(0,0)
 		self.setCentralWidget(w)
@@ -154,8 +99,6 @@ class DataWindow(QMainWindow):
 		self.tabifyDockWidget(features, instruments)
 		self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, currencies)
 		self.tabifyDockWidget(instruments, currencies)
-		self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, account)
-		self.tabifyDockWidget(currencies, account)
 
 		self.featchecks = CheckBoxGroup([])
 		self.featchecks.dirtied.connect(self.dirtied)
@@ -187,13 +130,42 @@ class DataWindow(QMainWindow):
 		trades.raise_()
 		self.tradesdock = trades
 
-		self.leftdocks = [trades, caldock, setups, features, instruments, currencies, account]
+		self.featuresdock = features
+		self.leftdocks = [trades, caldock, setups, features, instruments, currencies]
 		self.rightdocks = [self.featcheckswidget, self.setupcheckswidget, self.todaywidget]
 		self.menus = MainMenus(self, rbs)
 
 		self.updateTitle()
+		# the trade's features only while the trades are seen, the setups of a
+		# feature only while the features are
+		trades.visibilityChanged.connect(lambda _: QTimer.singleShot(0, self.syncdocks))
+		features.visibilityChanged.connect(lambda _: QTimer.singleShot(0, self.syncdocks))
+		trades.topLevelChanged.connect(lambda _: QTimer.singleShot(0, self.syncdocks))
+		features.topLevelChanged.connect(lambda _: QTimer.singleShot(0, self.syncdocks))
 		# once the event loop runs, the window and its first roadbook are in place
 		QTimer.singleShot(0, self.shrinkrightdock)
+		QTimer.singleShot(0, self.syncdocks)
+
+	@staticmethod
+	def seen(dock):
+		"""the dock is shown, not behind another tab"""
+		return dock.isVisible() and not dock.visibleRegion().isEmpty()
+
+	def syncdocks(self):
+		"""show Trade Features with the trades and Feature Setups with the
+		features, keeping Today the tab in front when it was"""
+		if self.isMinimized() or not self.isVisible():
+			return
+		front = self.seen(self.todaywidget)
+		for dock, owner in ((self.featcheckswidget, self.tradesdock),
+				(self.setupcheckswidget, self.featuresdock)):
+			want = self.seen(owner)
+			if dock.isVisible() != want and not dock.isFloating():
+				dock.setVisible(want)
+			elif dock.isFloating() and dock.isVisible() != want:
+				dock.setVisible(want)
+		if front:
+			self.todaywidget.raise_()
 
 	def shrinkrightdock(self):
 		# docks are never made narrower than their minimum, so ask for 1 pixel
@@ -331,6 +303,9 @@ class DataWindow(QMainWindow):
 	def edittrade(self, trade, filepath=None):
 		if trade.trade == 0:
 			trade.trade = self.rb.nextId()
+			# selecting it once added must not hide Today
+			self.adding = True
+			QTimer.singleShot(0, lambda: setattr(self, "adding", False))
 		try:
 			w = TradeEdit(self.rb, trade, filepath=filepath)
 			w.changed.connect(self.dirtiedTrades)
@@ -403,7 +378,8 @@ class DataWindow(QMainWindow):
 		self.featcheckswidget.setWindowTitle(f"Trade {t.trade} Features")
 		self.featchecks.updateitems = fset
 		self.featchecks.set_items(self.rb.featureNames(t.setup), fset)
-		self.featcheckswidget.raise_()
+		if self.featcheckswidget.isVisible() and not self.adding:
+			self.featcheckswidget.raise_()
 		if self.graphwindow is not None and self.graphwindow.isVisible():
 			self.tradegraphics(t)
 
@@ -430,11 +406,13 @@ class DataWindow(QMainWindow):
 		self.setupchecks.updating(fset)
 		self.setupcheckswidget.setWindowTitle(x)
 		self.setupchecks.set_items(self.rb.setupNames(), fset)
-		self.setupcheckswidget.raise_()
+		if self.setupcheckswidget.isVisible():
+			self.setupcheckswidget.raise_()
 
 	def mkfilter(self):
 		self.filterwindow = FilterWindow(self.rb)
 		self.filterwindow.filterChanged.connect(self.setfilter)
+		self.filterwindow.savedChanged.connect(self.quicktext.check)
 
 	def setfilter(self, flt):
 		"""the filter window's filter, None for none"""
@@ -443,8 +421,29 @@ class DataWindow(QMainWindow):
 
 	def setquickfilter(self, text):
 		"""the text box of the trades tab; empty text filters nothing"""
-		self.quickfilter = TextFilter(text) if text else None
+		try:
+			self.quickfilter = self.mkquery(text) if text else None
+		except ValueError as e:
+			print(f"rb: filter {text!r}: {e}", file=sys.stderr)
+			return
 		self.applyfilters()
+
+	def mkquery(self, text):
+		"""the query.Query of text, knowing the roadbook's names"""
+		return query.Query(text, known=query.known(self.rb) if self.rb else None,
+			saved=query.savedfilters(), types=query.tradetypes())
+
+	def fillsavedmenu(self):
+		m = self.savedmenu
+		m.clear()
+		saved = query.savedfilters()
+		for name in sorted(saved, key=str.casefold):
+			a = m.addAction(f"@{name}    {saved[name]}")
+			a.triggered.connect(lambda _=False, n=name: self.quicktext.settext("@" + n))
+		if not saved:
+			m.addAction("No saved filters (save them in the filter window)").setEnabled(False)
+		m.addSeparator()
+		m.addAction("Filter Window…", self.filter)
 
 	def applyfilters(self):
 		"""list the trades that pass both the filter window's filter and
@@ -468,7 +467,24 @@ class DataWindow(QMainWindow):
 	def filter(self):
 		if self.filterwindow is None:
 			self.mkfilter()
+		else:
+			self.filterwindow.refresh()	# tags may have been written in the notes
 		self.filterwindow.show()
+		self.filterwindow.raise_()
+
+	def settings(self):
+		if self.settingsdlg is None:
+			from settingswin import SettingsDialog
+			self.settingsdlg = SettingsDialog(self)
+			self.settingsdlg.changed.connect(self.settingschanged)
+		self.settingsdlg.refresh()
+		self.settingsdlg.show()
+		self.settingsdlg.raise_()
+
+	def settingschanged(self):
+		self.refreshfilter()
+		self.quicktext.check()
+		self.tradestbl.refresh()
 
 	def mkstats(self):
 		self.statswindow = StatsWindow(self.rb)
@@ -542,26 +558,37 @@ class DataWindow(QMainWindow):
 		tbl = ObjectTable(tradeexample(), [], lambda: Trade(), TRADEVIEWORDER, TRADEVIEWRDONLY,
 			drop=True, editor=self.edittrade, info=self.infofn,
 			extrabuttons=("Graphics", "Filter", "Stats"),
-			groupby=self.tradegroups, sortkey=tradeorder, groupinfo=self.groupinfo)
+			groupby=self.tradegroups, sortkey=tradeorder, groupinfo=self.groupinfo, name="trades")
+		tbl.added.connect(lambda _: self.todaywidget.raise_())
 		orig = tbl.view.drop	# a list of trades of TradingView dropped is imported (opswin)
 		tbl.view.drop = lambda paths: (lambda rest: orig(rest) if rest and orig else None)(self.droppedops(paths))
 		tbl.selected.connect(self.selectedtrade)
 		tbl.graphicsRequested.connect(self.tradegraphics)
 		tbl.filterRequested.connect(self.filter)
 		tbl.statsRequested.connect(self.stats)
-		self.quicktext = TextFilterEdit()
+		self.quicktext = TextFilterEdit(mkquery=self.mkquery)
 		self.quicktext.setMinimumWidth(160)
 		self.quicktext.edited.connect(self.setquickfilter)
 		tbl.addwidget(self.quicktext, 1)
+		# the saved filters, to use one in the box
+		b = QToolButton()
+		b.setText("@")
+		b.setToolTip("the filters saved in the filter window: pick one to use it here")
+		b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+		self.savedmenu = QMenu(b)
+		self.savedmenu.aboutToShow.connect(self.fillsavedmenu)
+		b.setMenu(self.savedmenu)
+		tbl.addwidget(b)
 		tbl.dirtied.connect(self.dirtied)
 		tbl.dirtied.connect(self.refreshcalendar)
 		tbl.edited.connect(self.dirtiedTrades)
 		tbl.fieldChanged.connect(self.tradeFieldChanged)
 		return tbl
 
-	def mknamestbl(self, example, factory, renamed, canremove=None):
+	def mknamestbl(self, example, factory, renamed, canremove=None, name=None):
 		"""table for setups, features, instruments or currencies"""
-		tbl = ObjectTable(example, [], factory, hasedit=False, uniquekey=True, canremove=canremove)
+		tbl = ObjectTable(example, [], factory, hasedit=False, uniquekey=True, canremove=canremove,
+			name=name)
 		tbl.dirtied.connect(self.dirtied)
 		tbl.renamed.connect(renamed)
 		tbl.removed.connect(self.refreshfilter)
@@ -620,7 +647,7 @@ class DataWindow(QMainWindow):
 
 	def mksetupstbl(self):
 		return self.mknamestbl(setupexample(), lambda: Setup(), self.renamedSetup,
-			lambda o: self.canremove("Setup", o.setup, self.rb.setupUsed))
+			lambda o: self.canremove("Setup", o.setup, self.rb.setupUsed), "setups")
 	def renamedSetup(self, oname, nname):
 		if self.rb is None:
 			return
@@ -635,7 +662,7 @@ class DataWindow(QMainWindow):
 			print(e, file=sys.stderr)
 	def mkfeaturestbl(self):
 		tbl = self.mknamestbl(featureexample(), lambda: Feature(), self.renamedFeature,
-			lambda o: self.canremove("Feature", o.feature, self.rb.featureUsed))
+			lambda o: self.canremove("Feature", o.feature, self.rb.featureUsed), "features")
 		tbl.selected.connect(self.selectedfeature)
 		tbl.addbutton("ClearAll", "Remove all the features from the trades listed "
 			"(only the filtered ones when a filter is on). Asks first.", self.clearfeatures)
@@ -793,7 +820,7 @@ class DataWindow(QMainWindow):
 			print(e, file=sys.stderr)
 	def mkinstrumentstbl(self):
 		return self.mknamestbl(instrumentexample(), lambda: Instrument(), self.renamedInstrument,
-			lambda o: self.canremove("Instrument", o.instrument, self.rb.instrumentUsed))
+			lambda o: self.canremove("Instrument", o.instrument, self.rb.instrumentUsed), "instruments")
 	def renamedInstrument(self, oname, nname):
 		if self.rb is None:
 			return
@@ -804,7 +831,7 @@ class DataWindow(QMainWindow):
 		if self.filterwindow is not None:
 			self.filterwindow.refresh()
 	def mkcurrenciestbl(self):
-		tbl = self.mknamestbl(currencyexample(), lambda: Currency(), self.renamedCurrency)
+		tbl = self.mknamestbl(currencyexample(), lambda: Currency(), self.renamedCurrency, name="currencies")
 		tbl.addbutton("Update", "Set the rates from the euro's reference rates of today, "
 			"published by the European Central Bank. Each rate is set as its forex pair says.", self.updaterates)
 		return tbl
@@ -846,7 +873,14 @@ class DataWindow(QMainWindow):
 		r.filteredtrades = None
 		if self.filterwindow is not None:
 			self.filterwindow.rb = r
-			self.filterwindow.refresh()
+			fw = self.filterwindow
+			fw.text.blockSignals(True)
+			fw.text.clear()
+			fw.text.lasttext = ""
+			fw.text.blockSignals(False)
+			fw.savedbox.setCurrentIndex(0)
+			fw.status.clear()
+			fw.refresh()
 		self.quicktext.blockSignals(True)
 		self.quicktext.clear()
 		self.quicktext.lasttext = ""
@@ -863,7 +897,8 @@ class DataWindow(QMainWindow):
 			self.currenciestbl.changedata(r.currencies)
 			self.featchecks.set_items(self.rb.featureNames())
 			self.updateTitle()
-			self.accounttbl.refresh()
+			if self.settingsdlg is not None:
+				self.settingsdlg.refresh()
 			self.updatetoday()
 			self.refreshcalendar()
 			if r.dir:

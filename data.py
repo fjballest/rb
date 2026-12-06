@@ -228,7 +228,10 @@ def instrumentexample():
 	return Instrument("NASDAQ", ["*nasdaq*", "MNQ*", "NQ*"], "EURUSD", 1.0, 0.0001, 144.3, 240000,
 		243.4, 354.4, 354.4,  432, 432)
 
-TRADEVIEWORDER = ["trade", "instrument", "setup", "dir", "out", "datein", "timein",
+# a #tag in the notes of a trade: # and a word, which may have - in it
+TAGRE = r"(?<![\w&])#(\w[\w-]*)"
+
+TRADEVIEWORDER = ["trade", "type", "instrument", "setup", "dir", "out", "datein", "timein",
 	"timeout", "lots", "euros", "notes", "has"]	#
 TRADEVIEWRDONLY = ["trade"]
 
@@ -283,6 +286,8 @@ class Trade:
 	pricestop: Optional[float] = None
 	pricetp: Optional[float] = None
 	priceout: Optional[float] = None
+	# D demo, R real, B backtest... (see query.tradetypes); old ones are D
+	type: str = "D"
 
 	@staticmethod
 	def old2new(t1):
@@ -348,6 +353,7 @@ class Trade:
 		self.pricestop = o.pricestop
 		self.pricetp = o.pricetp
 		self.priceout = o.priceout
+		self.type = o.type
 
 	def __post_init__(self):
 		self.rb = None
@@ -451,6 +457,10 @@ class Trade:
 
 	def hasfeature(self, name) -> bool:
 		return self.has is not None and name in self.has
+
+	def tags(self) -> list[str]:
+		"""the #tags written in its notes, without the #"""
+		return re.findall(TAGRE, self.notes or "")
 
 	def checkOut(self) -> str|None:
 		t = self
@@ -783,6 +793,14 @@ class RoadBook:
 
 	def setupNames(self):
 		return [s.setup for s in self.setups]
+
+	def tagNames(self):
+		"""the #tags written in the notes of the trades, sorted, ignoring case"""
+		seen = {}
+		for t in self.trades:
+			for x in t.tags():
+				seen.setdefault(x.casefold(), x)
+		return sorted(seen.values(), key=str.casefold)
 
 	def featureNames(self, setup=None):
 		if setup is None:
