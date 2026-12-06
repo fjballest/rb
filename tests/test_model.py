@@ -1,0 +1,197 @@
+#
+# headless tests: QT_QPA_PLATFORM=offscreen python3 tests/test_model.py
+# The roadbook on disk (new, saved and loaded again, an old one), names
+# kept coherent, filters and the text filter, statistics, AutoFeatures, the
+# OCR of a chart (graphocr from text read), and the trade form with a chart
+# dropped, read by a fake OCR process. Nothing of the user's is used:
+# settings go to a temporary ~/lib.
+#
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from datetime import date, time as tm
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ok = True
+def check(c, what):
+	global ok
+	print(("ok " if c else "FAIL ") + what)
+	ok = ok and c
+
+D = tempfile.mkdtemp()
+from util import appconf
+appconf.LIBDIR = os.path.join(D, "lib")
+
+import data
+from data import Dir, Feature, RoadBook, Setup, Trade
+import stats
+from stats import Filter, StatTotals, StatUnit, TextFilter
+
+# ---------------------------------------------------------------- on disk
+
+R = os.path.join(D, "rb")
+RoadBook.mknew(R)
+check(RoadBook.isRoadBook(R) and not RoadBook.isRoadBook(D), "a new roadbook is told from other folders")
+rb = RoadBook()
+rb.load(R)
+check(rb.findInstrument("MNQZ2026") is not None and len(rb.trades) == 1, "a new one knows the instruments, with an example trade")
+rb.setups.append(Setup("ICT", "ICT 2022"))
+rb.features += [Feature("FVG", "fair value gap", set(), ["gap"]),
+	Feature("London", "London's high or low taken", {"ICT"}, []),
+	Feature("Rebote", "", {"Otro"}, [])]
+def trade(n, d, h, dr, out, has=(), notes="", setup="ICT", instr="NASDAQ"):
+	t = Trade(n, instr, setup, d, dr, 1, tm(h, 0), tm(h, 30), 40, 20, out, out * 2, [], notes, set(has))
+	t.rb = rb
+	return t
+rb.trades = [
+	trade(1, date(2026, 11, 2), 15, Dir.Long, 40, {"FVG"}, "took the London low, then the gap"),
+	trade(2, date(2026, 11, 3), 16, Dir.Short, -20, (), "late entry"),
+	trade(3, date(2026, 11, 10), 15, Dir.Long, 5, {"London"}, "breakeven, almost"),
+	trade(4, date(2026, 11, 11), 10, Dir.Short, 40, {"FVG", "London"}, "dax open", instr="DAX"),
+]
+rb.defaultsfortrades()
+rb.save()
+check(os.path.exists(os.path.join(R, data.TRADESFILE + data.BCK)), "the file before is kept as file~")
+text = open(os.path.join(R, data.TRADESFILE), encoding="utf-8").read()
+check(text.startswith("TRADE;") and '"took the London low, then the gap"' in text, "trades.csv is readable text, ; separated")
+rb2 = RoadBook()
+errs = rb2.load(R)
+check(not errs and [t.trade for t in rb2.trades] == [1, 2, 3, 4] and rb2.trades[0].has == {"FVG"}
+	and rb2.trades[3].instrument == "DAX" and rb2.trades[1].dir == Dir.Short, "saved and loaded again, the same")
+check(rb2.findFeature("FVG").aka == ["gap"] and rb2.findFeature("London").setups == {"ICT"}, "features with their aka and setups")
+check(rb2.nextId() == 5, "the next trade number")
+
+# an old trades file: the columns before prices, renamed ones
+O = os.path.join(D, "old")
+RoadBook.mknew(O)
+with open(os.path.join(O, data.TRADESFILE), "w", encoding="utf-8") as f:
+	f.write("TRADE;INSTRUMENT;SETUP;DATE;DIR;LOTS;TIMEIN;TIMEOUT;TP;STOP;OUT;EUROS;GRAF;NOTES;WITH\n"
+		'"1";"DAX";"ICT";"2026-05-04";"Long";"2.0";"09:12";"09:40";"92.0";"18.0";"92.0";"184.0";'
+		'"diarygraphs/trade1dax.png";"took equal lows";"FVG"\n'
+		'"2";"DAX";"ICT";"2026-05-04";"Short";"1.0";"11:08";"12:02";"45.0";"22.0";"-22.0";"-44.0";"";"";""\n')
+old = RoadBook()
+errs = old.load(O)
+t1 = old.trades[0] if old.trades else None
+check(not errs and len(old.trades) == 2 and t1.pricein is None and t1.has == {"FVG"}, "an old trades file loads, without prices")
+check(t1.graf == [os.path.join(O, "diarygraphs", "trade1dax.png")] or t1.graf[0].endswith("diarygraphs/trade1dax.png"),
+	"its graphs relative to the roadbook: " + str(t1.graf))
+
+# names kept coherent
+rb2.renfeature("London", "LDN")
+check(rb2.findFeature("LDN") is not None and all("London" not in (t.has or ()) for t in rb2.trades)
+	and "LDN" in rb2.trades[2].has, "renaming a feature renames it in the trades")
+rb2.rensetup("ICT", "ICT2022")
+check(all(t.setup == "ICT2022" for t in rb2.trades) and "ICT2022" in rb2.findFeature("LDN").setups,
+	"and a setup, in trades and features")
+
+# ---------------------------------------------------------------- filters and statistics
+
+ts = rb.trades
+check([t.trade for t in TextFilter("london").apply(ts)] == [1, 3, 4], "a word in the notes or the features")
+check([t.trade for t in TextFilter("london !dax").apply(ts)] == [1, 3], "! is not")
+check([t.trade for t in TextFilter("late | breakeven").apply(ts)] == [2, 3], "| is or")
+check([t.trade for t in TextFilter("(fvg london) | late").apply(ts)] == [1, 2, 4], "parentheses group")
+check([t.trade for t in TextFilter("gap*").apply(ts)] == [1], "* is any letters")
+check(len(TextFilter("").apply(ts)) == 4, "an empty text is any trade")
+try:
+	TextFilter("(a")
+	check(False, "a bad expression is refused")
+except ValueError:
+	check(True, "a bad expression is refused")
+f = Filter(musthave={"FVG"}, dirs={Dir.Long})
+check([t.trade for t in f.apply(ts)] == [1], "a filter by features and direction")
+check([t.trade for t in Filter(instruments={"DAX"}).apply(ts)] == [4], "and by instrument")
+check([t.trade for t in Filter(since=date(2026, 11, 5), until=date(2026, 11, 30)).apply(ts)] == [3, 4], "and by dates")
+check([t.trade for t in Filter(hours={15}).apply(ts)] == [1, 3], "and by hour")
+tot = StatTotals(rb.account, ts, StatUnit.Euros)
+check(tot.ntrades == 4 and tot.total == 130 and tot.nok == 2 and tot.nko == 1 and tot.nneutral == 1,
+	f"totals: {tot.total} in {tot.ntrades}, {tot.nok} won, {tot.nko} lost, {tot.nneutral} neutral")
+labels, values = stats.persetup(ts, StatUnit.Euros, stats.StatKind.Tot)
+check(labels == ["ICT"] and values == [130], "per setup: " + str((labels, values)))
+
+# ---------------------------------------------------------------- AutoFeatures
+
+check(rb.featuresin("saw a gap and the London low", "ICT") == {"FVG", "London"}, "features found by name and aka")
+check(rb.featuresin("saw a gap and the London low", "Otro") == {"FVG"}, "not those of other setups")
+check(rb.featuresin("rebotes", "Otro") == {"Rebote"}, "a final s is optional")
+n, _ = rb.autofeatures([ts[1]])
+check(ts[1].has == set(), "nothing to add when the notes name none")
+
+# ---------------------------------------------------------------- OCR of a chart, from the text read
+
+import graphocr
+def box(x, y, w=200, h=20):
+	return (x, y, x + w, y + h)
+read = [(box(10, 10), "Micro E-mini Nasdaq-100 Index Futures", 0.9),
+	(box(400, 100), "Target: 40,00", 0.9),
+	(box(400, 300), "Stop: 20,00", 0.9),
+	(box(400, 200), "Cantidad: 2", 0.9),
+	(box(10, 500), "ICT setup", 0.8)]
+CH = os.path.join(D, "chart.png")
+from PySide6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+from PySide6.QtGui import QColor, QImage
+img = QImage(800, 600, QImage.Format.Format_RGB32)
+img.fill(QColor("white"))
+img.save(CH)
+pats = [(i.instrument, rx) for i, rx in rb.instrumentpatterns()]
+o = graphocr.TradeOCR.OCR(CH, rb.setupNames(), pats, read)
+check(o is not None and o.instr == "NASDAQ" and o.ptstp == 40 and o.ptsstop == 20 and o.long and o.size == 2 and o.setup == "ICT",
+	"the trade's instrument, target, stop, side, size and setup: " + str(o))
+check(graphocr.boxof([[0, 0], [10, 0], [10, 5], [0, 5]]) == (0, 0, 10, 5) and graphocr.boxof((1, 2, 3, 4)) == (1, 2, 3, 4),
+	"boxes as corners or as two points")
+
+# ---------------------------------------------------------------- the trade form
+
+from util import ocrworker
+FAKE = os.path.join(D, "fakeocr.py")
+with open(FAKE, "w") as f:
+	f.write(f"""import json, sys
+read = {json.dumps([[list(b), t, c] for b, t, c in read])}
+for line in sys.stdin:
+	p = line.strip()
+	print(json.dumps({{"path": p, "raw": [[t, c] for _, t, c in read], "boxes": [b for b, _, _ in read]}}), flush=True)
+""")
+ocrworker.ocrcommand = lambda: (sys.executable, [FAKE])
+import tradeform
+blank = os.path.join(D, "blank.png")
+img.save(blank)
+w = tradeform.TradeEdit(rb, None, [CH])
+check(w.ocrworker is not None and "Reading" in w.errors.text(), "a chart dropped is read in another process, the form working")
+t0 = time.time()
+while w.ocrworker is not None and time.time() - t0 < 20:
+	app.processEvents()
+	time.sleep(0.01)
+check(w.ocrworker is None and w.errors.text() == "", "read")
+check(w.instrbox.currentText() == rb.instrumentname("NASDAQ") and w.tpbox.text() == "40" and w.stopbox.text() == "20"
+	and w.dirbox.currentText() == "Long" and w.sizebox.text() == "2.0" and w.setupbox.currentText() == "ICT",
+	f"it fills in the form: {w.instrbox.currentText()} {w.tpbox.text()} {w.stopbox.text()} {w.dirbox.currentText()} {w.sizebox.text()}")
+w.notesbox.setPlainText("the London low taken")
+w.autofeatures()
+check("London" in w.featuresGroup.checked_items(), "AutoFeatures in the form")
+w.timeinbox.setTime(tm(15, 0))
+w.timeoutbox.setTime(tm(15, 20))
+w.outbox.setText("40")
+n0 = len(rb.trades)
+t = w.edited()
+check(t is not None and t.tp == 40 and t.instrument == "NASDAQ" and t.graf and t.has >= {"London"}, "the trade made from it: " + str(t))
+w.reject()
+w2 = tradeform.TradeEdit(rb, None, [CH])
+w2.reject()
+check(w2.ocrworker is None, "closed while reading, the reading stops")
+
+# the main window, with the roadbook
+from datawin import DataWindow
+dw = DataWindow(app, [R])
+dw.changedata(rb)
+dw.show()
+app.processEvents()
+check(dw.tradestbl.model.rowCount() >= 4, "the main window shows the trades")
+
+print("ALL OK" if ok else "FAILED", flush=True)
+os._exit(0 if ok else 1)	# as the app ends: PySide's clean up at exit can hang

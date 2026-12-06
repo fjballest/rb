@@ -17,15 +17,11 @@ def dprint(*args, **xargs):
 	sys.stdout.flush()
 	print(*args, file=sys.stderr, **xargs)
 
-_reader = None
-
-def reader():
-	"""OCR engine, loaded on first use because it takes a while to start."""
-	global _reader
-	if _reader is None:
-		import easyocr
-		_reader = easyocr.Reader(['en'])  # add 'es' if needed
-	return _reader
+def readchart(path):
+	"""the text in the chart at path, as [(box, text, confidence)...], read
+	here (the window has it read in a process of its own, util/ocrworker.py)"""
+	from util import ocr
+	return ocr.readboxes(path)
 
 def imread(path):
 	import cv2
@@ -124,6 +120,9 @@ DATERX = re.compile(r"(\d\d)-(\d\d)-(\d\d)")
 TIMERX = re.compile(r"(?<!\d)(\d\d?[*.,:;'´`]\d\d|\d{4})(?!\d)")
 
 def boxof(bbox):
+	"""(x0, y0, x1, y1) of a box given so, or as its corners"""
+	if len(bbox) == 4 and all(isinstance(v, (int, float)) for v in bbox):
+		return tuple(float(v) for v in bbox)
 	xs = [p[0] for p in bbox]
 	ys = [p[1] for p in bbox]
 	return float(min(xs)), float(min(ys)), float(max(xs)), float(max(ys))
@@ -184,14 +183,18 @@ class TradeOCR:
 	tout: time = None
 	texts: list = None	# all the text read, to suggest tags
 
-	def OCR(path, setups=None, instrs=None):
-		"""instrs: (name, regex) to tell the instrument, see instrumentin"""
+	def OCR(path, setups=None, instrs=None, results=None):
+		"""the trade data in the chart at path; instrs: (name, regex) to tell
+		the instrument, see instrumentin; results, the text read in it
+		([(box, text, confidence)...]), else it is read now"""
 		try:
 			if setups is None:
 				setups = []
 			if instrs is None:
 				instrs = defaultinstrs()
-			return TradeOCR._OCR(path, [ x for x in setups ], instrs)
+			if results is None:
+				results = readchart(path)
+			return TradeOCR._OCR(path, [ x for x in setups ], instrs, results)
 		except Exception as e:
 			print("OCR:", e, file=sys.stderr)
 			return None
@@ -262,7 +265,7 @@ class TradeOCR:
 		return tin, tout
 
 	# heuristics for PRT/TradingView scans according to experience
-	def _OCR(path, setups, instrs):
+	def _OCR(path, setups, instrs, results):
 		first=True
 		instr=None
 		ninstr=0
@@ -284,9 +287,7 @@ class TradeOCR:
 			at = datetime.datetime.fromtimestamp(mt)
 		except Exception:
 			pass
-		# Read text from image
-		img = imread(path)
-		results = reader().readtext(img)
+		img = imread(path)	# for the colors of the labels
 
 		dprint(f"setups: {setups}")
 		for (bbox, text, confidence) in results:
@@ -402,30 +403,16 @@ class TradeOCR:
 		return to
 
 #
-#	python3 graphocr.py  /Users/nemo/Desktop/day260904.png
-#	to print just text (three letters together at least) and clean a bit
-#
-#
-#	python3 graphocr.py  -a /Users/nemo/Desktop/day260904.png
-#	to print all text found as-is
+#	python3 graphocr.py chart.png...	the trade data read in each chart
+#	python3 graphocr.py -a chart.png...	and all the text read
 #
 if __name__ == "__main__":
-	args = [x for x in sys.argv[1:]]
-	clean = True
-	if len(args) > 0 and args[0] == '-a':
-		clean=False
-		args = args[1:]
-	for a in args:
+	args = sys.argv[1:]
+	every = args[:1] == ["-a"]
+	for a in args[1:] if every else args:
 		print(a)
-		img = imread(a)
-		results = reader().readtext(img)
-		ltext = ''
-		for (bbox, text, confidence) in results:
-			if clean:
-				if not re.search(r'[a-zA-Z][a-zA-Z][a-zA-Z]', text):
-					continue
-				text = text.strip()
-				if text == ltext:
-					continue
-				ltext = text
-			print(text)
+		results = readchart(a)
+		if every:
+			for _, text, conf in results:
+				print(f"{conf:.2f} {text}")
+		print(TradeOCR.OCR(a, results=results))
