@@ -170,6 +170,18 @@ check(w.ocrworker is None and w.errors.text() == "", "read")
 check(w.instrbox.currentText() == rb.instrumentname("NASDAQ") and w.tpbox.text() == "40" and w.stopbox.text() == "20"
 	and w.dirbox.currentText() == "Long" and w.sizebox.text() == "2.0" and w.setupbox.currentText() == "ICT",
 	f"it fills in the form: {w.instrbox.currentText()} {w.tpbox.text()} {w.stopbox.text()} {w.dirbox.currentText()} {w.sizebox.text()}")
+# the tags read take the width of the longest one, the notes the rest
+ocrtags = rb.ocrtags
+rb.ocrtags = lambda texts, setup: [(x, x, [x]) for x in ("Apertura", "RTHOG", "EQLs", "ce")]
+w.show()
+app.processEvents()
+w0 = w.width()
+w.filltags()	# tags read once the window shows: it grows wider if needed
+rb.ocrtags = ocrtags
+app.processEvents()
+tw = w.tagslist.width()
+check(w.notesbox.width() >= 320 and w.notesbox.width() > tw and tw < 180,
+	f"notes wide enough: notes {w.notesbox.width()} tags read {tw}, window {w0} -> {w.width()}")
 w.notesbox.setPlainText("the London low taken")
 w.autofeatures()
 check("London" in w.featuresGroup.checked_items(), "AutoFeatures in the form")

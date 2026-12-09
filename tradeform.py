@@ -14,7 +14,7 @@ from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import (
 	QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
 	QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QTimeEdit,
-	QVBoxLayout, QWidget
+	QSizePolicy, QVBoxLayout, QWidget
 )
 
 from checklist import CheckBoxGroup
@@ -195,7 +195,9 @@ class TradeEdit(QDialog):
 		self.tagslist = QListWidget()
 		self.tagslist.setToolTip("Words read from the captures that name or look like a feature. "
 			"Click the ones AutoFeatures should take into account, as if they were in the notes; click again to drop one.")
-		self.tagslist.setMaximumWidth(180)
+		# as wide as its longest tag (see filltags), so notes get the rest
+		self.tagslist.setSizePolicy(QSizePolicy.Policy.Fixed,
+			QSizePolicy.Policy.Expanding)
 		# a click picks a tag or drops it
 		self.tagslist.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
 		self.tagslist.itemSelectionChanged.connect(self.tagschecked)
@@ -207,8 +209,12 @@ class TradeEdit(QDialog):
 		self.tagspanel.setLayout(tagsbox)
 		self.tagspanel.setVisible(False)	# until a capture gives some
 		notesrow = QHBoxLayout()
+		# wide enough to type in, whatever the tags read take
+		self.notesbox.setMinimumWidth(320)
+		self.notesbox.setSizePolicy(QSizePolicy.Policy.Expanding,
+			QSizePolicy.Policy.Expanding)
 		notesrow.addWidget(self.notesbox, 1)
-		notesrow.addWidget(self.tagspanel)
+		notesrow.addWidget(self.tagspanel, 0)
 		layout.addRow(QLabel("Notes"), notesrow)
 		layout.addRow(QLabel("Tags"), self.tagsbox)
 
@@ -391,7 +397,18 @@ class TradeEdit(QDialog):
 			self.tagslist.addItem(it)
 			it.setSelected(feat in was)
 		self.tagslist.blockSignals(False)
+		self.fittags()
 		self.tagspanel.setVisible(self.tagslist.count() > 0)
+
+	def fittags(self):
+		"""make the tags read list just as wide as its longest tag"""
+		fm = self.tagslist.fontMetrics()
+		w = max((fm.horizontalAdvance(self.tagslist.item(i).text())
+			for i in range(self.tagslist.count())), default=0)
+		w = max(w, fm.horizontalAdvance("Tags read"))
+		extra = 2*self.tagslist.frameWidth() + 24	# margins + scroll bar
+		extra += self.tagslist.verticalScrollBar().sizeHint().width()
+		self.tagslist.setFixedWidth(w + extra)
 
 	def checkedtags(self):
 		"""tag -> feature for the tags picked"""
