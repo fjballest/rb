@@ -324,7 +324,8 @@ the stop and the limit (or take profit) placed while it is open are its
 stop and its target, as they were last; or Tradovate's *Performance.csv*
 (a row per trade, with its buy and its sell, their prices and times,
 month/day/year; a short one was sold first; its result as `$(1.40)` for
-a loss). A window lists them, with their day, direction,
+a loss; a trade of the nano Nasdaq, NNQ, takes the charts and data of
+the micro, MNQ). A window lists them, with their day, direction,
 entry and exit times and prices, points and result; those the roadbook has
 already (the same instrument, day, entry time and direction) say which
 trade they are, and can't be checked.

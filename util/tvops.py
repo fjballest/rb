@@ -361,13 +361,18 @@ def fromdict(d):
 		kw[k] = datetime.fromisoformat(kw[k]) if kw[k] else None
 	return Op(**kw)
 
+# instruments whose charts and data are those of another: Tradovate's nano
+# Nasdaq (NNQ) is traded on the micro's (MNQ) prices
+SAMEAS = {"NNQ": "MNQ"}
+
 def root(symbol):
 	"""the instrument of a TradingView or Tradovate symbol: CME_MINI:MNQZ2026,
-	MNQ1! and MNQZ6 are MNQ"""
+	MNQ1! and MNQZ6 are MNQ, and so is NNQZ6 (see SAMEAS)"""
 	s = (symbol or "").split(":")[-1].strip()
 	s = re.sub(r"\d!$", "", s)
 	m = re.match(r"^([A-Z0-9]{1,5}?)[FGHJKMNQUVXZ](\d{1,2}|\d{4})$", s)
-	return m.group(1) if m else s
+	r = m.group(1) if m else s
+	return SAMEAS.get(r, r)
 
 # ---------------------------------------------------------------- time zones
 

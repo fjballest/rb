@@ -215,6 +215,7 @@ with open(TD, "w", encoding="utf-8") as f:
 		"boughtTimestamp,soldTimestamp,duration\n"
 		"NNQZ6,-2,0,0.5,18012028092,18012028057,1,27503.00,27496.00,$(1.40),11/16/2026 18:05:23,11/16/2026 18:04:57,26sec\n"
 		"NNQZ6,-2,0,0.5,18012028025,18012028036,2,29109.50,29126.50,$3.40,10/26/2026 08:01:31,10/26/2026 08:02:52,1min 20sec\n")
+check(tvops.root("NNQZ6") == "MNQ", "the nano Nasdaq takes the micro's charts and data")
 check(tvops.kind(TD) == "tradovate" and tvops.ispositions(TD), "Tradovate's trades told from TradingView's")
 tds, bad = tvops.read(TD)
 check(not bad and [(o.number, o.dir, o.at, o.price, o.exitprice, o.size, o.pnl) for o in tds] == [
