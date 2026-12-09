@@ -49,10 +49,10 @@ def command():
 	"""how to start DayJournal here (the tests start none)"""
 	return applink.command(APP)
 
-def capture(t, inst, path, wait=120000):
+def capture(t, inst, path, wait=120000, pane=False):
 	"""have DayJournal save the multi-TF view of trade t, up to its exit,
-	at path: None when done, or why not"""
-	r = request(t, inst, multitf=True, capture=path)
+	at path (with pane, only its m1 pane): None when done, or why not"""
+	r = request(t, inst, multitf=True, capture=path, pane=pane)
 	if r is None:
 		return "The trade needs a date and an entry time."
 	got = applink.ask(SERVER, "goto", r, wait)

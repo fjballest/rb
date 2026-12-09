@@ -1,8 +1,13 @@
 #
 # File ▸ Import Operations…: the trades of a TradingView list of trades
-# or Tradovate's Performance.csv (tvops.py), to step through and pick those to import. Each one gone to is
-# shown in DayJournal's multi-TF view, up to its exit; the ones checked are
-# added to the roadbook, each with a capture of that view as its graph.
+# or Tradovate's Performance.csv (tvops.py), to step through and pick those
+# to import. Each one gone to is shown in DayJournal's multi-TF view, up to
+# its exit, to be edited there: drawn on, its stop and target moved, its
+# notes written; DayJournal's Done Editing sends back the capture of its
+# pane (m1, or the one picked) and its notes ("edited", see serve), and it
+# is checked here. The ones checked are added to the roadbook, each with
+# that capture as its graph (or one of its m1 pane made then, when it
+# wasn't edited) and its notes.
 #
 import dataclasses
 import os
@@ -20,21 +25,26 @@ import djlink
 import query
 from util import applink, tvops
 from util.upath import samepath
+from shiboken6 import isValid
 
-HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "RoadBook"]
+HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "Graph", "Notes"]
+GRAPHCOL, NOTESCOL = 10, 11
 GREEN, RED = QColor("#089981"), QColor("#f23645")
 
 class OpsWindow(QDialog):
 	def __init__(self, dwin, path, ops, bad=None):
 		super().__init__(dwin)
 		self.dwin, self.ops, self.path = dwin, ops, path
+		self.notes = {}		# {number: notes} written here or in DayJournal
+		self.edited = {}	# {number: what DayJournal sent when done editing it}
 		self.setWindowTitle(f"Import Operations — {os.path.basename(path)}")
 		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 		self.resize(980, 620)
 		top = QVBoxLayout(self)
 		info = QLabel(f"{len(ops)} trades in {os.path.basename(path)}" + (f" ({len(bad)} rows left out)" if bad else "")
-			+ ". Going to one shows it in DayJournal, in its multi-TF view; check those to import (Space) "
-			"and Import Checked adds them, with a capture of that view.")
+			+ ". Going to one shows it in DayJournal, to draw on it and write its notes there: its Done Editing "
+			"checks it here, with a capture of its pane and its notes. Notes can be written here too (double "
+			"click). Check those to import (Space) and Import Checked adds them.")
 		info.setWordWrap(True)
 		top.addWidget(info)
 		opts = QHBoxLayout()
@@ -76,11 +86,12 @@ class OpsWindow(QDialog):
 		opts.addSpacing(16)
 		self.capbox = QCheckBox("Captures from DayJournal")
 		self.capbox.setChecked(True)
-		self.capbox.setToolTip("each trade imported gets a capture of DayJournal's multi-TF view of it as its graph")
+		self.capbox.setToolTip("each trade imported gets as its graph the capture made when it was edited "
+			"in DayJournal, or one of its m1 pane there")
 		opts.addWidget(self.capbox)
 		self.showbox = QCheckBox("Show in DayJournal")
 		self.showbox.setChecked(True)
-		self.showbox.setToolTip("show each trade gone to in DayJournal's multi-TF view")
+		self.showbox.setToolTip("show each trade gone to in DayJournal's multi-TF view, to edit it there")
 		opts.addWidget(self.showbox)
 		opts.addStretch(1)
 		top.addLayout(opts)
@@ -89,11 +100,13 @@ class OpsWindow(QDialog):
 		self.table.setHorizontalHeaderLabels(HEADERS)
 		self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
 		self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-		self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+		self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
+			| QAbstractItemView.EditTrigger.EditKeyPressed)
 		self.table.verticalHeader().setVisible(False)
 		self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 		self.table.horizontalHeader().setStretchLastSection(True)
-		self.table.currentCellChanged.connect(lambda row, *_: self.went(row))
+		self.table.currentCellChanged.connect(lambda row, col, prow, pcol: self.went(row) if row != prow else None)
+		self.table.itemChanged.connect(self.notechanged)
 		top.addWidget(self.table, 1)
 		QShortcut(QKeySequence(Qt.Key.Key_Space), self.table, self.togglecurrent)
 
@@ -129,8 +142,15 @@ class OpsWindow(QDialog):
 
 	def tradeof(self, o):
 		"""the trade of operation o, as it would be imported (number 0)"""
-		o = dataclasses.replace(o, type=self.typebox.currentData())
-		return tvops.totrade(o, self.rb, self.setupbox.currentText().strip() or None, self.zone())
+		ed = self.edited.get(o.number) or {}
+		o = dataclasses.replace(o, type=self.typebox.currentData(),
+			stop=ed.get("sl") if ed.get("sl") is not None else o.stop,
+			target=ed.get("tp") if ed.get("tp") is not None else o.target)
+		t = tvops.totrade(o, self.rb, self.setupbox.currentText().strip() or None, self.zone())
+		notes = self.notes.get(o.number, "").strip()
+		if notes:	# ended with where it came from
+			t.notes = notes + " " + t.notes
+		return t
 
 	def fill(self):
 		"""the operations in the table, with whether the roadbook has them"""
@@ -145,7 +165,9 @@ class OpsWindow(QDialog):
 			cells = ["", str(o.number), f"{t.datein:%a %d %b %Y}", "Long" if o.dir > 0 else "Short",
 				f"{t.timein:%H:%M}", f"{t.timeout:%H:%M}" if t.timeout else "", f"{o.price:g}",
 				f"{o.exitprice:g}" if o.exitprice is not None else "", f"{pts:+g}" if pts is not None else "",
-				f"{o.pnl:+.2f}" if o.pnl is not None else "", f"trade {have.trade}" if have else ""]
+				f"{o.pnl:+.2f}" if o.pnl is not None else "",
+				(self.edited[o.number].get("tf") or "edited") if o.number in self.edited else "",
+				f"trade {have.trade} in the roadbook" if have else self.notes.get(o.number, "")]
 			for k, text in enumerate(cells):
 				it = QTableWidgetItem(text)
 				if k == 0:
@@ -158,11 +180,56 @@ class OpsWindow(QDialog):
 					it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 				if k in (8, 9) and pts:
 					it.setForeground(GREEN if (o.pnl if o.pnl is not None else pts) > 0 else RED)
+				if k != NOTESCOL or have:
+					it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
+				if k == NOTESCOL:
+					it.setToolTip("the roadbook has it already" if have else "its notes (double click to write "
+						"them; those written in DayJournal when edited there)")
+				if k == GRAPHCOL and o.number in self.edited:
+					it.setToolTip("edited in DayJournal: its capture is that of its " + text + " pane")
 				self.table.setItem(i, k, it)
 		self.table.blockSignals(False)
 		if self.ops:
 			self.table.setCurrentCell(min(row, len(self.ops) - 1), 1)
 		self.counts()
+
+	def notechanged(self, it):
+		"""notes written in the table"""
+		if it.column() != NOTESCOL or not (0 <= it.row() < len(self.ops)):
+			return
+		self.notes[self.ops[it.row()].number] = it.text().strip()
+
+	def rowof(self, number, at=None):
+		"""the row of operation number (at, its entry in seconds since 1970, local), or None"""
+		for i, o in enumerate(self.ops):
+			if o.number == number:
+				if at is not None and abs(tvops.tolocal(o.at, self.zone()).timestamp() - at) > 60:
+					return None
+				return i
+		return None
+
+	def edit(self, args):
+		"""DayJournal is done editing an operation (see tradeedit.py there):
+		its capture, notes, texts drawn, stop and target kept, and it is
+		checked; the answer to send back"""
+		row = self.rowof(args.get("trade"), args.get("at"))
+		if row is None:
+			return {"error": "That trade is not in RoadBook's Import Operations window (was it closed?)."}
+		o = self.ops[row]
+		self.edited[o.number] = args
+		self.notes[o.number] = str(args.get("notes") or "").strip()
+		self.fill()
+		it = self.table.item(row, 0)
+		if it.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+			it.setCheckState(Qt.CheckState.Checked)
+		self.table.blockSignals(True)
+		self.table.setCurrentCell(row, 1)
+		self.table.blockSignals(False)
+		self.counts()
+		self.show()
+		self.raise_()
+		self.activateWindow()
+		return {"ok": True}
 
 	def checks(self):
 		return [self.table.item(i, 0) is not None and self.table.item(i, 0).checkState() == Qt.CheckState.Checked
@@ -198,8 +265,9 @@ class OpsWindow(QDialog):
 		o = self.ops[row]
 		t = self.tradeof(o)
 		t.trade = o.number
-		why = djlink.goto(t, self.rb.findInstrument(t.instrument), multitf=True)
-		self.dwin.statusBar().showMessage(why or f"Trade {o.number} shown in DayJournal", 5000)
+		why = djlink.goto(t, self.rb.findInstrument(t.instrument), multitf=True, position=True, edit=True,
+			notes=self.notes.get(o.number) or None)
+		self.dwin.statusBar().showMessage(why or f"Trade {o.number} shown in DayJournal, to edit it there", 5000)
 
 	def importchecked(self):
 		"""add the trades checked to the roadbook, with their captures"""
@@ -226,9 +294,16 @@ class OpsWindow(QDialog):
 				t.trade = self.rb.nextId()
 				prog.setLabelText(f"Trade {o.number}, {t.datein:%d %b} {t.timein:%H:%M}…")
 				QApplication.processEvents()
-				if caps:
+				ed = self.edited.get(o.number) or {}
+				text = "\n".join(x for x in (self.notes.get(o.number), ed.get("texts")) if x)
+				found = self.rb.featuresin(text, t.setup) if text else None
+				if found:	# AutoFeatures, on its notes and the texts drawn
+					t.has = set(t.has or ()) | found
+				if caps and ed.get("graph") and os.path.exists(ed["graph"]):	# made when edited
+					t.graf = [ed["graph"]]
+				elif caps:
 					path = os.path.join(tmp, f"op{o.number}.png")
-					why = djlink.capture(t, self.rb.findInstrument(t.instrument), path)
+					why = djlink.capture(t, self.rb.findInstrument(t.instrument), path, pane=True)
 					if why is not None:
 						why = f"No capture of trade {o.number} ({t.datein:%d %b} {t.timein:%H:%M}): {why}"
 						break
@@ -343,6 +418,7 @@ def openoperations(dwin, path):
 		return None
 	w = OpsWindow(dwin, path, ops, bad)
 	w.show()
+	dwin.opswin = w
 	return w
 
 def dropped(dwin, paths):
@@ -372,6 +448,11 @@ def serve(dwin):
 			return importops(dwin, args.get("items") or [], args.get("setup"), args.get("roadbook"))
 		if verb == "open":
 			return openroadbook(dwin, args.get("roadbook"))
+		if verb == "edited":	# done editing one of the import window in DayJournal
+			w = getattr(dwin, "opswin", None)
+			if w is None or not isValid(w) or not w.isVisible():
+				return {"error": "RoadBook's Import Operations window is not open."}
+			return w.edit(args)
 		return "failed"
 	return applink.serve(SERVER, dwin, answer)
 

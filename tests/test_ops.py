@@ -167,7 +167,7 @@ check(all(len(t.graf) == 1 and os.path.dirname(t.graf[0]) == os.path.join(R, dat
 caps = [json.loads(l) for l in open(LOG) if '"capture"' in l]
 check(len(caps) == 2 and all(c["multitf"] for c in caps) and caps[0]["trade"] == new[0].trade, "asked to DayJournal for each, by number")
 check(rb.dirty and rb.findSetup("ICT") is not None and new[0].setup == "ICT", "with the setup given, added to the roadbook")
-check(win.table.item(1, 10).text() == f"trade {new[0].trade}" and not (win.table.item(1, 0).flags() & opswin.Qt.ItemFlag.ItemIsUserCheckable),
+check(win.table.item(1, opswin.NOTESCOL).text() == f"trade {new[0].trade} in the roadbook" and not (win.table.item(1, 0).flags() & opswin.Qt.ItemFlag.ItemIsUserCheckable),
 	"the window says the roadbook has them now")
 win.checkall(True)
 check(win.checks() == [True, False, False], "and they can't be checked again")
@@ -294,6 +294,30 @@ n1 = len(rb.trades)
 win.importchecked()
 check(len(rb.trades) == n1 + 2 and all(t.type == "D" for t in rb.trades[n1:]),
 	"the Type picked goes to all the trades imported")
+win.close()
+# edited in DayJournal (tradeedit.py there): its Done Editing sends its capture and notes back
+TD2 = os.path.join(D, "Performance2.csv")
+with open(TD2, "w", encoding="utf-8") as f:
+	f.write(open(TD).read().replace("10/26/2026", "12/01/2026").replace("11/16/2026", "12/02/2026"))
+win = opswin.openoperations(w, TD2)
+check(w.opswin is win and win.checks() == [False, False], "another one open, nothing checked")
+o1 = win.ops[0]
+at1 = tvops.tolocal(o1.at, win.zone()).timestamp()
+got = ask("edited", {"trade": 1, "at": at1 + 3600, "graph": cap})
+check(got.get("error"), "an edit of a trade that is not in the window is refused: " + str(got))
+got = ask("edited", {"trade": 1, "at": int(at1), "graph": cap, "notes": f"saw {f0}", "texts": f1,
+	"sl": o1.price - 10, "tp": o1.price + 40, "tf": "m1"})
+check(got == {"ok": True} and win.checks() == [True, False] and win.table.item(0, opswin.GRAPHCOL).text() == "m1"
+	and win.table.item(0, opswin.NOTESCOL).text() == f"saw {f0}", "done editing checks it, with its notes and capture")
+win.table.item(1, opswin.NOTESCOL).setText("typed here")
+check(win.notes.get(2) == "typed here", "notes can be written in the window too")
+win.capbox.setChecked(True)
+n1 = len(rb.trades)
+win.importchecked()
+t = rb.trades[-1]
+check(len(rb.trades) == n1 + 1 and t.notes == f"saw {f0} (TDV#1)" and len(t.graf) == 1 and os.path.exists(t.graf[0])
+	and t.pricestop == o1.price - 10 and t.pricetp == o1.price + 40 and {f0, f1} <= set(t.has or ()) and t.type == "R",
+	"imported with the capture made when edited, its notes, stop, target and features: " + str(t))
 win.close()
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

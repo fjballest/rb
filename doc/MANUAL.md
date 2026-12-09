@@ -333,24 +333,37 @@ trade they are, and can't be checked.
 Going to one (clicking it, the arrows, or **Previous** and **Next**) shows
 it in DayJournal, in its multi-TF view: h4 and h1 on the left, m15 and m1
 large in the middle, m5 and m3 on the right, every chart up to its exit,
-with the trade drawn as its position. You can draw on it there before
-importing it. **Space** checks the one selected (or click its box;
-**Check All** and **Check None**), and **Import Checked** adds those
-checked as new trades: the instrument from the symbol (`CME_MINI:MNQZ2026`
-is MNQ, that is the NASDAQ by its other names), the setup given above the
-list (empty for none), the **Type** given there too (demo for TradingView's
-paper trading and real for Tradovate's, unless another one is picked: it
-goes to all those imported; a trade sent from DayJournal gets the one
-picked in its window), the size, the points out (the target, or the stop
-for a loss, as the trade form makes them from the entry and exit prices;
-a loss sent from DayJournal with its target keeps that target as its TP,
-the one it missed, and the trade form keeps a loss's TP as it is),
-its prices and its net result from the file, and a note with its symbol and
-number. With **Captures from DayJournal**, each one gets as its graph the
-multi-TF view DayJournal shows of it: its six panes as you left them,
-with what you drew there; DayJournal
-must be running, with the journal of the instrument (if it can't make one,
-the import stops there and says why). Save keeps them.
+with the trade drawn as its position in the m1 pane, to edit it there:
+draw on its charts, move its stop and target on its position, and write
+its notes in the small **Edit Trade for RoadBook** window DayJournal shows
+for it (with the notes written here, if any). Its **Done Editing** sends
+back a capture of the pane selected there (m1, unless you pick another
+one), its notes, the texts drawn and its stop and target: the trade is
+checked here, its **Graph** column says which time frame its capture is
+of, and its **Notes** column has its notes. **Cancel** there leaves it as
+it was. Nothing of it is kept in the journal: what was drawn for it goes
+from DayJournal's charts once done or cancelled, and going to another one
+there drops the one edited and not done. Notes can be written here too:
+double click the **Notes** cell (or press Return on it).
+
+**Space** checks the one selected (or click its box; **Check All** and
+**Check None**), and **Import Checked** adds those checked as new trades:
+the instrument from the symbol (`CME_MINI:MNQZ2026` is MNQ, that is the
+NASDAQ by its other names), the setup given above the list (empty for
+none), the **Type** given there too (demo for TradingView's paper trading
+and real for Tradovate's, unless another one is picked: it goes to all
+those imported; a trade sent from DayJournal gets the one picked in its
+window), the size, the points out (the target, or the stop for a loss, as
+the trade form makes them from the entry and exit prices, or the stop and
+target set in DayJournal; a loss with its target keeps that target as its
+TP, the one it missed, and the trade form keeps a loss's TP as it is), its
+prices and its net result from the file, its notes ended with where it
+came from (as in `(TDV#3)`), and the features AutoFeatures finds in its
+notes and in the texts drawn. With **Captures from DayJournal**, each one
+gets as its graph the capture made when it was edited, or, when it
+wasn't, one of its m1 pane that DayJournal makes then (DayJournal must be
+running, with the journal of the instrument; if it can't make one, the
+import stops there and says why). Save keeps them.
 
 A trade sent from DayJournal's Import Operations gets the features
 AutoFeatures finds in its notes and in the texts drawn on its charts there
