@@ -22,14 +22,26 @@ import prefs
 from util.winlayout import narrow
 
 def iconbutton(text, kind):
-	"""a push button with text and the icon for kind (see util.drawbar.glyph)"""
+	"""a push button with text and the icon for kind (see util.drawbar.glyph);
+	stylebutton shows it as View ▸ Toolbar says"""
 	from PySide6.QtCore import QSize
-	from PySide6.QtGui import QPalette
-	from util.drawbar import glyph
 	b = QPushButton(text)
-	b.setIcon(glyph(kind, b.palette().color(QPalette.ColorRole.ButtonText)))
 	b.setIconSize(QSize(16, 16))
+	b.iconkind, b.icontext = kind, text
+	b.setToolTip(text)
+	stylebutton(b, "both")
 	return b
+
+def stylebutton(b, style):
+	"""an iconbutton with its icon and text ("both"), its icon or its text"""
+	from PySide6.QtGui import QIcon, QPalette
+	from util.drawbar import glyph
+	b.setText("" if style == "icons" else b.icontext)
+	pal = b.palette().color(QPalette.ColorRole.ButtonText)
+	b.setIcon(QIcon() if style == "text" else glyph(b.iconkind, pal))
+	narrow(b)
+	if style == "icons":
+		b.setMinimumWidth(30)
 
 def findfield(flds, n):
 	for i, f in enumerate(flds):
@@ -910,12 +922,14 @@ class ObjectTable(QWidget):
 		self.findshortcut = QShortcut(QKeySequence.StandardKey.Find, self, self.find,
 			context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
 
+		self.iconbuttons = [b for b in (add_btn, del_btn, find_btn)]
 		btn_layout = QHBoxLayout()
 		btn_layout.addWidget(add_btn)
 		btn_layout.addWidget(del_btn)
 		if hasedit:
 			edit_btn = iconbutton("Edit", "edit")
 			edit_btn.clicked.connect(self.edit_row)
+			self.iconbuttons.append(edit_btn)
 			btn_layout.addWidget(edit_btn)
 		btn_layout.addWidget(find_btn)
 		self.cornerbtn = None
@@ -937,14 +951,17 @@ class ObjectTable(QWidget):
 			g_btn = iconbutton("Graphics", "graphics")
 			g_btn.clicked.connect(self.graphics)
 			btn_layout.addWidget(g_btn)
+			self.iconbuttons.append(g_btn)
 		if "Stats" in extrabuttons:
 			s_btn = iconbutton("Stats", "stats")
 			s_btn.clicked.connect(lambda: self.statsRequested.emit())
 			btn_layout.addWidget(s_btn)
+			self.iconbuttons.append(s_btn)
 		if "Filter" in extrabuttons:
 			f_btn = iconbutton("Filter", "filter")
 			f_btn.clicked.connect(lambda: self.filterRequested.emit())
 			btn_layout.addWidget(f_btn)
+			self.iconbuttons.append(f_btn)
 		self.infolabel = None
 
 		self.btnlayout = btn_layout
@@ -1228,6 +1245,11 @@ class ObjectTable(QWidget):
 		self.view.resizeColumnsToContents()
 		if self.infolabel is not None:
 			self.infolabel.setText(self.info())
+
+	def setbuttonstyle(self, style):
+		"""the buttons under the table with icons and text, icons or text (View ▸ Toolbar)"""
+		for b in getattr(self, "iconbuttons", []):
+			stylebutton(b, style)
 
 	def find(self):
 		if self.finddlg is None:

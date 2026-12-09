@@ -297,6 +297,9 @@ class MainMenus:
 		"""the toolbar in style; the roadbooks' buttons keep their names, as
 		their icons are all the same book"""
 		applystyle(self.toolbar, style)
+		if hasattr(self.dwin, "tables"):	# the buttons under the tables
+			for t in self.dwin.tables():
+				t.setbuttonstyle(style)
 		for a in self.quick:
 			w = self.toolbar.widgetForAction(a)
 			if w is not None and style == "icons":
