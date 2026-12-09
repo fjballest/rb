@@ -62,6 +62,19 @@ def mkintxt(txt, v=None):
 		x.setPlainText(f"{v}")
 	return x
 
+def pairrow(w1, label, w2, grow=False):
+	"""a row with two fields: w1, then label and w2; with grow both
+	take the width left, otherwise it is left empty at the end"""
+	row = QHBoxLayout()
+	row.setContentsMargins(0, 0, 0, 0)
+	row.addWidget(w1, 1 if grow else 0)
+	row.addSpacing(12)
+	row.addWidget(QLabel(label))
+	row.addWidget(w2, 1 if grow else 0)
+	if not grow:
+		row.addStretch(1)
+	return row
+
 def nborzero(q):
 	try:
 		return float(q)
@@ -173,13 +186,13 @@ class TradeEdit(QDialog):
 
 		layout = QFormLayout()
 		layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
-		layout.addRow(QLabel("Type"), self.typebox)
-		layout.addRow(QLabel("Instrument"), self.instrbox)
-		layout.addRow(QLabel("Setup"), self.setupbox)
+		# pairs of fields share a row, now the form is wider
+		layout.addRow(QLabel("Type"), pairrow(self.typebox, "Dir", self.dirbox))
+		layout.addRow(QLabel("Instrument"),
+			pairrow(self.instrbox, "Setup", self.setupbox, True))
 		layout.addRow(QLabel("Date"), self.datebox)
-		layout.addRow(QLabel("Time In"), self.timeinbox)
-		layout.addRow(QLabel("Time Out"), self.timeoutbox)
-		layout.addRow(QLabel("Dir"), self.dirbox)
+		layout.addRow(QLabel("Time In"),
+			pairrow(self.timeinbox, "Time Out", self.timeoutbox))
 		layout.addRow(QLabel("Size"), self.sizebox)
 		layout.addRow(QLabel("TP Δpts"), self.tpbox)
 		layout.addRow(QLabel("Stop Δpts"), self.stopbox)
