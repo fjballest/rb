@@ -683,6 +683,9 @@ def glyph(kind, color):
 	p.end()
 	return QIcon(pm)
 
+# the line styles: how they look, their names and how drawings keep them
+DASHES = (("━━", "Solid", "solid"), ("╍╍", "Dashed", "dash"), ("┈┈", "Dotted", "dot"))
+
 STYLES = {"both": Qt.ToolButtonStyle.ToolButtonTextBesideIcon, "icons": Qt.ToolButtonStyle.ToolButtonIconOnly,
 	"text": Qt.ToolButtonStyle.ToolButtonTextOnly}
 
@@ -762,8 +765,8 @@ class DrawBar(QToolBar):
 		self.addWidget(self.widthbox)
 		self.dashbox = QComboBox()
 		self.dashbox.setToolTip("the line style, and of the lines selected")
-		for text, d in (("━ Solid", "solid"), ("╍ Dashed", "dash"), ("┈ Dotted", "dot")):
-			self.dashbox.addItem(text, d)
+		for line, name, d in DASHES:
+			self.dashbox.addItem(f"{line} {name}", d)
 		self.dashbox.activated.connect(lambda i: self.view.setdash(self.dashbox.itemData(i)))
 		self.addWidget(self.dashbox)
 		self.sizebox = QComboBox()
@@ -1154,10 +1157,16 @@ class DrawBar(QToolBar):
 
 	def setbuttonstyle(self, style):
 		"""show the buttons with their icons and text, their icons only, or
-		their text only; a button without an icon keeps its text, and undo,
-		redo and delete keep to their icons unless it is text only"""
+		their text only; a button without an icon keeps its text, undo,
+		redo and delete keep to their icons unless it is text only, and the
+		line style shows its line, its name or both"""
 		compact = (self.undoact, self.redoact, self.delact, self.detachact)
 		applystyle(self, style, compact)
+		for i, (line, name, _) in enumerate(DASHES):	# its line, its name or both
+			self.dashbox.setItemText(i, {"both": f"{line} {name}", "text": name}.get(style, line))
+		fm = self.dashbox.fontMetrics()	# as wide as its widest text
+		widest = max(fm.horizontalAdvance(self.dashbox.itemText(i)) for i in range(self.dashbox.count()))
+		self.dashbox.setFixedWidth(widest + 44)
 
 	def detach(self):
 		"""move the bar to a window of its own that stays on top"""
