@@ -274,7 +274,7 @@ constructors. The main ones:
 | Signal | From | Handled by |
 |--------|------|------------|
 | `selected(obj)` | each `ObjectTable` | `selectedtrade` / `selectedfeature`: right panels, calendar, graphics |
-| `dirtied()` | tables, check box groups | `DataWindow.dirtied`: marks the roadbook unsaved |
+| `dirtied()` | tables, check box groups | `DataWindow.dirtied`: marks the roadbook maybe unsaved (`RoadBook.dirty` then compares `snapshot()` with the one taken on load and save; `changes()` lists the differences) |
 | `edited()`, `removed(obj)` | tables (rows added or deleted) | `dirtiedTrades`, `refreshfilter` |
 | `renamed(old, new)` | name tables | `renamedSetup`, `renamedFeature`... |
 | `fieldChanged(obj, name)` | tables | `tradeFieldChanged`, `nameFieldChanged` |

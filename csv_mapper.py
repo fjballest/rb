@@ -241,6 +241,14 @@ def format_value(value) -> str:
 	return str(value)
 
 
+def object_rows(objects, cls, skip=None) -> list[dict[str, str]]:
+	"""the rows write_objects_to_csv writes for objects, as dicts
+	of field name to the text written"""
+	skip = skip or set()
+	names = [n for n in get_field_types(cls) if n not in skip]
+	return [{n: format_value(getattr(o, n)) for n in names} for o in objects]
+
+
 def write_objects_to_csv(
 	csv_path: str,
 	objects: List[object],

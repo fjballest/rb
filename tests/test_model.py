@@ -192,5 +192,34 @@ dw.show()
 app.processEvents()
 check(dw.tradestbl.model.rowCount() >= 4, "the main window shows the trades")
 
+# unsaved changes: only what differs from the roadbook on disk
+rb.save()
+check(not rb.dirty and rb.changes() == [], "saved, nothing unsaved")
+t0 = rb.trades[0]
+rb.dirty = True	# as when a trade is edited and left as it was
+check(not rb.dirty, "marked dirty with nothing changed, not dirty")
+old = t0.lots
+t0.lots = old + 1
+rb.dirty = True
+ch = rb.changes()
+check(rb.dirty and len(ch) == 1 and "lots" in ch[0] and f"trade {t0.trade}" in ch[0], f"a change listed: {ch}")
+t0.lots = old
+check(not rb.dirty, "changed back, not dirty")
+rb.trades.append(Trade(trade=999, instrument=t0.instrument, datein=date(2026, 1, 2)))
+rb.dirty = True
+check(any(c.startswith("added trade 999") for c in rb.changes()), "an added trade listed")
+rb.trades.pop()
+check(not rb.dirty, "and removed again, not dirty")
+
+# the toolbar's trade type toggles
+dw.changedata(rb)
+types = {a.text(): a for a in dw.menus.typeacts}
+check(set(types) >= {"B", "D", "R"} and all(a.isChecked() for a in types.values()), "B D R toggles, all on")
+n = len(rb.listedtrades())
+types["D"].setChecked(False)
+check(all(t.type != "D" for t in rb.listedtrades()) and len(rb.listedtrades()) <= n, "D off hides the demo trades")
+types["D"].setChecked(True)
+check(len(rb.listedtrades()) == n, "D on again shows them")
+
 print("ALL OK" if ok else "FAILED", flush=True)
 os._exit(0 if ok else 1)	# as the app ends: PySide's clean up at exit can hang

@@ -10,7 +10,7 @@ import difflib
 import re
 import sys
 import shutil
-from csv_mapper import load_objects_from_csv,write_objects_to_csv
+from csv_mapper import load_objects_from_csv, write_objects_to_csv, object_rows
 
 from util.upath import showpath
 from newdata import NEWACCOUNT, NEWCURRENCIES, NEWFEATURES, NEWINSTRUMENTS, NEWSETUPS, NEWTRADES
@@ -589,8 +589,82 @@ class RoadBook:
 		self.dir = None
 		self.savingto = False	# saving as another roadbook (see save)
 		self.maxid = 0
-		self.dirty = False
 		self._defaults()
+		self.marksaved()
+
+	# dirty: whether there are unsaved changes. Code sets it to True
+	# when something may have changed; reading it compares the roadbook
+	# with what was last loaded or saved (see changes), so a trade
+	# edited and left as it was does not count as a change.
+	@property
+	def dirty(self) -> bool:
+		if self._dirty and not self.changes():
+			self._dirty = False
+		return self._dirty
+
+	@dirty.setter
+	def dirty(self, v: bool) -> None:
+		self._dirty = bool(v)
+		if not v:
+			self.marksaved()
+
+	def marksaved(self) -> None:
+		"""take the roadbook as it is now as the one on disk"""
+		self._dirty = False
+		self.saved = self.snapshot()
+
+	@staticmethod
+	def rowname(tbl: "Table", o) -> str:
+		"""how a row of tbl is called in the list of changes"""
+		if tbl.attr != "trades":
+			return f"{tbl.cls.__name__.lower()} {tbl.name(o)}"
+		d = o.datein.isoformat() if isinstance(o.datein, date) else o.datein
+		return f"trade {o.trade} ({d} {o.instrument})"
+
+	def snapshot(self) -> dict[str, dict[str, dict]]:
+		"""the roadbook as saved: for each table (and the account),
+		its rows by name, each the field values written"""
+		snap = {}
+		rows = object_rows([self.account], Account)
+		snap["account"] = {"account": rows[0]}
+		for tbl in TABLES:
+			objs = self.named(tbl, getattr(self, tbl.attr))
+			byname = {}
+			for o, r in zip(objs, object_rows(objs, tbl.cls)):
+				n = self.rowname(tbl, o)
+				k, i = n, 1
+				while k in byname:	# the same name twice
+					i += 1
+					k = f"{n} #{i}"
+				byname[k] = r
+			snap[tbl.attr] = byname
+		return snap
+
+	def changes(self) -> list[str]:
+		"""what is not saved, one line per row added, removed or changed"""
+		out = []
+		now = self.snapshot()
+		for part, rows in now.items():
+			old = self.saved.get(part, {})
+			for n, r in rows.items():
+				if n not in old:
+					out.append(f"added {n}")
+					continue
+				o = old[n]
+				fs = [f for f in r if r[f] != o.get(f)]
+				if fs:
+					out.append(f"changed {n}: " + ", ".join(self.fieldchange(f, o.get(f), r[f]) for f in fs))
+			for n in old:
+				if n not in rows:
+					out.append(f"removed {n}")
+		return out
+
+	@staticmethod
+	def fieldchange(f, old, new) -> str:
+		def short(v):
+			v = v or "(none)"
+			return v if len(v) <= 30 else v[:27] + "..."
+		return f"{f} {short(old)} → {short(new)}"
 
 	def nextId(self):
 		return self.maxid+1
@@ -999,7 +1073,7 @@ class RoadBook:
 		errs = self.loadaccount()
 		for tbl in TABLES:
 			errs += self.loadtable(tbl)
-		self.dirty = False
+		self.marksaved()
 		return errs
 
 
@@ -1023,7 +1097,7 @@ class RoadBook:
 			for tbl in TABLES:
 				self.savetable(tbl, filtered=filtered)
 			if not savingas:
-				self.dirty = False
+				self.marksaved()
 			elif self.account and self.account.copygraphs:
 				self.savegraphs(filtered=filtered)
 		finally:

@@ -51,6 +51,7 @@ class DataWindow(QMainWindow):
 		self.filterwindow = None
 		self.winfilter = None	# the filter window's Filter, or None
 		self.quickfilter = None	# the TextFilter of the trades tab's text box, or None
+		self.hiddentypes = set()	# trade types (letters) the toolbar's toggles hide
 		self.statswindow = None
 
 		self.tradestbl = self.mktradestbl()
@@ -211,7 +212,8 @@ class DataWindow(QMainWindow):
 		or when saving fails"""
 		from imgwin import asksave
 		qm = QMessageBox
-		r = asksave(self, "Unsaved changes", "The roadbook has unsaved changes. Save them first?", verb)
+		r = asksave(self, "Unsaved changes", "The roadbook has unsaved changes. Save them first?", verb,
+			changes=self.rb.changes)
 		if r == qm.StandardButton.Cancel:
 			return False
 		if r == qm.StandardButton.Save:
@@ -450,10 +452,12 @@ class DataWindow(QMainWindow):
 		the trades tab's text filter"""
 		if self.rb is None:
 			return
-		if self.winfilter is None and self.quickfilter is None:
+		if self.winfilter is None and self.quickfilter is None and not self.hiddentypes:
 			self.rb.filteredtrades = None
 		else:
 			trades = self.rb.trades
+			if self.hiddentypes:
+				trades = [t for t in trades if (t.type or "D") not in self.hiddentypes]
 			for flt in (self.winfilter, self.quickfilter):
 				if flt is not None:
 					trades = flt.apply(trades)
@@ -481,7 +485,14 @@ class DataWindow(QMainWindow):
 		self.settingsdlg.show()
 		self.settingsdlg.raise_()
 
+	def showtypes(self, hidden):
+		"""show only the trades whose type is not in hidden (the toolbar's
+		B, D, R... toggles)"""
+		self.hiddentypes = set(hidden)
+		self.applyfilters()
+
 	def settingschanged(self):
+		self.menus.mktypes()	# the trade types may have changed
 		self.refreshfilter()
 		self.quicktext.check()
 		self.tradestbl.refresh()
@@ -870,6 +881,9 @@ class DataWindow(QMainWindow):
 		self.rb = r
 		# a new roadbook starts unfiltered
 		self.winfilter = self.quickfilter = None
+		self.hiddentypes = set()
+		if hasattr(self, "menus"):
+			self.menus.alltypes()
 		r.filteredtrades = None
 		if self.filterwindow is not None:
 			self.filterwindow.rb = r

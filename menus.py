@@ -77,6 +77,17 @@ def noroles(menu):
 		if a.menu() is not None:
 			noroles(a.menu())
 
+TYPECOLORS = {"B": "#7a50c8", "D": "#2a6fdb", "R": "#23965a"}
+
+def typestyle(letter):
+	"""the look of the toggle of a trade type: its letter on its
+	color when on, grey when off"""
+	c = TYPECOLORS.get(letter, "#56606b")
+	return (f"QToolButton {{ font-weight: bold; min-width: 18px; max-width: 18px;"
+		f" padding: 1px 3px; margin: 2px 1px; border-radius: 4px;"
+		f" border: 1px solid {c}; color: {c}; background: transparent; }}"
+		f" QToolButton:checked {{ color: white; background: {c}; }}")
+
 class MainMenus:
 	"""builds the menu bar and toolbar of the DataWindow dwin.
 	located are roadbooks found on disk, offered after the recent ones."""
@@ -222,9 +233,53 @@ class MainMenus:
 		tb.addAction(self.backup)
 		tb.addSeparator()
 		self.toolbar = tb
+		self.typeacts = []
+		self.typesep = tb.addSeparator()	# the type toggles go before it
+		self.mktypes()
 		self.quickgroup = QActionGroup(d)
 		self.quickgroup.setExclusive(True)
 		d.addToolBar(tb)
+
+	def mktypes(self):
+		"""a toggle on the toolbar for each trade type (B, D, R...), on
+		to show its trades; all on when they are made"""
+		from query import tradetypes
+		tb = self.toolbar
+		for a in self.typeacts:
+			tb.removeAction(a)
+		self.typeacts = []
+		types = tradetypes()
+		hidden = set(getattr(self.dwin, "hiddentypes", ())) & set(types)
+		for letter in sorted(types):
+			a = QAction(letter, self.dwin)
+			a.setCheckable(True)
+			a.setChecked(letter not in hidden)
+			a.setMenuRole(QAction.MenuRole.NoRole)
+			tip = f"show the {types[letter]} trades ({letter})"
+			a.setToolTip(tip)
+			a.setStatusTip(tip)
+			a.toggled.connect(lambda _=False: self.typestoggled())
+			tb.insertAction(self.typesep, a)
+			w = tb.widgetForAction(a)
+			if w is not None:
+				w.setStyleSheet(typestyle(letter))
+			self.typeacts.append(a)
+		self.restyle(buttonstyle())
+		if hidden != getattr(self.dwin, "hiddentypes", set()):
+			self.dwin.showtypes(hidden)
+
+	def alltypes(self):
+		"""all the type toggles on, without filtering again"""
+		self.quiettypes = True
+		for a in self.typeacts:
+			a.setChecked(True)
+		self.quiettypes = False
+
+	def typestoggled(self):
+		if getattr(self, "quiettypes", False):
+			return
+		hidden = {a.text() for a in self.typeacts if not a.isChecked()}
+		self.dwin.showtypes(hidden)
 
 	def setbuttonstyle(self, style, save=False):
 		"""show the buttons of the toolbar and of the graph windows with

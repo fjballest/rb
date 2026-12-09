@@ -54,8 +54,11 @@ example trade once you add your own.
 ![main window](img/toolbar.png)
 
 - **Toolbar**: New, Open (its ▾ lists recent roadbooks), Save, Save As and
-  Backup,
-  followed by a button for each of your most recent roadbooks. The one that
+  Backup, then a toggle for each trade type, **B** (backtest), **D** (demo)
+  and **R** (real), all on when RoadBook starts or opens a roadbook. Turn one
+  off to hide its trades from the list, the calendar, Today and the
+  statistics; it works together with the filters. Then comes
+  a button for each of your most recent roadbooks. The one that
   is open is highlighted. Click another one to switch. A roadbook reached
   through a symbolic link is listed once. Everywhere RoadBook shows a path
   (window titles, the toolbar, the trade form, Backups), a place that is
@@ -74,7 +77,9 @@ example trade once you add your own.
     that day and of its week, and a pie of the day's results. Adding a
     trade leaves Today in front.
 - The window title shows the roadbook directory and "(unsaved)" when there
-  are changes to save.
+  are changes to save: when the roadbook differs from what was last loaded
+  or saved. Editing a trade and leaving it as it was, or changing a value
+  and then back, leaves nothing to save.
 
 Any tab or panel can be dragged out to float in its own window, or
 double-click its title bar. This is handy to see the Calendar and the Trades
@@ -818,6 +823,9 @@ Graphs* is set. The open roadbook stays the same.
 RoadBook asks before quitting, or opening or creating another roadbook,
 with unsaved changes: **Save & Quit** (or **Save & Open**, **Save & Create**)
 saves them first, **Quit Without Saving** drops them, and **Cancel** stays.
+**Show Changes…** lists what is unsaved, one line per trade, setup,
+feature, instrument or currency added, removed or changed (with the fields
+changed, old → new), then asks again.
 Unsaved drawings on the graphs are asked about the same way.
 
 ### Backups

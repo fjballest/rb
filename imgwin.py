@@ -57,17 +57,42 @@ NAVKEYS = {Qt.Key.Key_Left: "less", Qt.Key.Key_Right: "more", Qt.Key.Key_Up: "pr
 views = []	# the clones open (see ImageViewer.dup), so they are kept
 
 
-def asksave(parent, title, text, verb):
+def asksave(parent, title, text, verb, changes=None):
 	"""ask whether to save before verb (Quit, Open, ...): Save (save, then
-	verb), Discard (verb without saving) or Cancel, as QMessageBox buttons"""
+	verb), Discard (verb without saving) or Cancel, as QMessageBox buttons.
+	With changes, a function giving the unsaved changes (lines of text),
+	a Show Changes button lists them and asks again."""
 	qm = QMessageBox
-	box = qm(qm.Icon.Question, title, text, qm.StandardButton.Save | qm.StandardButton.Discard | qm.StandardButton.Cancel, parent)
-	box.setDefaultButton(qm.StandardButton.Save)
-	box.button(qm.StandardButton.Save).setText(f"Save && {verb}")
-	box.button(qm.StandardButton.Discard).setText(f"{verb} Without Saving")
-	box.exec()
-	r = box.standardButton(box.clickedButton()) if box.clickedButton() is not None else qm.StandardButton.Cancel
-	return r if r in (qm.StandardButton.Save, qm.StandardButton.Discard) else qm.StandardButton.Cancel
+	while True:
+		box = qm(qm.Icon.Question, title, text, qm.StandardButton.Save | qm.StandardButton.Discard | qm.StandardButton.Cancel, parent)
+		box.setDefaultButton(qm.StandardButton.Save)
+		box.button(qm.StandardButton.Save).setText(f"Save && {verb}")
+		box.button(qm.StandardButton.Discard).setText(f"{verb} Without Saving")
+		show = box.addButton("Show Changes…", qm.ButtonRole.ActionRole) if changes else None
+		box.exec()
+		if show is not None and box.clickedButton() is show:
+			showchanges(parent, changes())
+			continue
+		r = box.standardButton(box.clickedButton()) if box.clickedButton() is not None else qm.StandardButton.Cancel
+		return r if r in (qm.StandardButton.Save, qm.StandardButton.Discard) else qm.StandardButton.Cancel
+
+def showchanges(parent, lines):
+	"""a window listing the unsaved changes, one per line"""
+	from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+	dlg = QDialog(parent)
+	dlg.setWindowTitle("Unsaved changes")
+	lay = QVBoxLayout(dlg)
+	lay.addWidget(QLabel(f"{len(lines)} unsaved change{'s' if len(lines) != 1 else ''}:"
+		if lines else "Nothing differs from what was last saved."))
+	txt = QPlainTextEdit("\n".join(lines))
+	txt.setReadOnly(True)
+	txt.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+	lay.addWidget(txt)
+	bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+	bb.rejected.connect(dlg.reject)
+	lay.addWidget(bb)
+	dlg.resize(640, 360)
+	dlg.exec()
 
 def verbof(why):
 	"""the button word for asking before why: Quit for "quitting"..."""
