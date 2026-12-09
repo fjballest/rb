@@ -220,6 +220,17 @@ class TradeEdit(QDialog):
 		tagsbox.addWidget(self.tagslist)
 		self.tagspanel = QWidget()
 		self.tagspanel.setLayout(tagsbox)
+		# its room is kept while hidden, as wide as a typical tag (a feature
+		# name), so the window seldom grows once the captures are read
+		sp = self.tagspanel.sizePolicy()
+		sp.setRetainSizeWhenHidden(True)
+		self.tagspanel.setSizePolicy(sp)
+		fm = self.tagslist.fontMetrics()
+		names = sorted(rb.featureNames(), key=len)
+		# the longest names are rare in captures: the 90th percentile
+		typical = names[int(0.9*(len(names)-1))] if names else ""
+		self.tagsw = fm.horizontalAdvance(typical[:14] or "Mitigation")
+		self.fittags()
 		self.tagspanel.setVisible(False)	# until a capture gives some
 		notesrow = QHBoxLayout()
 		# wide enough to type in, whatever the tags read take
@@ -414,11 +425,12 @@ class TradeEdit(QDialog):
 		self.tagspanel.setVisible(self.tagslist.count() > 0)
 
 	def fittags(self):
-		"""make the tags read list just as wide as its longest tag"""
+		"""make the tags read list as wide as its longest tag, or a
+		typical one if wider"""
 		fm = self.tagslist.fontMetrics()
 		w = max((fm.horizontalAdvance(self.tagslist.item(i).text())
 			for i in range(self.tagslist.count())), default=0)
-		w = max(w, fm.horizontalAdvance("Tags read"))
+		w = max(w, self.tagsw, fm.horizontalAdvance("Tags read"))
 		extra = 2*self.tagslist.frameWidth() + 24	# margins + scroll bar
 		extra += self.tagslist.verticalScrollBar().sizeHint().width()
 		self.tagslist.setFixedWidth(w + extra)

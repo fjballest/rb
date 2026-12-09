@@ -176,11 +176,11 @@ rb.ocrtags = lambda texts, setup: [(x, x, [x]) for x in ("Apertura", "RTHOG", "E
 w.show()
 app.processEvents()
 w0 = w.width()
-w.filltags()	# tags read once the window shows: it grows wider if needed
+w.filltags()	# tags read once the window shows: room was kept for them
 rb.ocrtags = ocrtags
 app.processEvents()
 tw = w.tagslist.width()
-check(w.notesbox.width() >= 320 and w.notesbox.width() > tw and tw < 180,
+check(w.notesbox.width() >= 320 and w.notesbox.width() > tw and tw < 180 and w.width() == w0,
 	f"notes wide enough: notes {w.notesbox.width()} tags read {tw}, window {w0} -> {w.width()}")
 w.notesbox.setPlainText("the London low taken")
 w.autofeatures()
