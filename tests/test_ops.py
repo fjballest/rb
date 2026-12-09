@@ -189,6 +189,7 @@ rest = opswin.dropped(w, [EN, bogus])
 check(rest == [bogus] and w.opswin is not None and w.opswin.path == EN and w.opswin.table.rowCount() == 1,
 	"dropped on the window, a list of trades opens to import, the rest is left")
 w.opswin.close()
+check(win.typebox.currentData() == "D", "TradingView's trades are demo in the window")
 opswin.SERVER = f"rb3-test{os.getpid()}"	# not the RoadBook running here
 srv = opswin.serve(w)
 check(srv is not None and opswin.serve(w) is None, "RoadBook listens for DayJournal, once")
@@ -206,6 +207,28 @@ check(len(ors) == 1 and (ors[0].price, ors[0].exitprice, ors[0].stop, ors[0].tar
 	"its trade, with its stop and target")
 t = tvops.totrade(ors[0], rb)
 check((t.pricestop, t.pricetp, t.tp, t.stop) == (26515.5, 26664.75, 4.5, 0.0), "made a trade with them")
+check(t.type == "D" and t.notes == "(TV#1)", "paper trading is demo: " + t.type)
+# Tradovate's Performance.csv: a row per trade, a short one sold first, money as $(1.40)
+TD = os.path.join(D, "Performance.csv")
+with open(TD, "w", encoding="utf-8") as f:
+	f.write("symbol,_priceFormat,_priceFormatType,_tickSize,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,"
+		"boughtTimestamp,soldTimestamp,duration\n"
+		"NNQZ6,-2,0,0.5,18012028092,18012028057,1,27503.00,27496.00,$(1.40),11/16/2026 18:05:23,11/16/2026 18:04:57,26sec\n"
+		"NNQZ6,-2,0,0.5,18012028025,18012028036,2,29109.50,29126.50,$3.40,10/26/2026 08:01:31,10/26/2026 08:02:52,1min 20sec\n")
+check(tvops.kind(TD) == "tradovate" and tvops.ispositions(TD), "Tradovate's trades told from TradingView's")
+tds, bad = tvops.read(TD)
+check(not bad and [(o.number, o.dir, o.at, o.price, o.exitprice, o.size, o.pnl) for o in tds] == [
+	(1, 1, datetime(2026, 10, 26, 8, 1, 31), 29109.5, 29126.5, 2, 3.4),
+	(2, -1, datetime(2026, 11, 16, 18, 4, 57), 27496.0, 27503.0, 1, -1.4)],
+	"its trades in order, the short one entered when sold: " + str(tds))
+t = tvops.totrade(tds[1], rb)
+check((t.instrument, t.dir, t.timein, t.timeout, t.out, t.euros, t.type, t.notes) ==
+	(rb.instrumentname("MNQ"), data.Dir.Short, tm(18, 4), tm(18, 5), -7.0, -1.4, "R", "(TDV#2)"),
+	"made a real trade: " + str(t))
+check(tvops.totrade(tvops.fromdict(tvops.todict(tds[1])), rb).type == "R"
+	and tvops.totrade(tvops.fromdict(dict(tvops.todict(tds[1]), type="D")), rb).type == "D"
+	and tvops.fromdict({k: v for k, v in tvops.todict(ors[0]).items() if k not in ("source", "type")}).ttype() == "D",
+	"its type goes to RoadBook as sent, or by its source")
 from PySide6.QtGui import QImage, QColor
 cap = os.path.join(D, "cap.png")
 img = QImage(330, 115, QImage.Format.Format_RGB32); img.fill(QColor("white")); img.save(cap)
@@ -260,5 +283,16 @@ got = ask("import", {"items": [two], "roadbook": rb.dir})
 t = rb.trades[-1]
 check(len(got["added"]) == 1 and {f0, f1} <= set(t.has or ()),
 	"with the features AutoFeatures finds in its notes and in the texts drawn: " + str(t.has))
+win = opswin.openoperations(w, TD)
+check(win is not None and win.table.rowCount() == 2 and win.typebox.currentData() == "R",
+	"Tradovate's trades open to import, as real")
+win.capbox.setChecked(False)
+win.checkall(True)
+win.typebox.setCurrentIndex(win.typebox.findData("D"))
+n1 = len(rb.trades)
+win.importchecked()
+check(len(rb.trades) == n1 + 2 and all(t.type == "D" for t in rb.trades[n1:]),
+	"the Type picked goes to all the trades imported")
+win.close()
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

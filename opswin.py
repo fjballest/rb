@@ -1,9 +1,10 @@
 #
 # File ▸ Import Operations…: the trades of a TradingView list of trades
-# (tvops.py), to step through and pick those to import. Each one gone to is
+# or Tradovate's Performance.csv (tvops.py), to step through and pick those to import. Each one gone to is
 # shown in DayJournal's multi-TF view, up to its exit; the ones checked are
 # added to the roadbook, each with a capture of that view as its graph.
 #
+import dataclasses
 import os
 import tempfile
 
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
 
 import djdata
 import djlink
+import query
 from util import applink, tvops
 from util.upath import samepath
 
@@ -47,7 +49,7 @@ class OpsWindow(QDialog):
 		zone = tvops.guesszone(ops, data)
 		if zone is not None:
 			self.zonebox.setCurrentIndex(tvops.ZONES.index(zone))
-		self.zonebox.setToolTip("the time zone of the TradingView account the file was exported from"
+		self.zonebox.setToolTip("the time zone of the account the file was exported from"
 			+ ("; picked as the one where the prices are in DayJournal's candles" if zone is not None else ""))
 		self.zonebox.currentIndexChanged.connect(lambda _: self.fill())
 		opts.addWidget(self.zonebox)
@@ -59,6 +61,18 @@ class OpsWindow(QDialog):
 		self.setupbox.setMinimumWidth(160)
 		self.setupbox.setToolTip("the setup of the trades imported (it can be changed later in each one)")
 		opts.addWidget(self.setupbox)
+		opts.addSpacing(16)
+		opts.addWidget(QLabel("Type:"))
+		self.typebox = QComboBox()
+		types = query.tradetypes()
+		deftype = ops[0].ttype() if ops else "D"
+		for k in list(types) + ([deftype] if deftype not in types else []):
+			self.typebox.addItem(f"{k} {types.get(k, '')}".strip(), k)
+		self.typebox.setCurrentIndex(max(self.typebox.findData(deftype), 0))
+		self.typebox.setToolTip("the type of the trades imported: paper trading is demo, "
+			"Tradovate's trades real, by default")
+		self.typebox.currentIndexChanged.connect(lambda _: self.fill())
+		opts.addWidget(self.typebox)
 		opts.addSpacing(16)
 		self.capbox = QCheckBox("Captures from DayJournal")
 		self.capbox.setChecked(True)
@@ -115,6 +129,7 @@ class OpsWindow(QDialog):
 
 	def tradeof(self, o):
 		"""the trade of operation o, as it would be imported (number 0)"""
+		o = dataclasses.replace(o, type=self.typebox.currentData())
 		return tvops.totrade(o, self.rb, self.setupbox.currentText().strip() or None, self.zone())
 
 	def fill(self):
@@ -312,7 +327,7 @@ def importoperations(dwin):
 	if dwin.rb is None:
 		return None
 	path, _ = QFileDialog.getOpenFileName(dwin, "Import Operations", os.path.expanduser("~/Downloads"),
-		"TradingView list of trades (*.csv);;All files (*)")
+		"TradingView list of trades, Tradovate trades (*.csv);;All files (*)")
 	if not path:
 		return None
 	return openoperations(dwin, path)

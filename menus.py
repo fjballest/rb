@@ -134,7 +134,7 @@ class MainMenus:
 		f.addSeparator()
 		f.addAction(self.trash)
 		f.addAction(mkaction(d, "&Import Operations…", d.importoperations,
-			tip="the trades of a list of trades exported from TradingView, to go through them in DayJournal and import some, with captures"))
+			tip="the trades of a list of trades exported from TradingView or Tradovate, to go through them in DayJournal and import some, with captures"))
 		f.addAction(mkaction(d, "DayJournal &Folder…", d.choosedayjournal,
 			tip="the DayJournal folder whose candles give the prices of trades"))
 		f.aboutToShow.connect(lambda: self.trash.setChecked(trashdropped()))

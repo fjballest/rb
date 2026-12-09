@@ -4,8 +4,10 @@
 # ▸ Export: a row for the entry and one for the exit of each trade, under
 # its number), or the history of orders of paper trading (Order History ▸
 # Export: each order with its side, type, prices, state and times), which
-# also has the stop and the target of each trade. read() makes operations
-# of either; totrade() makes a trade of RoadBook of one. The same file is
+# also has the stop and the target of each trade. It reads too the
+# Performance.csv of Tradovate (a row per trade: its buy and its sell, with
+# their prices and times; a short one sold first). read() makes operations
+# of any; totrade() makes a trade of RoadBook of one. The same file is
 # in RoadBook and in DayJournal. No widgets, so it runs on its own too:
 #
 #	python3 tvops.py operations.csv
@@ -45,6 +47,20 @@ ORDERCOLUMNS = {
 	"closed": ("hora de cierre", "closing time", "close time", "update time"),
 	"id": ("id de orden", "order id", "id"),
 }
+# those of Tradovate's Performance.csv
+TDVCOLUMNS = {
+	"symbol": ("symbol",),
+	"qty": ("qty",),
+	"buy": ("buyprice",),
+	"sell": ("sellprice",),
+	"pnl": ("pnl",),
+	"bought": ("boughttimestamp",),
+	"sold": ("soldtimestamp",),
+}
+# the type of trade (Trade.type) each source gets by default: paper
+# trading (TradingView) is demo, Tradovate's trades are real
+DEFTYPE = {"tv": "D", "tradovate": "R"}
+TYPES = {"D": "demo", "R": "real", "B": "backtest"}	# RoadBook's, unless renamed there
 MONTHS = {m: k + 1 for k, ms in enumerate((
 	"ene jan", "feb", "mar", "abr apr", "may", "jun", "jul", "ago aug", "sep sept set", "oct", "nov", "dic dec"))
 	for m in ms.split()}
@@ -67,8 +83,12 @@ def columns(header, cols=COLUMNS):
 	return out
 
 def number(s):
-	"""the number in text s (1.234,5 or 1,234.5 or 1234.5), or None"""
+	"""the number in text s (1.234,5 or 1,234.5 or 1234.5, maybe as
+	money: $(1.40) or -$1.40 is -1.4), or None"""
 	s = (s or "").strip().replace("−", "-").replace(" ", "").replace(" ", "")
+	s = s.replace("$", "").replace("€", "")
+	if s.startswith("(") and s.endswith(")"):
+		s = "-" + s[1:-1]
 	if not s:
 		return None
 	if "," in s and "." in s:	# the last one is the decimal point
@@ -80,11 +100,16 @@ def number(s):
 	except ValueError:
 		return None
 
-def when(s):
+def when(s, us=False):
 	"""the date and time of text s, naive: "27 nov 2026, 16:37",
-	"2026-11-27 16:37", "Nov 27, 2026, 16:37"; None if it isn't one"""
+	"2026-11-27 16:37", "Nov 27, 2026, 16:37"; None if it isn't one.
+	With us, 10/26/2026 is month/day/year (Tradovate), not day/month"""
 	s = plain(s).replace(",", " ")
-	for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S"):
+	fmts = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M",
+		"%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S")
+	if us:
+		fmts = ("%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M") + fmts
+	for f in fmts:
 		try:
 			return datetime.strptime(" ".join(s.split()), f)
 		except ValueError:
@@ -125,6 +150,12 @@ class Op:
 	commission: Optional[float] = None
 	stop: Optional[float] = None	# the prices of its stop and its target, when known (history of orders)
 	target: Optional[float] = None
+	source: str = "tv"	# where it came from: "tv" (TradingView) or "tradovate"
+	type: Optional[str] = None	# the type of its trade (B, D, R...); None: that of its source
+
+	def ttype(self):
+		"""the type its trade gets: its own, or that of its source"""
+		return self.type or DEFTYPE.get(self.source, "D")
 
 	def points(self):
 		"""its points won (or lost), None while open"""
@@ -134,7 +165,8 @@ class Op:
 
 def kind(path):
 	"""what the CSV at path is, by its header: "trades" (a list of trades),
-	"orders" (a history of orders) or None"""
+	"orders" (a history of orders), "tradovate" (Tradovate's Performance.csv)
+	or None"""
 	if not str(path).lower().endswith(".csv"):
 		return None
 	try:
@@ -147,15 +179,21 @@ def kind(path):
 	except csv.Error:
 		dialect = csv.excel
 	row = next(csv.reader([head], dialect), [])
+	if istradovate(row):
+		return "tradovate"
 	if all(c in columns(row, ORDERCOLUMNS) for c in ("side", "type", "fill", "state", "closed")):
 		return "orders"
 	if all(c in columns(row) for c in ("number", "type", "when", "price")):
 		return "trades"
 	return None
 
+def istradovate(header):
+	"""whether header is that of Tradovate's Performance.csv"""
+	return all(c in columns(header, TDVCOLUMNS) for c in ("buy", "sell", "bought", "sold"))
+
 def ispositions(path):
 	"""whether the file at path is a list of trades or a history of orders
-	of TradingView, by its header"""
+	of TradingView, or Tradovate's trades, by its header"""
 	return kind(path) is not None
 
 def read(path):
@@ -167,6 +205,8 @@ def read(path):
 	rows = list(csv.reader(text.splitlines(), dialect))
 	if not rows:
 		return [], ["the file is empty"]
+	if istradovate(rows[0]):
+		return fromtradovate(rows, columns(rows[0], TDVCOLUMNS))
 	ocols = columns(rows[0], ORDERCOLUMNS)
 	if all(c in ocols for c in ("side", "type", "fill", "state", "closed")):
 		return fromorders(rows, ocols)
@@ -273,7 +313,37 @@ def fromorders(rows, cols):
 			p[1] = q
 	return [o for o in ops if o.exitat is not None], bad + [f"trade {o.number}: still open" for o in ops if o.exitat is None]
 
-FIELDS = ("number", "symbol", "dir", "at", "price", "size", "exitat", "exitprice", "pnl", "commission", "stop", "target")
+def fromtradovate(rows, cols):
+	"""the operations of the rows of Tradovate's Performance.csv (header
+	first), cols its columns: ([Op], [why rows were left out]). Each row
+	is a trade: long when bought first, short when sold first"""
+	def get(r, name):
+		k = cols.get(name)
+		return r[k].strip() if k is not None and k < len(r) else ""
+	ops, bad = [], []
+	for n, r in enumerate(rows[1:], 2):
+		if not any(x.strip() for x in r):
+			continue
+		buy, sell = number(get(r, "buy")), number(get(r, "sell"))
+		bought, sold = when(get(r, "bought"), us=True), when(get(r, "sold"), us=True)
+		if None in (buy, sell, bought, sold):
+			bad.append(f"line {n}: not a trade")
+			continue
+		qty = number(get(r, "qty")) or 1
+		sym = get(r, "symbol")
+		if sold < bought:
+			o = Op(0, sym, -1, sold, sell, qty, bought, buy, source="tradovate")
+		else:
+			o = Op(0, sym, 1, bought, buy, qty, sold, sell, source="tradovate")
+		o.pnl = number(get(r, "pnl"))
+		ops.append(o)
+	ops.sort(key=lambda o: o.at)
+	for k, o in enumerate(ops, 1):
+		o.number = k
+	return ops, bad
+
+FIELDS = ("number", "symbol", "dir", "at", "price", "size", "exitat", "exitprice", "pnl", "commission",
+	"stop", "target", "source", "type")
 
 def todict(o):
 	"""operation o as a dict of JSON, its times as ISO text (DayJournal
@@ -286,15 +356,17 @@ def todict(o):
 def fromdict(d):
 	"""the operation of dict d (see todict)"""
 	kw = {k: d.get(k) for k in FIELDS}
+	kw["source"] = kw["source"] or "tv"	# sent by an older DayJournal
 	for k in ("at", "exitat"):
 		kw[k] = datetime.fromisoformat(kw[k]) if kw[k] else None
 	return Op(**kw)
 
 def root(symbol):
-	"""the instrument of a TradingView symbol: CME_MINI:MNQZ2026 and MNQ1! are MNQ"""
+	"""the instrument of a TradingView or Tradovate symbol: CME_MINI:MNQZ2026,
+	MNQ1! and MNQZ6 are MNQ"""
 	s = (symbol or "").split(":")[-1].strip()
 	s = re.sub(r"\d!$", "", s)
-	m = re.match(r"^([A-Z0-9]{1,5}?)[FGHJKMNQUVXZ](\d{2}|\d{4})$", s)
+	m = re.match(r"^([A-Z0-9]{1,5}?)[FGHJKMNQUVXZ](\d{1,2}|\d{4})$", s)
 	return m.group(1) if m else s
 
 # ---------------------------------------------------------------- time zones
@@ -404,7 +476,9 @@ def totrade(o, rb, setup=None, zone=""):
 		if o.target is not None:
 			t.pricetp = o.target
 	t.euros = o.pnl if o.pnl is not None else 0.0
-	t.notes = f"(TV#{o.number})"	# where it came from: the trade of TradingView
+	t.type = o.ttype()
+	# where it came from: the trade of TradingView or Tradovate
+	t.notes = f"(TDV#{o.number})" if o.source == "tradovate" else f"(TV#{o.number})"
 	t.has = set()
 	t.graf = []
 	return t

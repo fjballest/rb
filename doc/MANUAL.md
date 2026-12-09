@@ -312,7 +312,7 @@ is left where it was and RoadBook says so. **File ▸ Move Dropped Captures to
 Trash** (on at first) turns this off. Paths typed in the graphs box are
 never moved. The trade itself is kept when you save the roadbook.
 
-## Importing operations from TradingView
+## Importing operations from TradingView or Tradovate
 
 **File ▸ Import Operations…** reads the trades of a CSV TradingView
 exports, in Spanish or English: the list of trades (the Strategy Tester's
@@ -321,7 +321,10 @@ for the exit of each trade, under its number), or paper trading's history
 of orders (*Order History ▸ Export*), which also has the stop and the
 target of each trade: the orders filled open and close each position, and
 the stop and the limit (or take profit) placed while it is open are its
-stop and its target, as they were last. A window lists them, with their day, direction,
+stop and its target, as they were last; or Tradovate's *Performance.csv*
+(a row per trade, with its buy and its sell, their prices and times,
+month/day/year; a short one was sold first; its result as `$(1.40)` for
+a loss). A window lists them, with their day, direction,
 entry and exit times and prices, points and result; those the roadbook has
 already (the same instrument, day, entry time and direction) say which
 trade they are, and can't be checked.
@@ -334,7 +337,10 @@ importing it. **Space** checks the one selected (or click its box;
 **Check All** and **Check None**), and **Import Checked** adds those
 checked as new trades: the instrument from the symbol (`CME_MINI:MNQZ2026`
 is MNQ, that is the NASDAQ by its other names), the setup given above the
-list (empty for none), the size, the points out (the target, or the stop
+list (empty for none), the **Type** given there too (demo for TradingView's
+paper trading and real for Tradovate's, unless another one is picked: it
+goes to all those imported; a trade sent from DayJournal gets the one
+picked in its window), the size, the points out (the target, or the stop
 for a loss, as the trade form makes them from the entry and exit prices;
 a loss sent from DayJournal with its target keeps that target as its TP,
 the one it missed, and the trade form keeps a loss's TP as it is),
