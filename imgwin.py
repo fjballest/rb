@@ -178,13 +178,17 @@ class ImageViewer(QMainWindow):
 		if sys.platform == "darwin":	# the menu bar is the screen's: give it the Window menu
 			self.menuBar().addMenu(windowmenu(self))
 
+		# the buttons with icons (zoom and the others), styled as View ▸ Toolbar says
 		self.zoombuttons = {self.zoom_in_button: "zoomin", self.zoom_out_button: "zoomout",
-			self.fit_button: "fit", self.actual_button: "realsize"}
+			self.fit_button: "fit", self.actual_button: "realsize",
+			self.prev_button: "prev", self.next_button: "next", self.more_button: "more",
+			self.preview_button: "osview", self.dup_button: "dup", self.dj_button: "journal"}
 		self.zoomtexts = {b: b.text() for b in self.zoombuttons}
 		for b, kind in self.zoombuttons.items():
 			b.setIcon(glyph(kind, self.palette().color(QPalette.ColorRole.ButtonText)))
 			b.setIconSize(QSize(18, 18))
-			b.setToolTip(b.text())
+			if not b.toolTip():
+				b.setToolTip(b.text())
 		self.setbuttonstyle(buttonstyle())
 
 		# --- Layout ---

@@ -511,7 +511,10 @@ def svgicon(svg):
 def glyph(kind, color):
 	"""a drawn icon: "undo" and "redo" (a curved arrow), "delete" (a bin), "zoomin",
 	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", "camera", "page" and "strip" (paging or continuous data charts), the drawing tools ("select", "pencil", "line", "arrow",
-	"circle", "rect", "text", "fib", "trade") and "detach". Those util/phosphor.py has
+	"circle", "rect", "text", "fib", "trade") and "detach"; also those of the apps'
+	buttons util/phosphor.py has ("clear", "ind", "new", "del", "edit", "find",
+	"graphics", "stats", "filter", "prev", "next", "more", "osview", "dup",
+	"journal"). Those util/phosphor.py has
 	are its icons; the rest ("page", "strip", "trade") are drawn here."""
 	svg = phosphor.svg(kind, QColor(color).name())
 	if svg is not None:
@@ -803,6 +806,7 @@ class DrawBar(QToolBar):
 			w = self.widgetForAction(a)
 			if w is not None:
 				w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+		self.clearact.setIcon(glyph("clear", self.palette().color(QPalette.ColorRole.ButtonText)))
 		self.addSeparator()
 		self.copyimgact = QAction("Copy", self)
 		self.copyimgact.setToolTip("copy the image, with its drawings, to paste it in other programs (⇧⌘C)")

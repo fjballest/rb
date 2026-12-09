@@ -21,6 +21,16 @@ from PySide6.QtCore import QPoint, QTimer, Signal, QPersistentModelIndex
 import prefs
 from util.winlayout import narrow
 
+def iconbutton(text, kind):
+	"""a push button with text and the icon for kind (see util.drawbar.glyph)"""
+	from PySide6.QtCore import QSize
+	from PySide6.QtGui import QPalette
+	from util.drawbar import glyph
+	b = QPushButton(text)
+	b.setIcon(glyph(kind, b.palette().color(QPalette.ColorRole.ButtonText)))
+	b.setIconSize(QSize(16, 16))
+	return b
+
 def findfield(flds, n):
 	for i, f in enumerate(flds):
 		if f.name == n:
@@ -888,13 +898,13 @@ class ObjectTable(QWidget):
 
 
 		# Buttons
-		add_btn = QPushButton("New")
-		del_btn = QPushButton("Del")
+		add_btn = iconbutton("New", "new")
+		del_btn = iconbutton("Del", "del")
 
 		add_btn.clicked.connect(self.add_row)
 		del_btn.clicked.connect(self.delete_row)
 
-		find_btn = QPushButton("Find")
+		find_btn = iconbutton("Find", "find")
 		find_btn.clicked.connect(self.find)
 		# only while the table has the focus, so tables in the same window don't clash
 		self.findshortcut = QShortcut(QKeySequence.StandardKey.Find, self, self.find,
@@ -904,7 +914,7 @@ class ObjectTable(QWidget):
 		btn_layout.addWidget(add_btn)
 		btn_layout.addWidget(del_btn)
 		if hasedit:
-			edit_btn = QPushButton("Edit")
+			edit_btn = iconbutton("Edit", "edit")
 			edit_btn.clicked.connect(self.edit_row)
 			btn_layout.addWidget(edit_btn)
 		btn_layout.addWidget(find_btn)
@@ -924,15 +934,15 @@ class ObjectTable(QWidget):
 			self.view.corner = b
 			self.updatecorner()
 		if "Graphics" in extrabuttons:
-			g_btn = QPushButton("Graphics")
+			g_btn = iconbutton("Graphics", "graphics")
 			g_btn.clicked.connect(self.graphics)
 			btn_layout.addWidget(g_btn)
 		if "Stats" in extrabuttons:
-			s_btn = QPushButton("Stats")
+			s_btn = iconbutton("Stats", "stats")
 			s_btn.clicked.connect(lambda: self.statsRequested.emit())
 			btn_layout.addWidget(s_btn)
 		if "Filter" in extrabuttons:
-			f_btn = QPushButton("Filter")
+			f_btn = iconbutton("Filter", "filter")
 			f_btn.clicked.connect(lambda: self.filterRequested.emit())
 			btn_layout.addWidget(f_btn)
 		self.infolabel = None
