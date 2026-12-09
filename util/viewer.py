@@ -101,6 +101,7 @@ class ImageView(QGraphicsView):
 		# across the image, to compare levels; cross is where, in the scene
 		self.crosshair = True
 		self.axesfn = None	# a data chart's: () -> (x of its price axis, y of its time axis, the time at x as text)
+		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.cross = None
 		self.hidden = False	# the drawings are hidden, for this image and the next ones
 		self.scaler = None	# while scaling a panel: see startscale
@@ -1018,6 +1019,8 @@ class ImageView(QGraphicsView):
 				self.viewport().update(QRect(v.x() - 2, w.top(), 5, w.height()))
 				for r, _ in self.crosstags(q):	# and its tags on the axes
 					self.viewport().update(self.mapFromScene(r).boundingRect().adjusted(-3, -3, 3, 3))
+				for r, *_ in self.moretags(q):	# and the app's
+					self.viewport().update(self.mapFromScene(r).boundingRect().adjusted(-3, -3, 3, 3))
 
 	def drawForeground(self, painter, rect):
 		super().drawForeground(painter, rect)
@@ -1041,6 +1044,7 @@ class ImageView(QGraphicsView):
 		painter.drawLine(QPointF(p.x(), r.top()), QPointF(p.x(), r.bottom()))
 		painter.restore()
 		self.drawcrosstags(painter, p)
+		self.drawmoretags(painter, p)
 
 	def crosstags(self, p):
 		"""[(rect, text)] in scene coordinates: on a data chart, the price and
@@ -1064,6 +1068,24 @@ class ImageView(QGraphicsView):
 			w = fm.horizontalAdvance(text) + 10
 			out.append((QRectF(p.x() - w / 2, ty + 1, w, h), text))
 		return out
+
+	def moretags(self, p):
+		"""the app's tags for the crosshair at p (see crossfn)"""
+		fn = getattr(self, "crossfn", None)
+		return (fn(p) or []) if fn is not None else []
+
+	def drawmoretags(self, painter, p):
+		tags = self.moretags(p)
+		if not tags:
+			return
+		painter.save()
+		for r, text, font, fg, bg in tags:
+			if bg is not None:
+				painter.fillRect(r, bg)
+			painter.setFont(font)
+			painter.setPen(fg)
+			painter.drawText(r, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+		painter.restore()
 
 	def drawcrosstags(self, painter, p):
 		tags = self.crosstags(p)
