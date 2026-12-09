@@ -5,14 +5,16 @@
 import json
 import math
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
 	QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
 	QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QStatusBar, QToolBar, QToolButton, QVBoxLayout,
 	QWidget
 )
 
+from util import phosphor
 from util.drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, FibShape, fmtlevels, parselevels
 from util.viewer import askreplace, pickcolor
 
@@ -492,10 +494,28 @@ def lineswatch(d, kind):
 	p.end()
 	return QIcon(pm)
 
+def svgicon(svg):
+	"""svg drawn as an icon, at a few sizes"""
+	r = QSvgRenderer(QByteArray(svg.encode()))
+	ic = QIcon()
+	for size in (16, 18, 24, 32, 36, 48):
+		pm = QPixmap(size, size)
+		pm.fill(Qt.GlobalColor.transparent)
+		p = QPainter(pm)
+		p.setRenderHint(QPainter.RenderHint.Antialiasing)
+		r.render(p, QRectF(1, 1, size - 2, size - 2))	# Phosphor's fill the box
+		p.end()
+		ic.addPixmap(pm)
+	return ic
+
 def glyph(kind, color):
 	"""a drawn icon: "undo" and "redo" (a curved arrow), "delete" (a bin), "zoomin",
 	"zoomout", "realsize" and "fit" (a magnifier), "copy", "eye", "eyeoff", "gear", "camera", "page" and "strip" (paging or continuous data charts), the drawing tools ("select", "pencil", "line", "arrow",
-	"circle", "rect", "text", "fib", "trade") and "detach" """
+	"circle", "rect", "text", "fib", "trade") and "detach". Those util/phosphor.py has
+	are its icons; the rest ("page", "strip", "trade") are drawn here."""
+	svg = phosphor.svg(kind, QColor(color).name())
+	if svg is not None:
+		return svgicon(svg)
 	pm = QPixmap(36, 36)
 	pm.setDevicePixelRatio(2)
 	pm.fill(Qt.GlobalColor.transparent)

@@ -1,8 +1,9 @@
 #
 # toolbar and menu icons. On macOS, New, Open, Save and Backup are the
 # system's own icons, as in DayJournal; the rest (and those elsewhere)
-# are Phosphor duotone icons (phosphoricons.com, MIT license,
-# Copyright (c) 2023 Phosphor Icons), drawn in one color per button.
+# are Phosphor duotone icons (phosphoricons.com, MIT license, Copyright
+# (c) 2023 Phosphor Icons), drawn in one color per button; the
+# roadbooks' book is Lucide's.
 #
 import sys
 
@@ -67,14 +68,6 @@ BODIES = {
 		'72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,'
 		'114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"/>'
 	),
-	"book": (  # book-open
-		'<path d="M232,56V200H160a32,32,0,0,0-32,32,32,32,0,0,0-32-32H24V56H96a32'
-		',32,0,0,1,32,32,32,32,0,0,1,32-32Z" opacity="0.2"/><path d="M232,48H160a'
-		'40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H9'
-		'6a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56'
-		'A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0'
-		',0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64Z"/>'
-	),
 	"graphics": (  # chart-line-up
 		'<path d="M224,64V208H32V48H208A16,16,0,0,1,224,64Z" opacity="0.2"/><path'
 		' d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.'
@@ -118,6 +111,16 @@ COLORS = {
 	"filter": "#c07a00", "stats": "#2a6fdb", "find": "#56606b", "quit": "#c0392b",
 }
 
+# the roadbooks' buttons: Lucide's notebook-pen (lucide.dev, ISC license)
+LUCIDE = {
+	"book": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+		'stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+		'<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/>'
+		'<path d="M2 6h4M2 10h4M2 14h4M2 18h4"/>'
+		'<path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854'
+		'l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>',
+}
+
 # the system's icons used instead on macOS, where they look native
 SP = QStyle.StandardPixmap
 SYSTEM = {"new": SP.SP_FileIcon, "open": SP.SP_DirOpenIcon,
@@ -135,7 +138,10 @@ def icon(name, color=None):
 	key = (name, color)
 	if key in _cache:
 		return _cache[key]
-	svg = SVG.format(color=color, body=BODIES[name])
+	if name in LUCIDE:
+		svg = LUCIDE[name].format(color=color)
+	else:
+		svg = SVG.format(color=color, body=BODIES[name])
 	r = QSvgRenderer(QByteArray(svg.encode()))
 	ic = QIcon()
 	for size in (16, 24, 32, 48, 64):

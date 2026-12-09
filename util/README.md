@@ -36,6 +36,7 @@ byte for byte. The apps import them as the package `util`
 | `viewer.py` | `ImageView`: an image with zoom and the drawing tools |
 | `drawing.py` | the shapes drawn, their JSON form and undo commands |
 | `drawbar.py` | the drawing toolbar and its icons |
+| `phosphor.py` | the Phosphor duotone icons (MIT) `drawbar.glyph` uses |
 | `winlayout.py` | the Window menu: tile, cascade and the windows shown |
 | `helpwin.py` | Help ▸ User Guide: `doc/MANUAL.md` shown and searched |
 | `tvops.py` | TradingView's lists of trades and orders |
