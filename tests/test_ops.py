@@ -151,8 +151,8 @@ win.table.setCurrentCell(1, 1)
 app.processEvents()
 time.sleep(0.3)
 reqs = [json.loads(l) for l in open(LOG)]
-check(reqs and reqs[-1].get("multitf") and reqs[-1]["trade"] == 2 and reqs[-1]["price"] == 27156.75 and reqs[-1]["dir"] == -1,
-	"going to one shows it in DayJournal's multi-TF view, with its prices")
+check(reqs and reqs[-1].get("edit") and reqs[-1].get("position") and not reqs[-1].get("multitf") and reqs[-1]["trade"] == 2 and reqs[-1]["price"] == 27156.75 and reqs[-1]["dir"] == -1,
+	"going to one shows it in DayJournal, to edit it, with its prices")
 win.togglecurrent()
 win.table.setCurrentCell(2, 1)
 win.togglecurrent()
@@ -311,6 +311,10 @@ check(got == {"ok": True} and win.checks() == [True, False] and win.table.item(0
 	and win.table.item(0, opswin.NOTESCOL).text() == f"saw {f0}", "done editing checks it, with its notes and capture")
 win.table.item(1, opswin.NOTESCOL).setText("typed here")
 check(win.notes.get(2) == "typed here", "notes can be written in the window too")
+got = ask("notes", {"trade": 2, "at": int(tvops.tolocal(win.ops[1].at, win.zone()).timestamp()), "notes": "from DJ"})
+check(got == {"ok": True} and win.notes.get(2) == "from DJ" and win.table.item(1, opswin.NOTESCOL).text() == "from DJ"
+	and win.checks() == [True, False], "notes written in DayJournal for one left without done are kept, not checked")
+win.notes[2] = "typed here"
 win.capbox.setChecked(True)
 n1 = len(rb.trades)
 win.importchecked()

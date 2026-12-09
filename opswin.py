@@ -100,12 +100,13 @@ class OpsWindow(QDialog):
 		self.table.setHorizontalHeaderLabels(HEADERS)
 		self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
 		self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-		self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
-			| QAbstractItemView.EditTrigger.EditKeyPressed)
+		self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked	# only its notes can be
+			| QAbstractItemView.EditTrigger.SelectedClicked | QAbstractItemView.EditTrigger.EditKeyPressed
+			| QAbstractItemView.EditTrigger.AnyKeyPressed)
 		self.table.verticalHeader().setVisible(False)
 		self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 		self.table.horizontalHeader().setStretchLastSection(True)
-		self.table.currentCellChanged.connect(lambda row, col, prow, pcol: self.went(row) if row != prow else None)
+		self.table.currentCellChanged.connect(lambda row, col, prow, pcol: self.went(row, col) if row != prow else None)
 		self.table.itemChanged.connect(self.notechanged)
 		top.addWidget(self.table, 1)
 		QShortcut(QKeySequence(Qt.Key.Key_Space), self.table, self.togglecurrent)
@@ -231,6 +232,19 @@ class OpsWindow(QDialog):
 		self.activateWindow()
 		return {"ok": True}
 
+	def setnotes(self, args):
+		"""DayJournal left editing an operation without done: its notes"""
+		row = self.rowof(args.get("trade"), args.get("at"))
+		if row is None:
+			return {"error": "That trade is not in RoadBook's Import Operations window."}
+		self.notes[self.ops[row].number] = str(args.get("notes") or "").strip()
+		it = self.table.item(row, NOTESCOL)
+		if it is not None and it.flags() & Qt.ItemFlag.ItemIsEditable:
+			self.table.blockSignals(True)
+			it.setText(self.notes[self.ops[row].number])
+			self.table.blockSignals(False)
+		return {"ok": True}
+
 	def checks(self):
 		return [self.table.item(i, 0) is not None and self.table.item(i, 0).checkState() == Qt.CheckState.Checked
 			for i in range(self.table.rowCount())]
@@ -257,16 +271,17 @@ class OpsWindow(QDialog):
 			self.table.setCurrentCell(row, max(self.table.currentColumn(), 1))
 		self.table.setFocus()
 
-	def went(self, row):
-		"""operation row was gone to: shown in DayJournal"""
+	def went(self, row, col=None):
+		"""operation row was gone to: shown in DayJournal, to edit it there
+		(in front, unless its notes were clicked, to write them here)"""
 		self.counts()
 		if not (0 <= row < len(self.ops)) or not self.showbox.isChecked():
 			return
 		o = self.ops[row]
 		t = self.tradeof(o)
 		t.trade = o.number
-		why = djlink.goto(t, self.rb.findInstrument(t.instrument), multitf=True, position=True, edit=True,
-			notes=self.notes.get(o.number) or None)
+		why = djlink.goto(t, self.rb.findInstrument(t.instrument), position=True, edit=True,
+			notes=self.notes.get(o.number) or None, focus=col != NOTESCOL)
 		self.dwin.statusBar().showMessage(why or f"Trade {o.number} shown in DayJournal, to edit it there", 5000)
 
 	def importchecked(self):
@@ -453,6 +468,11 @@ def serve(dwin):
 			if w is None or not isValid(w) or not w.isVisible():
 				return {"error": "RoadBook's Import Operations window is not open."}
 			return w.edit(args)
+		if verb == "notes":	# the notes written in DayJournal for one it left without done
+			w = getattr(dwin, "opswin", None)
+			if w is None or not isValid(w) or not w.isVisible():
+				return {"error": "RoadBook's Import Operations window is not open."}
+			return w.setnotes(args)
 		return "failed"
 	return applink.serve(SERVER, dwin, answer)
 

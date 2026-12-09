@@ -331,20 +331,18 @@ already (the same instrument, day, entry time and direction) say which
 trade they are, and can't be checked.
 
 Going to one (clicking it, the arrows, or **Previous** and **Next**) shows
-it in DayJournal, in its multi-TF view: h4 and h1 on the left, m15 and m1
-large in the middle, m5 and m3 on the right, every chart up to its exit,
-with the trade drawn as its position in the m1 pane, to edit it there:
-draw on its charts, move its stop and target on its position, and write
-its notes in the small **Edit Trade for RoadBook** window DayJournal shows
-for it (with the notes written here, if any). Its **Done Editing** sends
-back a capture of the pane selected there (m1, unless you pick another
-one), its notes, the texts drawn and its stop and target: the trade is
-checked here, its **Graph** column says which time frame its capture is
-of, and its **Notes** column has its notes. **Cancel** there leaves it as
-it was. Nothing of it is kept in the journal: what was drawn for it goes
-from DayJournal's charts once done or cancelled, and going to another one
-there drops the one edited and not done. Notes can be written here too:
-double click the **Notes** cell (or press Return on it).
+it in DayJournal on one m1 chart, with the trade drawn as its position, to
+edit it there: draw on it, move its stop and target, and write its notes
+in DayJournal's notes form (it starts with the notes written here). The
+highlighted **Done Editing** button on DayJournal's toolbar sends back the
+chart as it is, its notes, the texts drawn and its stop and target: the
+trade is checked here, its **Graph** column says which time frame its
+capture is of, and its **Notes** column has its notes. Going to another
+one keeps the one left as it was left, there and here (its notes come to
+its Notes cell); **Cancel Editing** there drops it. Nothing of it is kept
+in the journal. Notes can be written here too: click the **Notes** cell
+of the one selected, or type on it (clicking the Notes cell of another one
+shows it in DayJournal but leaves this window in front).
 
 **Space** checks the one selected (or click its box; **Check All** and
 **Check None**), and **Import Checked** adds those checked as new trades:
