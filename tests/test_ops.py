@@ -162,15 +162,19 @@ win.importchecked()
 app.processEvents()
 new = rb.trades[n0:]
 check(len(new) == 2 and [t.timein for t in new] == [tm(8, 0), tm(9, 17)], "the two checked imported")
-check(all(len(t.graf) == 1 and os.path.dirname(t.graf[0]) == os.path.join(R, data.GRAPHSDIR) and os.path.exists(t.graf[0])
-	for t in new), "each with its capture, in the roadbook's graphs: " + str([t.graf for t in new]))
+gdir = os.path.join(R, data.GRAPHSDIR)
+g0 = set(os.listdir(gdir)) if os.path.isdir(gdir) else set()
+check(all(len(t.graf) == 1 and os.path.exists(t.graf[0]) and os.path.dirname(t.graf[0]) != gdir for t in new),
+	"each with its capture, kept out of the roadbook until it is saved")
 caps = [json.loads(l) for l in open(LOG) if '"capture"' in l]
 check(len(caps) == 2 and all(c["multitf"] for c in caps) and caps[0]["trade"] == new[0].trade, "asked to DayJournal for each, by number")
 check(rb.dirty and rb.findSetup("ICT") is not None and new[0].setup == "ICT", "with the setup given, added to the roadbook")
-check(win.table.item(1, opswin.NOTESCOL).text() == f"trade {new[0].trade} in the roadbook" and not (win.table.item(1, 0).flags() & opswin.Qt.ItemFlag.ItemIsUserCheckable),
-	"the window says the roadbook has them now")
+rb.save()
+check(all(len(t.graf) == 1 and os.path.dirname(t.graf[0]) == gdir and os.path.exists(t.graf[0]) for t in new)
+	and len(set(os.listdir(gdir)) - g0) == 2, "saved, in the roadbook's graphs: " + str([t.graf for t in new]))
+check(win.table.item(1, opswin.RBCOL).text() == f"trade {new[0].trade}", "the window says the roadbook has them now")
 win.checkall(True)
-check(win.checks() == [True, False, False], "and they can't be checked again")
+check(win.checks() == [True, False, False], "and Check All leaves them")
 dj.kill()
 dj.wait()
 win.capbox.setChecked(True)
@@ -322,6 +326,29 @@ t = rb.trades[-1]
 check(len(rb.trades) == n1 + 1 and t.notes == f"saw {f0} (TDV#1)" and len(t.graf) == 1 and os.path.exists(t.graf[0])
 	and t.pricestop == o1.price - 10 and t.pricetp == o1.price + 40 and {f0, f1} <= set(t.has or ()) and t.type == "R",
 	"imported with the capture made when edited, its notes, stop, target and features: " + str(t))
+win.close()
+# one the roadbook has: its checkbox only checks it, its notes can be written, and edited again it is updated
+win = opswin.openoperations(w, TD2)
+went = []
+orig = opswin.djlink.goto
+opswin.djlink.goto = lambda *a, **k: went.append(k) or None
+win.table.setCurrentCell(1, 1)
+win.table.setCurrentCell(0, 0)
+check(len(went) == 1, "going to its checkbox doesn't show it in DayJournal")
+opswin.djlink.goto = orig
+known = rb.trades[-1]
+check(win.table.item(0, opswin.RBCOL).text() == f"trade {known.trade}" and win.table.item(0, opswin.NOTESCOL).text() == f"saw {f0}"
+	and win.table.item(0, opswin.NOTESCOL).flags() & opswin.Qt.ItemFlag.ItemIsEditable, "its notes are those in the roadbook, to edit")
+cap2 = os.path.join(D, "cap2.png")
+img.save(cap2)
+n1 = len(rb.trades)
+got = ask("edited", {"trade": 1, "at": int(at1), "graph": cap2, "notes": "better notes", "tf": "m1"})
+check(got == {"ok": True} and win.checks()[0], "done editing checks it too")
+win.importchecked()
+check(len(rb.trades) == n1 and known.notes == "better notes (TDV#1)" and known.graf[0] == cap2 and rb.dirty and not win.checks()[0],
+	"Import Checked updates its notes and graph, not added again: " + str((known.notes, known.graf)))
+rb.save()
+check(os.path.dirname(known.graf[0]) == gdir and os.path.exists(known.graf[0]), "its new graph goes in the roadbook when saved")
 win.close()
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

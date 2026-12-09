@@ -6,6 +6,7 @@ from datetime import date, time, datetime
 from typing import Optional, Set, List
 from enum import Enum, IntEnum
 import os
+import tempfile
 import difflib
 import re
 import sys
@@ -1093,6 +1094,12 @@ class RoadBook:
 		gdir = os.path.join(dirpath, GRAPHSDIR)
 		try:
 			os.makedirs(gdir, exist_ok = True)
+			if not savingas:	# graphs of trades imported (opswin), still temporary files, come in only now
+				tmp = os.path.join(os.path.realpath(tempfile.gettempdir()), "")
+				for t in self.trades:
+					if t.graf and any(os.path.realpath(g).startswith(tmp) for g in t.graf):
+						for e in self.storegraphs(t):
+							print(e)
 			self.saveaccount()
 			for tbl in TABLES:
 				self.savetable(tbl, filtered=filtered)

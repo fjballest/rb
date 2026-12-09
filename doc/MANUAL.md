@@ -342,7 +342,14 @@ one keeps the one left as it was left, there and here (its notes come to
 its Notes cell); **Cancel Editing** there drops it. Nothing of it is kept
 in the journal. Notes can be written here too: click the **Notes** cell
 of the one selected, or type on it (clicking the Notes cell of another one
-shows it in DayJournal but leaves this window in front).
+shows it in DayJournal but leaves this window in front). Clicking a
+checkbox only checks or unchecks it.
+
+A trade the roadbook has already says which one in the **RoadBook**
+column, and its **Notes** cell starts with its notes there. It can be
+edited again in DayJournal and checked: **Import Checked** then updates it
+(its notes, its stop and target, its graph in place of its first one)
+instead of adding it again. **Check All** leaves those out.
 
 **Space** checks the one selected (or click its box; **Check All** and
 **Check None**), and **Import Checked** adds those checked as new trades:
@@ -361,7 +368,9 @@ notes and in the texts drawn. With **Captures from DayJournal**, each one
 gets as its graph the capture made when it was edited, or, when it
 wasn't, one of its m1 pane that DayJournal makes then (DayJournal must be
 running, with the journal of the instrument; if it can't make one, the
-import stops there and says why). Save keeps them.
+import stops there and says why). Save keeps them: until then nothing of
+them is in the roadbook, not even their captures, so quitting without
+saving leaves the roadbook as it was.
 
 A trade sent from DayJournal's Import Operations gets the features
 AutoFeatures finds in its notes and in the texts drawn on its charts there

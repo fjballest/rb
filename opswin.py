@@ -11,6 +11,7 @@
 #
 import dataclasses
 import os
+import re
 import tempfile
 
 from PySide6.QtCore import Qt
@@ -27,8 +28,9 @@ from util import applink, tvops
 from util.upath import samepath
 from shiboken6 import isValid
 
-HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "Graph", "Notes"]
-GRAPHCOL, NOTESCOL = 10, 11
+HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "RoadBook", "Graph", "Notes"]
+RBCOL, GRAPHCOL, NOTESCOL = 10, 11, 12
+TAG = re.compile(r"\s*\((?:TV|TDV)#\d+\)\s*$")	# where a trade imported came from, ending its notes
 GREEN, RED = QColor("#089981"), QColor("#f23645")
 
 class OpsWindow(QDialog):
@@ -106,10 +108,12 @@ class OpsWindow(QDialog):
 		self.table.verticalHeader().setVisible(False)
 		self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 		self.table.horizontalHeader().setStretchLastSection(True)
-		self.table.currentCellChanged.connect(lambda row, col, prow, pcol: self.went(row, col) if row != prow else None)
+		self.table.currentCellChanged.connect(lambda row, col, prow, pcol:
+			self.went(row, col) if row != prow and col != 0 else None)	# its checkbox only checks it
 		self.table.itemChanged.connect(self.notechanged)
 		top.addWidget(self.table, 1)
-		QShortcut(QKeySequence(Qt.Key.Key_Space), self.table, self.togglecurrent)
+		sc = QShortcut(QKeySequence(Qt.Key.Key_Space), self.table, self.togglecurrent)
+		sc.setContext(Qt.ShortcutContext.WidgetShortcut)	# not while its notes are written
 
 		btns = QHBoxLayout()
 		self.prevbtn = QPushButton("◀ Previous")
@@ -162,30 +166,32 @@ class OpsWindow(QDialog):
 		for i, o in enumerate(self.ops):
 			t = self.tradeof(o)
 			have = tvops.known(t, self.rb.trades)
+			if have and o.number not in self.notes:	# its notes in the roadbook, to edit them
+				self.notes[o.number] = TAG.sub("", have.notes or "").strip()
 			pts = o.points()
 			cells = ["", str(o.number), f"{t.datein:%a %d %b %Y}", "Long" if o.dir > 0 else "Short",
 				f"{t.timein:%H:%M}", f"{t.timeout:%H:%M}" if t.timeout else "", f"{o.price:g}",
 				f"{o.exitprice:g}" if o.exitprice is not None else "", f"{pts:+g}" if pts is not None else "",
 				f"{o.pnl:+.2f}" if o.pnl is not None else "",
+				f"trade {have.trade}" if have else "",
 				(self.edited[o.number].get("tf") or "edited") if o.number in self.edited else "",
-				f"trade {have.trade} in the roadbook" if have else self.notes.get(o.number, "")]
+				self.notes.get(o.number, "")]
 			for k, text in enumerate(cells):
 				it = QTableWidgetItem(text)
 				if k == 0:
 					it.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-					it.setCheckState(Qt.CheckState.Checked if o.number in checked and not have else Qt.CheckState.Unchecked)
-					if have:
-						it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-						it.setToolTip("the roadbook has it already")
+					it.setCheckState(Qt.CheckState.Checked if o.number in checked else Qt.CheckState.Unchecked)
+					it.setToolTip(f"the roadbook has it as trade {have.trade}: checked, Import Checked updates its "
+						"graph and notes there" if have else "checked, Import Checked adds it to the roadbook")
 				if k in (1, 4, 5, 6, 7, 8, 9):
 					it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 				if k in (8, 9) and pts:
 					it.setForeground(GREEN if (o.pnl if o.pnl is not None else pts) > 0 else RED)
-				if k != NOTESCOL or have:
+				if k != NOTESCOL:
 					it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
-				if k == NOTESCOL:
-					it.setToolTip("the roadbook has it already" if have else "its notes (double click to write "
-						"them; those written in DayJournal when edited there)")
+				else:
+					it.setToolTip("its notes: click or type to write them here; those written in DayJournal "
+						"come here too")
 				if k == GRAPHCOL and o.number in self.edited:
 					it.setToolTip("edited in DayJournal: its capture is that of its " + text + " pane")
 				self.table.setItem(i, k, it)
@@ -195,7 +201,9 @@ class OpsWindow(QDialog):
 		self.counts()
 
 	def notechanged(self, it):
-		"""notes written in the table"""
+		"""notes written in the table (or a box checked)"""
+		if it.column() == 0:
+			self.counts()
 		if it.column() != NOTESCOL or not (0 <= it.row() < len(self.ops)):
 			return
 		self.notes[self.ops[it.row()].number] = it.text().strip()
@@ -220,9 +228,7 @@ class OpsWindow(QDialog):
 		self.edited[o.number] = args
 		self.notes[o.number] = str(args.get("notes") or "").strip()
 		self.fill()
-		it = self.table.item(row, 0)
-		if it.flags() & Qt.ItemFlag.ItemIsUserCheckable:
-			it.setCheckState(Qt.CheckState.Checked)
+		self.table.item(row, 0).setCheckState(Qt.CheckState.Checked)
 		self.table.blockSignals(True)
 		self.table.setCurrentCell(row, 1)
 		self.table.blockSignals(False)
@@ -239,7 +245,7 @@ class OpsWindow(QDialog):
 			return {"error": "That trade is not in RoadBook's Import Operations window."}
 		self.notes[self.ops[row].number] = str(args.get("notes") or "").strip()
 		it = self.table.item(row, NOTESCOL)
-		if it is not None and it.flags() & Qt.ItemFlag.ItemIsEditable:
+		if it is not None:
 			self.table.blockSignals(True)
 			it.setText(self.notes[self.ops[row].number])
 			self.table.blockSignals(False)
@@ -259,9 +265,10 @@ class OpsWindow(QDialog):
 		self.counts()
 
 	def checkall(self, on):
+		"""check (or uncheck) all those the roadbook hasn't"""
 		for i in range(self.table.rowCount()):
 			it = self.table.item(i, 0)
-			if it.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+			if self.table.item(i, RBCOL).text() == "" or not on:
 				it.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
 		self.counts()
 
@@ -295,7 +302,7 @@ class OpsWindow(QDialog):
 		prog = QProgressDialog("Importing…", "Stop", 0, len(rows), self)
 		prog.setWindowModality(Qt.WindowModality.WindowModal)
 		prog.setMinimumDuration(0)
-		added, why = [], None
+		added, updated, done, why = [], [], [], None
 		QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
 		try:
 			for n, i in enumerate(rows):
@@ -304,7 +311,11 @@ class OpsWindow(QDialog):
 				prog.setValue(n)
 				o = self.ops[i]
 				t = self.tradeof(o)
-				if tvops.known(t, self.rb.trades):
+				have = tvops.known(t, self.rb.trades)
+				if have:	# its graph and notes updated, as edited
+					if self.update(have, t, o, caps):
+						updated.append(have)
+					done.append(i)
 					continue
 				t.trade = self.rb.nextId()
 				prog.setLabelText(f"Trade {o.number}, {t.datein:%d %b} {t.timein:%H:%M}…")
@@ -325,17 +336,22 @@ class OpsWindow(QDialog):
 					t.graf = [path]
 				self.add(t)
 				added.append(t)
+				done.append(i)
 			prog.setValue(len(rows))
 		finally:
 			QApplication.restoreOverrideCursor()
 			prog.close()
-		if added:
+		if added or updated:
 			self.dwin.refreshnames()
 			self.dwin.dirtiedTrades()
-			self.dwin.tradestbl.selectobj(added[-1])
+			self.dwin.tradestbl.selectobj((added or updated)[-1])
+		for i in done:	# done with them
+			self.table.item(i, 0).setCheckState(Qt.CheckState.Unchecked)
 		self.fill()
 		msg = f"{len(added)} trades imported" + (f": {added[0].trade} to {added[-1].trade}" if len(added) > 1 else
 			f": {added[0].trade}" if added else "") + "."
+		if updated:
+			msg += f" {len(updated)} updated: " + ", ".join(str(x.trade) for x in updated) + "."
 		if why:
 			QMessageBox.warning(self, "Import Operations", msg + "\n\n" + why
 				+ "\n\nStart DayJournal with the journal of the instrument, or uncheck Captures from DayJournal.")
@@ -345,12 +361,34 @@ class OpsWindow(QDialog):
 	def add(self, t):
 		add(self.dwin, t)
 
+	def update(self, have, t, o, caps):
+		"""trade have of the roadbook is operation o (its trade t, as it would
+		be imported): its notes, stop and target and graph as edited here or
+		in DayJournal; whether it changed"""
+		ed = self.edited.get(o.number) or {}
+		notes = self.notes.get(o.number)
+		was = (have.notes, have.stop, have.tp, have.pricestop, have.pricetp, list(have.graf or []), set(have.has or ()))
+		if notes is not None and notes != TAG.sub("", have.notes or "").strip():
+			have.notes = t.notes
+		if ed.get("sl") is not None or ed.get("tp") is not None:
+			have.stop, have.tp, have.pricestop, have.pricetp = t.stop, t.tp, t.pricestop, t.pricetp
+		text = "\n".join(x for x in (notes, ed.get("texts")) if x)
+		found = self.rb.featuresin(text, have.setup) if text else None
+		if found:
+			have.has = set(have.has or ()) | found
+		if caps and ed.get("graph") and os.path.exists(ed["graph"]):	# in place of its first one
+			have.graf = [ed["graph"]] + list(have.graf or [])[1:]	# into the roadbook when saved
+		now = (have.notes, have.stop, have.tp, have.pricestop, have.pricetp, list(have.graf or []), set(have.has or ()))
+		if now != was:
+			self.rb.dirty = True
+			return True
+		return False
+
 def add(dwin, t):
-	"""trade t into the roadbook of dwin and its table, its graphs copied to the roadbook"""
+	"""trade t into the roadbook of dwin and its table; its graphs are copied
+	into the roadbook when it is saved (RoadBook.save), not before"""
 	rb = dwin.rb
 	rb.defaultsfortrade(t)
-	for e in rb.storegraphs(t) if t.graf else []:
-		print(e)
 	dwin.tradestbl.model.insertRows(dwin.tradestbl.model.rowCount(), trade=t)
 	rb.dirty = True
 
