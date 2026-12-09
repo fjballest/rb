@@ -299,7 +299,7 @@ win.importchecked()
 check(len(rb.trades) == n1 + 2 and all(t.type == "D" for t in rb.trades[n1:]),
 	"the Type picked goes to all the trades imported")
 win.close()
-# edited in DayJournal (tradeedit.py there): its Done Editing sends its capture and notes back
+# edited in DayJournal (tradeedit.py there): leaving it there sends its capture and notes back
 TD2 = os.path.join(D, "Performance2.csv")
 with open(TD2, "w", encoding="utf-8") as f:
 	f.write(open(TD).read().replace("10/26/2026", "12/01/2026").replace("11/16/2026", "12/02/2026"))
@@ -311,13 +311,14 @@ got = ask("edited", {"trade": 1, "at": at1 + 3600, "graph": cap})
 check(got.get("error"), "an edit of a trade that is not in the window is refused: " + str(got))
 got = ask("edited", {"trade": 1, "at": int(at1), "graph": cap, "notes": f"saw {f0}", "texts": f1,
 	"sl": o1.price - 10, "tp": o1.price + 40, "tf": "m1"})
-check(got == {"ok": True} and win.checks() == [True, False] and win.table.item(0, opswin.GRAPHCOL).text() == "m1"
-	and win.table.item(0, opswin.NOTESCOL).text() == f"saw {f0}", "done editing checks it, with its notes and capture")
+check(got == {"ok": True} and win.checks() == [False, False] and win.table.item(0, opswin.GRAPHCOL).text() == "m1"
+	and win.table.item(0, opswin.NOTESCOL).text() == f"saw {f0}", "left in DayJournal, it has its notes and capture, not checked")
+win.table.item(0, 0).setCheckState(opswin.Qt.CheckState.Checked)
 win.table.item(1, opswin.NOTESCOL).setText("typed here")
 check(win.notes.get(2) == "typed here", "notes can be written in the window too")
 got = ask("notes", {"trade": 2, "at": int(tvops.tolocal(win.ops[1].at, win.zone()).timestamp()), "notes": "from DJ"})
 check(got == {"ok": True} and win.notes.get(2) == "from DJ" and win.table.item(1, opswin.NOTESCOL).text() == "from DJ"
-	and win.checks() == [True, False], "notes written in DayJournal for one left without done are kept, not checked")
+	and win.checks() == [True, False], "notes written in DayJournal are kept")
 win.notes[2] = "typed here"
 win.capbox.setChecked(True)
 n1 = len(rb.trades)
@@ -343,12 +344,30 @@ cap2 = os.path.join(D, "cap2.png")
 img.save(cap2)
 n1 = len(rb.trades)
 got = ask("edited", {"trade": 1, "at": int(at1), "graph": cap2, "notes": "better notes", "tf": "m1"})
-check(got == {"ok": True} and win.checks()[0], "done editing checks it too")
+check(got == {"ok": True} and not win.checks()[0], "edited again")
+win.table.item(0, 0).setCheckState(opswin.Qt.CheckState.Checked)
+win.table.item(0, opswin.SETUPCOL).setText("Rebote")
+win.setupbox.setEditText("ICT")
+check(win.setups.get(1) == "Rebote" and win.tradeof(win.ops[0]).setup == "Rebote" and win.tradeof(win.ops[1]).setup == "ICT"
+	and win.table.item(1, opswin.SETUPCOL).text() == "ICT", "each one can have its own setup, else the one above the list")
+win.editing = True	# DayJournal is editing one: Import Checked takes it as it is now
+notes2 = []
+fin, nts = opswin.djlink.finish, opswin.djlink.notes
+opswin.djlink.finish = lambda end=False: {"trade": 1, "at": int(at1), "graph": cap2, "notes": "better notes", "tf": "m1"}
+opswin.djlink.notes = lambda n, at, text: notes2.append((n, text))
+win.table.setCurrentCell(1, 1)
+win.table.item(1, opswin.NOTESCOL).setText("for DJ")
+check(notes2 == [(2, "for DJ")], "notes written here for the one edited go to DayJournal's notes")
+win.table.item(1, opswin.NOTESCOL).setText("")
 win.importchecked()
-check(len(rb.trades) == n1 and known.notes == "better notes (TDV#1)" and known.graf[0] == cap2 and rb.dirty and not win.checks()[0],
+check(len(rb.trades) == n1 and known.setup == "Rebote" and known.notes == "better notes (TDV#1)" and known.graf[0] == cap2 and rb.dirty and not win.checks()[0],
 	"Import Checked updates its notes and graph, not added again: " + str((known.notes, known.graf)))
 rb.save()
 check(os.path.dirname(known.graf[0]) == gdir and os.path.exists(known.graf[0]), "its new graph goes in the roadbook when saved")
+ended = []
+opswin.djlink.finish = lambda end=False: ended.append(end)
 win.close()
+check(ended == [True], "closed, DayJournal stops editing them")
+opswin.djlink.finish, opswin.djlink.notes = fin, nts
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

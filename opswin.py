@@ -17,7 +17,7 @@ import tempfile
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-	QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+	QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QStyledItemDelegate, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
 	QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout
 )
 
@@ -28,16 +28,36 @@ from util import applink, tvops
 from util.upath import samepath
 from shiboken6 import isValid
 
-HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "RoadBook", "Graph", "Notes"]
-RBCOL, GRAPHCOL, NOTESCOL = 10, 11, 12
+HEADERS = ["", "#", "Date", "Dir", "In", "Out", "Entry", "Exit", "Points", "Result", "RoadBook", "Graph", "Setup", "Notes"]
+RBCOL, GRAPHCOL, SETUPCOL, NOTESCOL = 10, 11, 12, 13
 TAG = re.compile(r"\s*\((?:TV|TDV)#\d+\)\s*$")	# where a trade imported came from, ending its notes
 GREEN, RED = QColor("#089981"), QColor("#f23645")
+
+class SetupDelegate(QStyledItemDelegate):
+	"""the Setup cells are edited with the setups of the roadbook, or a new one typed"""
+	def __init__(self, win):
+		super().__init__(win.table)
+		self.win = win
+
+	def createEditor(self, parent, option, index):
+		box = QComboBox(parent)
+		box.setEditable(True)
+		box.addItems([""] + sorted(self.win.rb.setupNames(), key=str.lower))
+		return box
+
+	def setEditorData(self, box, index):
+		box.setCurrentText(index.data() or "")
+
+	def setModelData(self, box, model, index):
+		model.setData(index, box.currentText().strip())
 
 class OpsWindow(QDialog):
 	def __init__(self, dwin, path, ops, bad=None):
 		super().__init__(dwin)
 		self.dwin, self.ops, self.path = dwin, ops, path
 		self.notes = {}		# {number: notes} written here or in DayJournal
+		self.setups = {}	# {number: setup} picked for each one (else the one above the list)
+		self.editing = False	# whether DayJournal was asked to edit them
 		self.edited = {}	# {number: what DayJournal sent when done editing it}
 		self.setWindowTitle(f"Import Operations — {os.path.basename(path)}")
 		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -71,7 +91,9 @@ class OpsWindow(QDialog):
 		self.setupbox.setEditable(True)
 		self.setupbox.addItems([""] + sorted(self.rb.setupNames(), key=str.lower))
 		self.setupbox.setMinimumWidth(160)
-		self.setupbox.setToolTip("the setup of the trades imported (it can be changed later in each one)")
+		self.setupbox.setToolTip("the setup of the trades imported, but for those with one of their own in the "
+			"Setup column")
+		self.setupbox.currentTextChanged.connect(lambda _: self.fill())
 		opts.addWidget(self.setupbox)
 		opts.addSpacing(16)
 		opts.addWidget(QLabel("Type:"))
@@ -111,6 +133,7 @@ class OpsWindow(QDialog):
 		self.table.currentCellChanged.connect(lambda row, col, prow, pcol:
 			self.went(row, col) if row != prow and col != 0 else None)	# its checkbox only checks it
 		self.table.itemChanged.connect(self.notechanged)
+		self.table.setItemDelegateForColumn(SETUPCOL, SetupDelegate(self))
 		top.addWidget(self.table, 1)
 		sc = QShortcut(QKeySequence(Qt.Key.Key_Space), self.table, self.togglecurrent)
 		sc.setContext(Qt.ShortcutContext.WidgetShortcut)	# not while its notes are written
@@ -151,11 +174,21 @@ class OpsWindow(QDialog):
 		o = dataclasses.replace(o, type=self.typebox.currentData(),
 			stop=ed.get("sl") if ed.get("sl") is not None else o.stop,
 			target=ed.get("tp") if ed.get("tp") is not None else o.target)
-		t = tvops.totrade(o, self.rb, self.setupbox.currentText().strip() or None, self.zone())
+		t = tvops.totrade(o, self.rb, self.setupof(o), self.zone())
 		notes = self.notes.get(o.number, "").strip()
 		if notes:	# ended with where it came from
 			t.notes = notes + " " + t.notes
 		return t
+
+	def setupof(self, o):
+		"""the setup operation o gets: its own, that of its trade in the roadbook, or the one above the list"""
+		if self.setups.get(o.number):
+			return self.setups[o.number]
+		t = tvops.totrade(o, self.rb, None, self.zone())
+		have = tvops.known(t, self.rb.trades)
+		if have and have.setup:
+			return have.setup
+		return self.setupbox.currentText().strip() or None
 
 	def fill(self):
 		"""the operations in the table, with whether the roadbook has them"""
@@ -175,7 +208,7 @@ class OpsWindow(QDialog):
 				f"{o.pnl:+.2f}" if o.pnl is not None else "",
 				f"trade {have.trade}" if have else "",
 				(self.edited[o.number].get("tf") or "edited") if o.number in self.edited else "",
-				self.notes.get(o.number, "")]
+				t.setup or "", self.notes.get(o.number, "")]
 			for k, text in enumerate(cells):
 				it = QTableWidgetItem(text)
 				if k == 0:
@@ -187,8 +220,11 @@ class OpsWindow(QDialog):
 					it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 				if k in (8, 9) and pts:
 					it.setForeground(GREEN if (o.pnl if o.pnl is not None else pts) > 0 else RED)
-				if k != NOTESCOL:
+				if k not in (NOTESCOL, SETUPCOL):
 					it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
+				elif k == SETUPCOL:
+					it.setToolTip("its setup: click to pick another one" + ("" if o.number in self.setups
+						else " (that above the list, or of its trade in the roadbook)"))
 				else:
 					it.setToolTip("its notes: click or type to write them here; those written in DayJournal "
 						"come here too")
@@ -204,9 +240,16 @@ class OpsWindow(QDialog):
 		"""notes written in the table (or a box checked)"""
 		if it.column() == 0:
 			self.counts()
-		if it.column() != NOTESCOL or not (0 <= it.row() < len(self.ops)):
+		if not (0 <= it.row() < len(self.ops)):
 			return
-		self.notes[self.ops[it.row()].number] = it.text().strip()
+		o = self.ops[it.row()]
+		if it.column() == SETUPCOL:
+			self.setups[o.number] = it.text().strip()
+		if it.column() != NOTESCOL:
+			return
+		self.notes[o.number] = it.text().strip()
+		if self.editing and it.row() == self.table.currentRow():	# the one DayJournal is editing: its notes there too
+			djlink.notes(o.number, int(tvops.tolocal(o.at, self.zone()).timestamp()), self.notes[o.number])
 
 	def rowof(self, number, at=None):
 		"""the row of operation number (at, its entry in seconds since 1970, local), or None"""
@@ -218,9 +261,10 @@ class OpsWindow(QDialog):
 		return None
 
 	def edit(self, args):
-		"""DayJournal is done editing an operation (see tradeedit.py there):
-		its capture, notes, texts drawn, stop and target kept, and it is
-		checked; the answer to send back"""
+		"""DayJournal left an operation edited there, going to another one
+		(see tradeedit.py there), or it was asked for it (finish): its
+		capture, notes, texts drawn, stop and target kept; the answer to
+		send back"""
 		row = self.rowof(args.get("trade"), args.get("at"))
 		if row is None:
 			return {"error": "That trade is not in RoadBook's Import Operations window (was it closed?)."}
@@ -228,14 +272,6 @@ class OpsWindow(QDialog):
 		self.edited[o.number] = args
 		self.notes[o.number] = str(args.get("notes") or "").strip()
 		self.fill()
-		self.table.item(row, 0).setCheckState(Qt.CheckState.Checked)
-		self.table.blockSignals(True)
-		self.table.setCurrentCell(row, 1)
-		self.table.blockSignals(False)
-		self.counts()
-		self.show()
-		self.raise_()
-		self.activateWindow()
 		return {"ok": True}
 
 	def setnotes(self, args):
@@ -287,12 +323,17 @@ class OpsWindow(QDialog):
 		o = self.ops[row]
 		t = self.tradeof(o)
 		t.trade = o.number
+		self.editing = True
 		why = djlink.goto(t, self.rb.findInstrument(t.instrument), position=True, edit=True,
 			notes=self.notes.get(o.number) or None, focus=col != NOTESCOL)
 		self.dwin.statusBar().showMessage(why or f"Trade {o.number} shown in DayJournal, to edit it there", 5000)
 
 	def importchecked(self):
 		"""add the trades checked to the roadbook, with their captures"""
+		if self.editing:	# the one DayJournal is editing, as it is now
+			got = djlink.finish()
+			if got:
+				self.edit(got)
 		rows = [i for i, on in enumerate(self.checks()) if on]
 		if not rows:
 			QMessageBox.information(self, "Import Operations", "Check the trades to import first (Space checks the one selected).")
@@ -361,15 +402,24 @@ class OpsWindow(QDialog):
 	def add(self, t):
 		add(self.dwin, t)
 
+	def closeEvent(self, e):
+		"""DayJournal stops editing them: what was drawn for them goes there"""
+		if self.editing:
+			self.editing = False
+			djlink.finish(end=True)
+		super().closeEvent(e)
+
 	def update(self, have, t, o, caps):
 		"""trade have of the roadbook is operation o (its trade t, as it would
 		be imported): its notes, stop and target and graph as edited here or
 		in DayJournal; whether it changed"""
 		ed = self.edited.get(o.number) or {}
 		notes = self.notes.get(o.number)
-		was = (have.notes, have.stop, have.tp, have.pricestop, have.pricetp, list(have.graf or []), set(have.has or ()))
+		was = (have.setup, have.notes, have.stop, have.tp, have.pricestop, have.pricetp, list(have.graf or []), set(have.has or ()))
 		if notes is not None and notes != TAG.sub("", have.notes or "").strip():
 			have.notes = t.notes
+		if self.setups.get(o.number):
+			have.setup = t.setup
 		if ed.get("sl") is not None or ed.get("tp") is not None:
 			have.stop, have.tp, have.pricestop, have.pricetp = t.stop, t.tp, t.pricestop, t.pricetp
 		text = "\n".join(x for x in (notes, ed.get("texts")) if x)
@@ -378,7 +428,7 @@ class OpsWindow(QDialog):
 			have.has = set(have.has or ()) | found
 		if caps and ed.get("graph") and os.path.exists(ed["graph"]):	# in place of its first one
 			have.graf = [ed["graph"]] + list(have.graf or [])[1:]	# into the roadbook when saved
-		now = (have.notes, have.stop, have.tp, have.pricestop, have.pricetp, list(have.graf or []), set(have.has or ()))
+		now = (have.setup, have.notes, have.stop, have.tp, have.pricestop, have.pricetp, list(have.graf or []), set(have.has or ()))
 		if now != was:
 			self.rb.dirty = True
 			return True

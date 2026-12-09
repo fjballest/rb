@@ -72,3 +72,17 @@ def goto(t, inst=None, **more):
 	if isinstance(got, dict) and got.get("error"):
 		return got["error"]
 	return None if got == "ok" else "DayJournal could not show it."
+
+# ---------------------------------------------------------------- trades of Import Operations edited there
+
+def finish(end=False):
+	"""the trade of Import Operations DayJournal is editing, as it is now
+	(the dict it sends as "edited"), or None; with end, its editing ends
+	there (the view put back)"""
+	got = applink.ask(SERVER, "finish", {"end": bool(end)}, 30000)
+	return got.get("edited") if isinstance(got, dict) else None
+
+def notes(number, at, text):
+	"""tell DayJournal the notes written here for the trade number (at,
+	its entry, seconds since 1970) of Import Operations it may be editing"""
+	applink.ask(SERVER, "notes", {"trade": number, "at": at, "notes": text}, 3000)

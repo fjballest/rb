@@ -333,17 +333,20 @@ trade they are, and can't be checked.
 Going to one (clicking it, the arrows, or **Previous** and **Next**) shows
 it in DayJournal on one m1 chart, with the trade drawn as its position, to
 edit it there: draw on it, move its stop and target, and write its notes
-in DayJournal's notes form (it starts with the notes written here). The
-highlighted **Done Editing** button on DayJournal's toolbar sends back the
-chart as it is, its notes, the texts drawn and its stop and target: the
-trade is checked here, its **Graph** column says which time frame its
-capture is of, and its **Notes** column has its notes. Going to another
-one keeps the one left as it was left, there and here (its notes come to
-its Notes cell); **Cancel Editing** there drops it. Nothing of it is kept
-in the journal. Notes can be written here too: click the **Notes** cell
-of the one selected, or type on it (clicking the Notes cell of another one
-shows it in DayJournal but leaves this window in front). Clicking a
-checkbox only checks or unchecks it.
+in DayJournal's notes form (the notes written here for it show up there).
+Going to another one takes the one left as it was left: DayJournal sends
+its chart as it is, its notes, the texts drawn and its stop and target,
+and keeps what was drawn, to find it again. Its **Graph** column says
+which time frame its capture is of, and its **Notes** column has its
+notes. So you can move around and edit them freely, then check those to
+import and **Import Checked** (which takes the one still being edited as
+it is), or close the window; closing it puts DayJournal back as it was,
+with nothing of them kept in its journal. Notes can be written here too:
+click the **Notes** cell of the one selected, or type on it (clicking the
+Notes cell of another one shows it in DayJournal but leaves this window in
+front). Clicking a checkbox only checks or unchecks it. The **Setup**
+column has the setup each one gets: the one above the list, unless one is
+picked for it there (click its cell).
 
 A trade the roadbook has already says which one in the **RoadBook**
 column, and its **Notes** cell starts with its notes there. It can be
