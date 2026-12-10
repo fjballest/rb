@@ -489,8 +489,13 @@ class QuickBar(QWidget):
 		for tool, *_ in TOOLS:
 			a = bar.toolacts[tool]
 			tb.addAction(a)
+			b, home = tb.widgetForAction(a), bar.widgetForAction(a)
+			st = home.toolButtonStyle() if home is not None else Qt.ToolButtonStyle.ToolButtonIconOnly
+			if st == Qt.ToolButtonStyle.ToolButtonTextOnly and not a.icon().isNull():
+				st = Qt.ToolButtonStyle.ToolButtonIconOnly	# its icon, as the bar's
+			b.setToolButtonStyle(st)	# as the bar's buttons
 			if a.menu() is not None:
-				tb.widgetForAction(a).setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+				b.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 				a.menu().triggered.connect(self.picked)
 				self.menus.append(a.menu())
 		lay.addWidget(tb)
