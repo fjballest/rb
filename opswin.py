@@ -568,7 +568,8 @@ SERVER = applink.RB	# DayJournal sends the trades it picked here (link.py there)
 def serve(dwin):
 	"""answer DayJournal's requests (util/applink.py) for dwin: known (the
 	numbers of the trades that are those of items, and the roadbook open),
-	import (add the trades of items) and open (open a roadbook); the
+	import (add the trades of items), open (open a roadbook) and show (come to
+	the front); the
 	server, or None if another RoadBook listens"""
 	def answer(verb, args):
 		if verb == "known":
@@ -577,6 +578,12 @@ def serve(dwin):
 			return importops(dwin, args.get("items") or [], args.get("setup"), args.get("roadbook"))
 		if verb == "open":
 			return openroadbook(dwin, args.get("roadbook"))
+		if verb == "show":	# from DayJournal's helper in the menu bar (bgfeed.py there)
+			if dwin.isMinimized():
+				dwin.showNormal()
+			dwin.raise_()
+			dwin.activateWindow()
+			return None
 		if verb == "edited":	# done editing one of the import window in DayJournal
 			w = getattr(dwin, "opswin", None)
 			if w is None or not isValid(w) or not w.isVisible():

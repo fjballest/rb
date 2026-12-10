@@ -8,7 +8,8 @@
 #
 #	echo 'ping' | nc -U $TMPDIR/rb3		(the socket's path varies)
 #
-# Verbs DayJournal answers: goto. RoadBook's: known, import, open.
+# Verbs DayJournal answers: goto, show, data and news (the last from its
+# helper in the menu bar, bgfeed.py). RoadBook's: known, import, open, show.
 # Every app answers ping with ok.
 #
 import json

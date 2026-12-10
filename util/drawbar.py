@@ -514,7 +514,7 @@ def glyph(kind, color):
 	"circle", "rect", "text", "fib", "trade") and "detach"; also those of the apps'
 	buttons util/phosphor.py has ("clear", "ind", "new", "del", "edit", "find",
 	"graphics", "stats", "filter", "prev", "next", "more", "osview", "dup",
-	"journal"). Those util/phosphor.py has
+	"journal", "import", "captures", "data"). Those util/phosphor.py has
 	are its icons; the rest ("page", "strip", "trade") are drawn here."""
 	svg = phosphor.svg(kind, QColor(color).name())
 	if svg is not None:
