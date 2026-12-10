@@ -783,6 +783,18 @@ class DataWindow(QMainWindow):
 		import opswin
 		return opswin.dropped(self, paths)
 
+	def reopened(self):
+		"""the app made active, as by a click on its Dock icon: this window
+		to the front when no window of the app is shown (all minimized)"""
+		popup = Qt.WindowType.Popup
+		if any(w.isWindow() and w.isVisible() and not w.isMinimized() and (w.windowFlags() & popup) != popup
+				for w in QApplication.topLevelWidgets()):
+			return
+		if self.isMinimized() or not self.isVisible():
+			self.showNormal()
+		self.raise_()
+		self.activateWindow()
+
 	def openedfiles(self, paths):
 		"""files macOS asked to open (Open With, the Dock, the Share
 		menu's shortcut, util/fileopen.py): lists of trades of TradingView
