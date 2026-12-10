@@ -1095,6 +1095,30 @@ class DrawBar(QToolBar):
 		else:
 			savefib(name, levels, diagonal, from2, style)
 
+	def usepreset(self, kind, name):
+		"""a look (name) given to drawings of kind from their menu: the next
+		ones of kind are drawn with it too, until another, or the plain one,
+		is picked; the drawings selected are left as they are"""
+		if kind == "fib":
+			f = self.fibsets().get(name)
+			if f is None or name not in self.fibacts:
+				return
+			self.fibname = name
+			self.fibacts[name].setChecked(True)
+			v = self.view
+			v.fiblevels, v.fibdiagonal, v.fibfrom2, v.fibstyle = list(f["levels"]), f["diagonal"], f["from2"], fibstyle(f)
+			return
+		preset = self.shapesets(kind).get(name)
+		if preset is None or name not in self.shapeacts.get(kind, {}):
+			return
+		self.shapenames[kind] = name
+		self.shapeacts[kind][name].setChecked(True)
+		if kind == "rect":
+			self.rectname = name
+		self.view.presets[kind] = dict(preset)
+		if kind == "rect":
+			self.view.rectpreset = self.view.presets[kind]
+
 	def setshape(self, kind, name):
 		"""draw shapes of kind with the look name (Plain, built-in or saved);
 		the ones selected change to it"""
@@ -1208,8 +1232,8 @@ class DrawBar(QToolBar):
 				x.setChecked(all((list(it.levels), bool(it.diagonal), bool(it.from2)) ==
 					(list(f["levels"]), f["diagonal"], f["from2"]) and all(getattr(it, k) == v for k, v in st.items())
 					for it in items))
-				x.triggered.connect(lambda _=False, f=f, st=st:
-					self.view.applyfib(items, f["levels"], f["diagonal"], f["from2"], st))
+				x.triggered.connect(lambda _=False, f=f, st=st, n=name:
+					(self.view.applyfib(items, f["levels"], f["diagonal"], f["from2"], st), self.usepreset("fib", n)))
 				g.addAction(x)
 			return
 		if kind not in SHAPEKEYS:
@@ -1218,7 +1242,8 @@ class DrawBar(QToolBar):
 			x = m.addAction(name)
 			x.setCheckable(True)
 			x.setChecked(all(getattr(it, k, None) == v for it in items for k, v in preset.items()))
-			x.triggered.connect(lambda _=False, p=dict(preset): self.view.applypreset(items, p))
+			x.triggered.connect(lambda _=False, p=dict(preset), n=name:
+				(self.view.applypreset(items, p), self.usepreset(kind, n)))
 			g.addAction(x)
 		if m.isEmpty():
 			x = m.addAction(f"No saved {SHAPENAMES[kind].lower()}s: double click it to save its look")
