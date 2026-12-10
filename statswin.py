@@ -578,7 +578,8 @@ class TodayPanel(QWidget):
 		layout = QVBoxLayout(self)
 		if self.rb is None:
 			return
-		trades = self.rb.listedtrades()
+		trades = self.rb.listedtrades()	# those filtered, B/D/R toggles too
+		self.trades = trades
 		if not trades:
 			layout.addWidget(QLabel("No trades"))
 			layout.addStretch()

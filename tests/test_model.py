@@ -232,6 +232,18 @@ types["D"].setChecked(False)
 check(all(t.type != "D" for t in rb.listedtrades()) and len(rb.listedtrades()) <= n, "D off hides the demo trades")
 types["D"].setChecked(True)
 check(len(rb.listedtrades()) == n, "D on again shows them")
+rb.trades[0].type = "B"	# a backtest among them
+dw.changedata(rb)
+dw.stats()
+check(any(t.type == "B" for t in dw.today.trades), "Today counts the backtests")
+types["B"].setChecked(False)
+check(dw.today.trades and all(t.type != "B" for t in dw.today.trades),
+	"B off: Today's figures leave the backtests out")
+check(all(t.type != "B" for t in dw.statswindow.trades()), "and so do the stats")
+types["B"].setChecked(True)
+check(len(dw.today.trades) == n, "B on again counts them")
+dw.changedata(rb)
+check(dw.statswindow.rb is rb, "the stats window counts the roadbook opened")
 
 print("ALL OK" if ok else "FAILED", flush=True)
 os._exit(0 if ok else 1)	# as the app ends: PySide's clean up at exit can hang

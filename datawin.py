@@ -465,6 +465,7 @@ class DataWindow(QMainWindow):
 		self.updateinfo()
 		self.tradestbl.changedata(self.rb.listedtrades())
 		self.refreshcalendar()
+		self.updatetoday()	# Today's figures count the listed trades too
 		if self.statswindow:
 			self.statswindow.plotchanged()
 
@@ -934,6 +935,9 @@ class DataWindow(QMainWindow):
 				self.settingsdlg.refresh()
 			self.updatetoday()
 			self.refreshcalendar()
+			if self.statswindow:	# it counted the old roadbook's trades
+				self.statswindow.rb = r
+				self.statswindow.plotchanged()
 			if r.dir:
 				addrecent(r.dir)
 				self.menus.updaterecent()
