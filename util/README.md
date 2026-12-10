@@ -40,4 +40,6 @@ byte for byte. The apps import them as the package `util`
 | `winlayout.py` | the Window menu: tile, cascade and the windows shown |
 | `helpwin.py` | Help ▸ User Guide: `doc/MANUAL.md` shown and searched |
 | `tvops.py` | TradingView's lists of trades and orders |
+| `fileopen.py` | the files macOS asks the app to open (Open With, the Dock, the Share menu) |
+| `sharemenu.py` | the Share menu shortcuts that send images to the apps (as `bin/mkshare`) |
 | `check` | the check described above |
