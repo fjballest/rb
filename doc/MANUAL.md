@@ -261,6 +261,15 @@ only, it never unchecks any, and nothing is saved until you press OK. If you
 type an instrument, setup or feature that does not exist yet, it is added to
 the roadbook when you accept.
 
+On macOS a screenshot can start a new trade from other apps: Finder's
+**Open With ▸ RoadBook**, a drop on RoadBook's Dock icon, or **Share ▸
+RoadBook** in the Share menu (the one of a screenshot's thumbnail too). The
+trade form opens with the images as its graphics, read to fill it in as when
+they are dropped on it. A list of trades of TradingView opened that way is
+imported (see below). The Share menu entry is a shortcut made once with
+`bin/mkshare rb3 RoadBook` (Shortcuts asks to add it, and must allow
+running scripts in Settings ▸ Advanced).
+
 When you drop captures on the form, **Tags read** shows next to the notes
 the words read from them that name a feature of the setup, or one of its
 aka names, or look much like one (a misread `sin muro` for Sin Muros). The

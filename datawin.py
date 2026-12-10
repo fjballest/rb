@@ -782,6 +782,25 @@ class DataWindow(QMainWindow):
 		import opswin
 		return opswin.dropped(self, paths)
 
+	def openedfiles(self, paths):
+		"""files macOS asked to open (Open With, the Dock, the Share
+		menu's shortcut, util/fileopen.py): lists of trades of TradingView
+		are imported, images start a new trade with them as its graphs"""
+		if self.isMinimized():
+			self.showNormal()
+		self.raise_()
+		self.activateWindow()
+		rest = self.droppedops(paths) or []
+		exts = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
+		imgs = [p for p in rest if p.lower().endswith(exts)]
+		if not imgs:
+			return
+		if self.rb is None:
+			QMessageBox.warning(self, "New Trade", "Open a roadbook first to add a trade with "
+				+ ", ".join(os.path.basename(p) for p in imgs) + ".")
+			return
+		self.tradestbl.add_row(imgs)
+
 	def dragEnterEvent(self, ev):
 		from util import tvops
 		md = ev.mimeData()

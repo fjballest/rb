@@ -4,7 +4,8 @@ Copies of the generic scripts in `~/bin` that this project uses, so it
 builds, installs and releases by itself. The copies in `~/bin` are the
 canonical ones (manual pages in `~/man`: `man mkprj`, `man md2pdf`);
 refresh these with `cp ~/bin/mkprj ~/bin/releaseprj ~/bin/syncprj
-~/bin/md2pdf bin/`. They are the same in RoadBook (rb, `~/u/trade/pylg`)
+~/bin/md2pdf ~/bin/mkshare bin/`.
+They are the same in RoadBook (rb, `~/u/trade/pylg`)
 and DayJournal (dj, `~/u/trade/pyjou`).
 
 Each acts on the project given as `dir`, else the git repo holding the
@@ -56,6 +57,19 @@ numbers), page numbers at the foot, and the headings as its outline
 (bookmarks). Links to `x.md` go to `x.pdf`. It needs markdown-it-py,
 mdit-py-plugins and WeasyPrint (installed once with pip install --user)
 and the Pango library.
+
+## mkshare [-n] app [title]
+
+Put the app in the macOS Share menu (also the one of a screenshot's
+thumbnail): a shortcut named `title` (the app's name by default), shown in
+the Share Sheet, that copies the images or files shared to
+`$TMPDIR/share-app` and opens them with the app (`open -a`), as Open With
+does. It is signed with `shortcuts sign` and opened, so Shortcuts asks to
+add it; Shortcuts must allow running scripts (Settings ▸ Advanced). `-n`
+only writes `title.shortcut`, unsigned. The app must accept the files
+(CFBundleDocumentTypes in its spec, and the open events: util/fileopen.py).
+Made once per Mac: `bin/mkshare rb3 RoadBook`, `bin/mkshare dayjournal3
+DayJournal`.
 
 ## Examples
 

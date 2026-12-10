@@ -52,10 +52,19 @@ coll = COLLECT(
 VERSION = {}
 exec(open(os.path.join(SPECPATH, 'version.py')).read(), VERSION)
 VERSION = VERSION['VERSION']
+# images (and TradingView's lists of trades) open in it: Open With, a drop on the Dock icon and
+# the Share menu's shortcut (bin/mkshare); Alternate, so it is never the default
+DOCTYPES = [{
+    'CFBundleTypeName': 'Image',
+    'CFBundleTypeRole': 'Viewer',
+    'LSHandlerRank': 'Alternate',
+    'LSItemContentTypes': ['public.image', 'public.comma-separated-values-text'],
+}]
 app = BUNDLE(
     coll,
     name='rb3.app',
     icon='icon.icns',
     bundle_identifier=None,
     version=VERSION,	# what Finder's Get Info shows
+    info_plist={'CFBundleDocumentTypes': DOCTYPES},
 )

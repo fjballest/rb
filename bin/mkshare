@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+#
+# mkshare [-n] app [title]: put app in the Share menu of macOS.
+#
+# Makes a shortcut named title (app's name without .app, by default)
+# shown in the Share menu (Share Sheet) that takes the images and files
+# shared, copies them to $TMPDIR/share-<app> (what is shared may be gone
+# once the shortcut ends) and opens the copies with app (open -a), as
+# Open With does. The app must accept them: CFBundleDocumentTypes in its
+# Info.plist, and handling the open event (QFileOpenEvent in Qt).
+#
+# The shortcut is signed (shortcuts sign) and opened, so Shortcuts asks
+# to add it. With -n it is only written, unsigned, to ./title.shortcut.
+# Shortcuts must allow running scripts (Settings ▸ Advanced).
+# See mkshare(1).
+#
+import os
+import plistlib
+import subprocess
+import sys
+import tempfile
+
+SCRIPT = """d="${TMPDIR:-/tmp}/share-%(tag)s"
+mkdir -p "$d"
+fs=()
+for f in "$@"; do
+	n="$d/$(date +%%H%%M%%S)-${f:t}"
+	cp "$f" "$n" && fs+=("$n")
+done
+[ ${#fs[@]} -gt 0 ] && open -a %(app)s "${fs[@]}"
+"""
+
+def usage():
+	print("usage: mkshare [-n] app [title]", file=sys.stderr)
+	sys.exit(2)
+
+def workflow(app, tag):
+	inp = {"Value": {"Type": "ExtensionInput"},
+		"WFSerializationType": "WFTextTokenAttachment"}
+	run = {
+		"WFWorkflowActionIdentifier": "is.workflow.actions.runshellscript",
+		"WFWorkflowActionParameters": {
+			"Shell": "/bin/zsh",
+			"InputMode": "as arguments",
+			"Input": inp,
+			"Script": SCRIPT % {"app": "'" + app + "'", "tag": tag},
+		},
+	}
+	return {
+		"WFWorkflowClientVersion": "2302.0.4",
+		"WFWorkflowMinimumClientVersion": 900,
+		"WFWorkflowMinimumClientVersionString": "900",
+		"WFWorkflowIcon": {
+			"WFWorkflowIconStartColor": 4282601983,
+			"WFWorkflowIconGlyphNumber": 59511,
+		},
+		"WFWorkflowTypes": ["ActionExtension"],
+		"WFWorkflowInputContentItemClasses": [
+			"WFImageContentItem", "WFGenericFileContentItem"],
+		"WFWorkflowOutputContentItemClasses": [],
+		"WFWorkflowHasShortcutInputVariables": True,
+		"WFWorkflowImportQuestions": [],
+		"WFQuickActionSurfaces": [],
+		"WFWorkflowActions": [run],
+	}
+
+def main():
+	args = sys.argv[1:]
+	dry = False
+	if args and args[0] == "-n":
+		dry, args = True, args[1:]
+	if len(args) not in (1, 2) or args[0].startswith("-"):
+		usage()
+	app = args[0]
+	if app.endswith(".app"):
+		app = app[:-4]
+	app = os.path.basename(app)
+	title = args[1] if len(args) > 1 else app
+	tag = "".join(c for c in app if c.isalnum()) or "app"
+	data = plistlib.dumps(workflow(app, tag), fmt=plistlib.FMT_BINARY)
+	if dry:
+		out = title + ".shortcut"
+		with open(out, "wb") as f:
+			f.write(data)
+		print(out)
+		return
+	d = tempfile.mkdtemp(prefix="mkshare")
+	raw = os.path.join(d, "raw.shortcut")
+	out = os.path.join(d, title + ".shortcut")
+	with open(raw, "wb") as f:
+		f.write(data)
+	r = subprocess.run(["shortcuts", "sign", "-m", "anyone",
+		"-i", raw, "-o", out])
+	if r.returncode != 0:
+		sys.exit("mkshare: shortcuts sign failed")
+	subprocess.run(["open", out])
+	print(out)
+
+if __name__ == "__main__":
+	main()
