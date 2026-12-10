@@ -72,7 +72,7 @@ def main():
 		win.changedata(rb)
 	win.opsserver = opswin.serve(win)	# requests of DayJournal
 	from util.fileopen import Opener
-	win.opener = Opener(app, win.openedfiles)	# Open With, the Dock, the Share menu
+	win.opener = Opener(app, win.openedfiles, win.reopened)	# Open With, the Dock, the Share menu
 	code = app.exec()
 	# end at once (os._exit), with what is kept written: PySide's own clean
 	# up at exit deletes again widgets Qt had already deleted with their
