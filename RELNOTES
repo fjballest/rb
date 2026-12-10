@@ -1,0 +1,284 @@
+v4.0 2026-12-10
+	- Import Operations: CSVs dropped together are combined. TradingView's
+	  activity log gives the stop each trade was entered with, and
+	  Tradovate's Orders.csv its last bracket stop (Position History is read
+	  too). Trades with no stop get 20 points for NQ (alike for other
+	  instruments). Trade marks span 6 candles at least, so they are wider
+	  and easier to see. The FOMC conference is marked at 14:30.
+	- Share menu: images opened from other apps (Open With, the Dock icon,
+	  or the macOS Share menu through a shortcut made by bin/mkshare) are
+	  taken in.
+	- The B/D/R toggles filter Today's figures too, and the stats window
+	  follows the roadbook opened.
+	- A click on the Dock icon brings the RoadBook window back when none is
+	  shown.
+	- RoadBook comes to the front when asked by DayJournal's helper in the
+	  menu bar.
+	- Drawing on captures, as in DayJournal 4.0: lines, arrows, ellipses and
+	  rectangles are drawn with a click and then a second point (a drag
+	  still works), a double click extends them, and the right button drops
+	  them. Circle is now Ellipse. After each drawing the tool is Select
+	  again, Tab takes the last tool, and space shows the tools at the mouse
+	  with the bar's icons. A look picked for a drawing is the one of the
+	  next drawings of its kind. Undo of each image is kept while the app
+	  runs.
+	- New icons for Import, Capture, Captures and Data.
+v3.8.3 2026-12-09
+	- Import Operations reads Tradovate's Performance.csv as well as
+	  TradingView's paper trading. A Type box sets the type of the trades
+	  imported (demo for paper trading, real for Tradovate, by default).
+	  Trades of the nano Nasdaq (NNQ) use the charts and data of the micro
+	  (MNQ).
+	- Import Operations: clicking a trade opens it in DayJournal on one m1
+	  chart, to draw on it and write its notes. Going to another trade keeps
+	  the one left as it is. Notes written in RoadBook's Notes cell show in
+	  DayJournal's notes. Each trade has a Setup cell. Trades already in the
+	  roadbook can be edited again and updated. Import Checked takes the
+	  trade being edited too. Captures of imported trades enter the roadbook
+	  only when it is saved.
+	- Trade form: Type and Dir, Instrument and Setup, and Time In and Time
+	  Out share a row. Tags read is only as wide as its tags, with room kept
+	  for it from the start. Notes is always wide enough to type in, and the
+	  window grows wider if it has to.
+v3.4 2026-12-09
+	- Toolbar toggles B, D and R show or hide the backtest, demo and real
+	  trades (all on at start).
+	- Unsaved changes are only what differs from the roadbook last loaded or
+	  saved: editing a trade and leaving it as it was no longer counts. The
+	  unsaved changes dialog has Show Changes…, listing what is unsaved.
+	- New icons: on macOS, New, Open, Save and Backup use the system's
+	  icons, as DayJournal does; the rest use Phosphor duotone icons. The
+	  roadbooks' buttons show a notebook.
+	- Icons on the tables' buttons (New, Del, Edit, Find, Graphics, Stats,
+	  Filter) and the graphics window's (Prev, Next, More, OS View, Dup,
+	  Journal); they follow View ▸ Toolbar.
+	- The drawing bar's line style box shows only its line unless icons and
+	  text are shown.
+v3.2.3 2026-12-06
+	- File ▸ Settings (⌘,) is in the File menu on macOS, and the application
+	  menu's Preferences opens the same settings. Before, Qt took View ▸
+	  Setups for the Preferences, so that entry opened the setups.
+v3.2.2 2026-12-06
+	- File ▸ Settings (⌘,) is back in the File menu on macOS: Qt had moved
+	  it to the application menu. The application menu has Preferences too,
+	  opening the same settings.
+v3.2.1 2026-12-06
+	- Showing or hiding a statistic keeps its title where it was on the
+	  screen.
+	- The totals are two tables side by side (counts, and the other
+	  figures).
+	- The week and month curves are side by side.
+	- Long curves label a few points of their axis, the first and the last
+	  among them.
+v3.2 2026-12-06
+	- Filters are expressions: words, `key:[a, b]`, `!key:[...]`, `|`, `(
+	  )`, `since:yymmdd`, `until:yymmdd`, `#tag`, and `@name` for saved
+	  filters. Keys: instrument, setup, feature, tag, type, dir, result,
+	  day, hour.
+	- The filter window: drop-down lists where a click marks ✓ (must) or ✗
+	  (must not), with All ✓, All ✗ and Clear; it writes the expression, and
+	  the expression updates the lists. Filters can be saved by name.
+	- Trade types: a type column (D demo, R real, B backtest; old trades are
+	  D), editable in File ▸ Settings; the type's name works as a tag.
+	- A tags column at the end of the trades table; features, tags and #tags
+	  in the notes all count as tags when searching.
+	- Columns of every table can be moved (drag the title), hidden and shown
+	  (right click, or the small triangle where they are hidden), and are
+	  remembered.
+	- Statistics: one page of groups that collapse, expand and move by
+	  dragging, with zoom (shift + wheel). New: drawdown, profit factor,
+	  payoff, best/worst trade, longest runs, per direction, type and
+	  feature.
+	- Today shows the last day, week and month at a glance.
+	- The account moved to File ▸ Settings, with the trade types and saved
+	  filters.
+	- Trade Features and Feature Setups show only while their tab does;
+	  adding a trade keeps Today in front.
+	- Preferences are plain `name = value` files in ~/lib/roadbook.
+v2.20 2026-12-03
+	- **Save & Quit** in the unsaved-changes question (Save & Open, Save &
+	  Create when opening or creating another roadbook), and for unsaved
+	  drawings on the graphs. A save that fails says so and doesn't quit.
+	- Documents moved to `doc/`, with their PDFs rebuilt.
+v2.19 2026-11-30
+	- **Import Operations**:
+	  - From TradingView lists of trades or histories of orders, by file,
+	    drop, or sent by DayJournal.
+	  - Each trade can get DayJournal's multi-TF capture as its graph.
+	- **Trades sent by DayJournal**:
+	  - They come with their own setup and notes, ending in `(TV#n)`.
+	  - They get the features AutoFeatures finds in the notes and in the
+	    texts drawn on their charts.
+	  - They go to the roadbook open, and RoadBook tells DayJournal which
+	    one that is.
+	- **A stopped-out trade** keeps the target it missed as its TP, and the
+	  trade form no longer zeroes it.
+	- **Prices from DayJournal's candles**:
+	  - Trade prices can be inferred from them.
+	  - The Journal button sends the points out, to the stop and to the
+	    target.
+	- **Trade position drawing**.
+	- **Graphics window**: it scrolls and zooms like DayJournal's charts.
+	- **Docs**: PDFs with a table of contents and bookmarks.
+v2.9 2026-11-28
+	- The graphics window has a Journal button: DayJournal shows the day of
+	  the trade, zoomed on it, with lines at its entry and exit, in the
+	  journal with data of the trade's instrument (by its name or its other
+	  names). DayJournal is started if it is not running.
+	- Drawn icons for the drawing tools and the zoom buttons, and View ▸
+	  Toolbar to show them as icons, text or both.
+v2.8 2026-11-27
+	- **Dropped captures go to the Trash.** When you accept a trade,
+	  RoadBook copies the captures you dropped on it into the roadbook's
+	  graphs folder. Once a copy is written to disk and has the same bytes
+	  as the file you dropped, that file is moved to the Trash, so captures
+	  already kept don't pile up on the Desktop. If the check or the move
+	  fails, the file stays where it was and RoadBook tells you. **File ▸
+	  Move Dropped Captures to Trash** turns this off; it is on at first.
+	  Paths typed in the graphs box are never moved.
+v2.7.1 2026-11-24
+	- **The OCR reads the setup again.** A setup with no name in the
+	  roadbook matched every capture, so adding a trade from a capture left
+	  the setup empty. Blank names are now ignored, and when a capture names
+	  more than one setup the longest name wins (ICTIFVG, not IFVG).
+	- **Empty rows are dropped.** Setups, features, instruments and
+	  currencies with no name are removed when the roadbook is loaded or
+	  saved, and so are blank names in the setups of a feature.
+v2.7 2026-11-22
+	- **Help ▸ RoadBook User Guide (⌘?).** The user guide, with its
+	  pictures, in a window, with its sections and a search that lists the
+	  sections with the words and marks them. **Help ▸ Guide Topics** opens
+	  it at a section, and on macOS the Help menu's search lists the guide's
+	  sections under Help Topics.
+v2.6.1 2026-11-22
+	- **Fib levels show while drawing.** With **From 2**, the lines of a fib
+	  being drawn start at the first point, so you see the levels as you
+	  place the second and third points; once done they go from the second
+	  point to the third, as before.
+v2.6 2026-11-19
+	- **Instrument aka expressions.** The aka column of Instruments lists,
+	  split by `;`, expressions for other names of the instrument, compared
+	  ignoring case: `*X*` is a word that has X, `X*` one that starts with
+	  X, `*X` one that ends with X, and `X` the word X (a space also matches
+	  no space, so `GER 40*` matches GER40). For example `MNQ*;NQ*`.
+	- **Names are normalized.** A trade, a typed instrument or one read by
+	  the OCR that matches an aka gets the instrument's name: SPTRD becomes
+	  SP500 and MNQU2026 the NASDAQ.
+	- **The OCR uses them.** The instrument in a capture is told by the
+	  instruments' names and aka expressions, instead of a fixed list for
+	  the Nasdaq and the DAX. A NASDAQ, DAX or SP500 with no aka gets the
+	  usual expressions (SP500: SPTRD, ES and MES futures, S&P 500, US500).
+v2.4.1 2026-11-18
+	- **Fix: cross rates.** A currency whose pair has no euro, like SEK with
+	  GBPSEK, is converted through the other currency (crowns to pounds to
+	  euros). Pairs are read with or without a slash (EUR/USD).
+v2.5 2026-11-18
+	- **Update the rates.** The Currencies table has an Update button that
+	  sets the rates from the European Central Bank's daily euro reference
+	  rates, each as its pair says (EUR/USD dollars per euro, GBPSEK crowns
+	  per pound). Currencies the ECB has no rate for are left as they were.
+	  Recompute the euros of the trades afterwards to use them.
+v2.4 2026-11-18
+	- **Euros fixed.** Euros left empty in a trade were filled with lots ×
+	  points, leaving out the instrument's money per point ($2 a point for
+	  the micro Nasdaq) and its currency. They are now points × lots × money
+	  per point, converted to euros.
+	- **Recompute euros.** Edit ▸ Recompute Euros of Trade, and of Trades
+	  Listed (the filtered ones when filtering), set them again for trades
+	  entered before.
+
+	Its downloads were removed: v2.4.1 fixes the conversion of currencies
+	quoted against another one (GBPSEK).
+v2.3.1 2026-11-17
+	- **One tag per feature.** In Tags read, the words read like the same
+	  feature make a single tag, named by the reading most like it: Londont,
+	  Londdn and London are just London. Hover it to see the other readings.
+	- **Click to pick.** A click on a tag picks it, another click drops it;
+	  AutoFeatures takes the tags picked.
+v2.3 2026-11-17
+	- **Tags read from the captures.** When you drop captures on the trade
+	  form, a Tags read list next to the notes shows the words read from
+	  them that name a feature of the setup, one of its aka names, or look
+	  much like one (a misread "sin muro" for Sin Muros). Names shorter than
+	  five letters are suggested only when read as they are, so FVG is not
+	  taken for IFVG. Check the tags you want and AutoFeatures checks their
+	  features too. Tags are not saved with the trade.
+	- **Fix:** Out Δpts is no longer filled with "-None" when the stop was
+	  not read.
+v2.2.2 2026-11-17
+	- **Green and black icon.** The IFVG icon now has green up candles and
+	  black down candles, and no EMA.
+v2.2.1 2026-11-15
+	- **A cleaner icon.** The IFVG icon without its first two and last two
+	  candles, so what is left is bigger and reads better in the Dock.
+	- **Finder shows the version.** Get Info on the app shows its version,
+	  as About does.
+v2.2 2026-11-15
+	- **A new icon.** An IFVG drawn like the captures: price drops leaving a
+	  gap, closes back up through it, retests it and runs. Superseded by
+	  v2.2.1's cleaner version.
+v2.1 2026-11-15
+	- **OS View shows the drawings.** It opens a PNG of the image with the
+	  drawings shown on it, at the image's real size, instead of the bare
+	  image. With nothing drawn it opens the image itself.
+v2.0 2026-11-15
+	- **About shows the version.** Help ▸ About (on macOS, the application
+	  menu) names the release you have, here 2.0.
+	- **New numbering.** From now on fixes bump the third number (2.0.1) and
+	  new features the second (2.1).
+	- **Old downloads removed.** Releases before the first working build
+	  only shipped a program file that could not start; their downloads are
+	  gone, and their notes stay.
+v1.10 2026-11-15
+v1.9 2026-11-15
+v1.8 2026-11-15
+	- **Extend lines across the image.** A line's form has **Extend across
+	  the image**: a horizontal line runs edge to edge, a vertical one top
+	  to bottom, any other until it meets the edges. On an extended line,
+	  aligning the label Left or Right (Top or Bottom when vertical) puts it
+	  at that end, and the line stops before it.
+	- **Box side handles, and shift on corners.** A selected rectangle also
+	  has a handle on each side, to resize it one way only. Shift on a
+	  corner keeps it level or plumb, as with lines.
+	- **Copy and paste drawings.** C-c copies the selected drawings and C-v
+	  pastes them under the mouse.
+	- **Hide/Show replaces Cross.** The crosshair is always on. **Hide** (H
+	  on the image) hides all the drawings, and **Show** brings them back.
+	- **Edit a fib's levels with a double click**, and change a saved look
+	  or fib with **Edit…** in Edit Saved.
+	- **Edits show live.** The drawing follows each change in its form,
+	  colors and fib levels included. OK keeps the result as one undo step,
+	  and Cancel puts it back.
+	- **From 2 for fibs.** A new box in the fib form starts the lines at the
+	  second point, so they run from point 2 to point 3.
+	- **Right-click a drawing to pick a configuration.** The menu lists the
+	  fib sets, or the looks for rectangles, lines, arrows and circles. The
+	  current one is checked, and picking another changes the drawing to it
+	  (and others of its kind selected with it).
+	- The manual and design notes cover all of this.
+
+	Binaries: `rb-v1.8-macos`, `rb-v1.8-linux`, `rb-v1.8-windows`.
+v1.7 2026-11-15
+	- **Saved drawing presets.** When you define custom Fib levels, a
+	  rectangle, a line or a circle, you can give it a short name in **Save
+	  as**, and it shows up in that tool's menu next time.
+	- **Edit Saved…** in each of those menus lets you rename, remove and
+	  reorder the saved presets.
+	- **Clear in the Fib form** unchecks all the levels at once.
+	- **Reshape drawings by dragging their handles.** A drawing you select
+	  shows small squares: the two ends of a line or arrow, the corners of a
+	  rectangle or circle, and the two points and the right end of a Fib.
+	  Drag one to move just that point (with shift, a line's end stays level
+	  or plumb with the other). Undo puts it back.
+
+	Binaries: `rb-v1.7-macos`, `rb-v1.7-linux`, `rb-v1.7-windows`.
+v1.6 2026-11-09
+v1.5 2026-11-06
+v1.4 2026-11-06
+v1.3 2026-10-28
+v1.2 2026-10-25
+	drawing capabilities and fixes.
+v1.1.1 2026-10-23
+	huge changes & updates.
+v1.0 2026-10-18
+v0.0.7 2026-01-16

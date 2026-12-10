@@ -1,10 +1,24 @@
 #!/bin/bash
-# releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] notes.md [dir]
+# releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]
 #
-# make a GitHub release of a project: write the version to version.py, commit
-# and push it, run the release workflow, wait for it, check its downloads, and
-# set the release notes from notes.md, adding the paragraph about the
-# downloads when it is not there.
+# make a GitHub release of a project: write the version to version.py, put a
+# header line for the release on top of RELNOTES, commit and push them, run
+# the release workflow, wait for it, check its downloads, and set the release
+# notes, adding the paragraph about the downloads when it is not there.
+# The notes are notes.md when given, else those of RELNOTES since the last
+# release.
+#
+# RELNOTES, at the top of the project, is written as changes are made, most
+# recent first: each note indented by a tab (markdown, without the tab), under
+# a header line "vX.Y yyyy-mm-dd" for each release made. The notes above the
+# first header are those since the last release:
+#	<tab>- the newest change
+#	<tab>- an older one
+#	v4.0 2026-12-10
+#	<tab>- a change in 4.0
+# A release that failed after its header was written takes, when run again,
+# the notes under its own header. With notes.md, RELNOTES still gets the
+# header (when it exists).
 #	-n	dry run: only check that the release can be made, and say what it does
 #	-i	then install it here (macOS): mkprj, next to this script
 #	-s vOLD	the release fixes vOLD, which loses its downloads
@@ -22,7 +36,7 @@
 # (or tools/) dir, described by the README.md there.
 set -e
 
-usage() { echo "usage: $0 [-n] [-i] [-s vOLD] vX.Y[.Z] notes.md [dir]" >&2; exit 2; }
+usage() { echo "usage: $0 [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]" >&2; exit 2; }
 fail() { echo "releaseprj: $*" >&2; exit 1; }
 
 # options go anywhere, as in releaseprj vX.Y notes.md -i
@@ -37,16 +51,25 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-[ ${#args[@]} -ge 2 ] && [ ${#args[@]} -le 3 ] || usage
-tag=${args[0]} notes=${args[1]}
+# after the version, a file is the notes and a directory the project
+[ ${#args[@]} -ge 1 ] && [ ${#args[@]} -le 3 ] || usage
+tag=${args[0]} notes= dir=
+for a in "${args[@]:1}"; do
+	if [ -d "$a" ] && [ -z "$dir" ]; then
+		dir=$a
+	elif [ -f "$a" ] && [ -z "$notes" ]; then
+		[ -s "$a" ] || fail "no notes in $a"
+		notes=$(cd "$(dirname "$a")" && pwd)/$(basename "$a")
+	else
+		usage
+	fi
+done
 [[ $tag =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail "$tag is not a version like v2.6 or v2.6.1"
-[ -s "$notes" ] || fail "no notes in $notes"
-notes=$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")
 
 # the project
 here=$(cd "$(dirname "$0")" && pwd)
-if [ ${#args[@]} -eq 3 ]; then
-	cd "${args[2]}"
+if [ -n "$dir" ]; then
+	cd "$dir"
 elif git -C "$here" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 	cd "$here"
 fi
@@ -95,33 +118,74 @@ fi
 if [ -n "$old" ]; then
 	release "$old" >/dev/null 2>&1 || fail "$repo has no release $old"
 fi
+
+# the notes: RELNOTES since the last release (or under the header of this
+# one, when a release that failed wrote it), without their indent; exit 3
+# says that header is there already
+relnotes() {
+	awk -v tag="$tag" '
+	/^[^ \t]/ { if (n == 0 && !seen && $1 == tag) { seen = 1; next } exit }
+	{ sub(/^(\t|    )/, ""); l[n++] = $0 }
+	END {
+		while (n > 0 && l[n-1] ~ /^[ \t]*$/) n--
+		for (i = 0; i < n; i++) if (p || l[i] !~ /^[ \t]*$/) { p = 1; print l[i] }
+		if (seen) exit 3
+	}' RELNOTES
+}
+header= pending=
+if [ -f RELNOTES ]; then
+	header=y
+	pending=$(relnotes) || { [ $? -eq 3 ] || fail "cannot read RELNOTES"; header=; }
+fi
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+if [ -n "$notes" ]; then
+	cat "$notes" > "$tmp"
+elif [ -n "$pending" ]; then
+	printf '%s\n' "$pending" > "$tmp"
+else
+	fail "no notes: none in RELNOTES since the last release, and no notes.md"
+fi
 gh api "repos/$repo/actions/workflows/$workflow" -q .state >/dev/null ||
 	fail "$repo has no workflow $workflow on GitHub"
 
 if [ -n "$dry" ]; then
+	hline=
+	[ -z "$header" ] || hline="
+	put the line \"$tag $(date +%Y-%m-%d)\" on top of RELNOTES"
 	cat <<EOF
 dry run: the release can be made. It would:
-	write ${tag#v} to $versionfile, commit and push it to $repo $branch
+	write ${tag#v} to $versionfile$hline, commit and push them to $repo $branch
 	run $workflow for $tag and wait for $assets downloads ($prog-$tag-*)
-	set the notes of $tag from $notes
+	set the notes of $tag from ${notes:-RELNOTES}:
 EOF
+	sed 's/^/	| /' "$tmp"
 	[ -z "$old" ] || echo "	remove the downloads of $old"
 	[ -z "$install" ] || echo "	install $app here with $here/mkprj"
 	exit 0
 fi
 
-# the version About shows
+# the version About shows, and the release's line in RELNOTES
+files=()
 if [ "$versionfile" != - ]; then
 	cat > "$versionfile" <<EOF
 # the version of the release: the release workflow writes the one it
 # builds here; fixes bump the third number, new features the second
 VERSION = "${tag#v}"
 EOF
-	if ! git diff --quiet "$versionfile" 2>/dev/null || ! git ls-files --error-unmatch "$versionfile" >/dev/null 2>&1; then
-		git add "$versionfile"
-		git commit -q -m "${tag#v}" "$versionfile"
+	files+=("$versionfile")
+fi
+if [ -n "$header" ]; then
+	{ echo "$tag $(date +%Y-%m-%d)"; cat RELNOTES; } > RELNOTES.new
+	mv RELNOTES.new RELNOTES
+	files+=(RELNOTES)
+fi
+if [ ${#files[@]} -gt 0 ]; then
+	git add "${files[@]}"
+	if ! git diff --cached --quiet; then
+		git commit -q -m "release $tag"
 		git push -q origin "$branch"
-		echo "pushed version ${tag#v}"
+		echo "pushed release $tag: ${files[*]}"
 	fi
 fi
 
@@ -149,16 +213,14 @@ n=$(release "$tag" -q '.assets | length')
 [ "$n" -eq "$assets" ] || fail "release $tag has $n downloads, not $assets"
 
 # the notes, with the paragraph on what each download holds
-tmp=$(mktemp)
-cat "$notes" > "$tmp"
-if ! grep -q -- "-macos.zip" "$notes" && release "$tag" -q '.assets[].name' | grep -q -- "^$prog-$tag-macos.zip$"; then
+if ! grep -q -- "-macos.zip" "$tmp" &&
+	release "$tag" -q '.assets[].name' | grep -q -- "^$prog-$tag-macos.zip$"; then
 	cat >> "$tmp" <<EOF
 
 \`$prog-$tag-macos.zip\` holds the app ($app), \`$prog-$tag-linux.tar.gz\` and \`$prog-$tag-windows.zip\` a \`$prog\` folder with the program inside. On macOS the app is not signed: the first time, right click it and pick Open.
 EOF
 fi
 gh api -X PATCH "repos/$repo/releases/$(release "$tag" -q .id)" -F "body=@$tmp" >/dev/null
-rm -f "$tmp"
 echo "released https://github.com/$repo/releases/tag/$tag"
 
 # the release it fixes keeps its notes but not its downloads

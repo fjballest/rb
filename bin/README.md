@@ -26,12 +26,14 @@ Build the app and install it in /Applications in place of the old one
 (quitting it if running), and make its Dock icons open that one.
 `-b` only builds it (in `dist/`).
 
-## releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] notes.md [dir]
+## releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]
 
 Make a GitHub release from the default branch, clean and up to date:
-write the version to `version.py`, commit and push it, run the release
-workflow, wait for it, check its downloads, and set the release notes
-from `notes.md` (adding a paragraph on what each download holds).
+write the version to `version.py` and the release's header line on top
+of `RELNOTES`, commit and push them, run the release workflow, wait for
+it, check its downloads, and set the release notes (adding a paragraph on
+what each download holds). The notes are `notes.md` when given, else
+those of `RELNOTES` since the last release.
 
 - `-n` dry run: only check, and say what it would do
 - `-i` then install it here with mkprj
@@ -39,7 +41,17 @@ from `notes.md` (adding a paragraph on what each download holds).
 
 Fixes bump the third number, new features the second.
 
-## syncprj [-I] [-r vX.Y[.Z] notes.md [-s vOLD] [-n]] [dir]
+`RELNOTES`, at the top of the project, gets a note with each change, most
+recent first, indented by a tab (markdown without it). A header line
+`vX.Y yyyy-mm-dd` above each release's notes is written by releaseprj; the
+notes above the first one are those since the last release:
+
+	<tab>- The newest change.
+	<tab>- An older one.
+	v4.0 2026-12-10
+	<tab>- A change in 4.0.
+
+## syncprj [-I] [-r vX.Y[.Z] [notes.md] [-s vOLD] [-n]] [dir]
 
 Pull (rebasing local commits on top, keeping uncommitted changes), push
 what GitHub does not have, then build and install with mkprj.
@@ -74,8 +86,8 @@ DayJournal`.
 ## Examples
 
 	bin/syncprj				# up to date with GitHub, installed
-	bin/releaseprj -n v3.36 notes.md	# can it be released?
-	bin/syncprj -r v3.36 notes.md		# sync, release, install the release
+	bin/releaseprj -n v3.36			# can it be released? (shows the notes)
+	bin/syncprj -r v3.36			# sync, release, install the release
 	bin/md2pdf				# PDFs of every doc/*.md
 
 A file `guide` at the top of the project is for personal notes and quick
