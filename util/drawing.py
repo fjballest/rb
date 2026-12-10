@@ -6,9 +6,10 @@
 #
 import math
 
-from PySide6.QtCore import QLineF, QPointF, QRectF, Qt
+from PySide6.QtCore import QLineF, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
-	QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QRegion, QUndoCommand
+	QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QRegion, QUndoCommand,
+	QUndoStack
 )
 from PySide6.QtWidgets import (
 	QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsTextItem,
@@ -306,9 +307,9 @@ class LineShape(QGraphicsLineItem):
 		self.setgeom(QLineF(q, o) if i == 0 else QLineF(o, q))
 
 class CircleShape(QGraphicsEllipseItem):
-	"""a circle or ellipse, solid, dashed or dotted (dash), with a label
-	above, across or below it (valign), at its left, middle or right
-	(align). Double click calls edit(self)"""
+	"""an ellipse (a circle when both radii are the same), solid, dashed
+	or dotted (dash), with a label above, across or below it (valign), at
+	its left, middle or right (align). Double click calls edit(self)"""
 	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size")
 
 	def __init__(self, rect, color, width, dash="solid", label="", labelcolor=None, valign="above",
@@ -319,7 +320,7 @@ class CircleShape(QGraphicsEllipseItem):
 		self.width = width
 		self.dash, self.label, self.labelcolor, self.valign, self.align, self.size = (
 			dash, label, labelcolor, valign, align, size)
-		self.origin = rect.topLeft()
+		self.origin = rect.center()	# while drawing: its center
 		self.edit = None
 		self.setPen(mkpen(color, width, dash))
 		self.setFlags(FLAGS)
@@ -388,18 +389,29 @@ class CircleShape(QGraphicsEllipseItem):
 		return labeldict(self, {"kind": "circle", "rect": rct(self.mapRectToScene(self.rect())),
 			"color": self.color, "width": self.width})
 
-	def setend(self, p):
+	def setend(self, p, round_=False):
+		"""while drawing: the ellipse centered at origin that goes through
+		scene point p; a circle when round_"""
 		self.prepareGeometryChange()
-		self.setRect(QRectF(self.origin, self.mapFromScene(p)).normalized())
+		c = self.origin
+		d = self.mapFromScene(p) - c
+		if round_:
+			rx = ry = math.hypot(d.x(), d.y())
+		else:	# p at 45 degrees of it: (dx/rx)^2 + (dy/ry)^2 = 1
+			rx, ry = abs(d.x()) * math.sqrt(2), abs(d.y()) * math.sqrt(2)
+		self.setRect(QRectF(c.x() - rx, c.y() - ry, 2 * rx, 2 * ry))
 
 	def small(self):
 		r = self.rect()
 		return r.width() < 4 and r.height() < 4
 
-	# its corners, and the middle of its sides, can be dragged when it is
-	# selected (see handles)
+	# its center and the ends of its two radii, the one to the right and
+	# the one up, can be dragged when it is selected (see handles)
 	def handles(self):
-		return [self.mapToScene(c) for c in corners(self.rect()) + sides(self.rect())]
+		r = self.rect()
+		c = r.center()
+		return [self.mapToScene(c), self.mapToScene(QPointF(r.right(), c.y())),
+			self.mapToScene(QPointF(c.x(), r.top()))]
 
 	def geom(self):
 		return QRectF(self.rect())
@@ -407,13 +419,24 @@ class CircleShape(QGraphicsEllipseItem):
 	def setgeom(self, g):
 		self.prepareGeometryChange()
 		self.setRect(QRectF(g))
-		self.origin = g.topLeft()
+		self.origin = g.center()
 
 	def movehandle(self, i, p, start, straight=False):
-		"""move corner i (0 to 3) to scene point p, the opposite one staying
-		put; straight moves it only across or only up and down, as the mouse
-		goes most. Handles 4 to 7 move just the left, right, top or bottom side."""
-		self.setgeom(reshaped(start, i, self.mapFromScene(p), straight))
+		"""move handle i to scene point p: the center (0) moves it all; the
+		end of a radius (1, across; 2, up) changes that radius, and both of
+		them, as a circle, when straight"""
+		q = self.mapFromScene(p)
+		c = start.center()
+		rx, ry = start.width() / 2, start.height() / 2
+		if i == 0:
+			c = q
+		elif i == 1:
+			rx = abs(q.x() - c.x())
+			ry = rx if straight else ry
+		else:
+			ry = abs(q.y() - c.y())
+			rx = ry if straight else rx
+		self.setgeom(QRectF(c.x() - rx, c.y() - ry, 2 * rx, 2 * ry))
 
 # the rectangles in the menu of the Rect tool: their border, fill, middle line and label
 RECTSETS = {
@@ -1423,3 +1446,164 @@ class StyleCmd(QUndoCommand):
 	def undo(self):
 		for it, c, w in self.changes:
 			it.setstyle(c, w)
+
+# ---- the history of the drawings of each image ----
+
+def samedata(a, b):
+	"""whether drawings a and b, as saved, are the same, give or take a
+	pixel (they may have been moved to another chart and back)"""
+	def flat(x):
+		if isinstance(x, dict):
+			return [(k, flat(v)) for k, v in sorted(x.items())]
+		if isinstance(x, (list, tuple)):
+			return [flat(v) for v in x]
+		return x
+	def near(x, y):
+		if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+			return abs(x - y) <= 1.5
+		if isinstance(x, list) and isinstance(y, list):
+			return len(x) == len(y) and all(near(u, v) for u, v in zip(x, y))
+		if isinstance(x, tuple) and isinstance(y, tuple):
+			return len(x) == len(y) and all(near(u, v) for u, v in zip(x, y))
+		return x == y
+	return near(flat(a or {}), flat(b or {}))
+
+class History(QObject):
+	"""the undo and redo of the drawings of each image (key), for as long as
+	the app runs: showing another image, or the same one again (a chart
+	drawn again), keeps them. It looks like a QUndoStack: the commands of
+	the image shown go to a QUndoStack (live), and each state the drawings
+	go through is kept, as saved (snap(): see ImageView.canonical), so the
+	steps before the image was shown again are undone by putting back the
+	drawings of then (restore(data))"""
+	canUndoChanged = Signal(bool)
+	canRedoChanged = Signal(bool)
+	undoTextChanged = Signal(str)
+	redoTextChanged = Signal(str)
+	indexChanged = Signal(int)
+
+	def __init__(self, snap, restore, parent=None):
+		super().__init__(parent)
+		self.snap, self.restore = snap, restore
+		self.live = QUndoStack(self)
+		self.hists = {}		# key -> {"states": [data], "texts": [text of each step], "at": state shown}
+		self.key = None
+		self.base = 0	# the state the live stack starts at
+		self.depth = 0	# macros open
+		self.macro = ""
+
+	def hist(self):
+		h = self.hists.get(self.key)
+		if h is None:
+			h = self.hists[self.key] = {"states": [self.snap()], "texts": [], "at": 0}
+		return h
+
+	def start(self, key):
+		"""the image of key is shown, with its drawings: go on with its steps.
+		If they are not as they were (read again, as saved) that is one more step"""
+		self.live.clear()
+		self.depth = 0
+		if self.key is None:
+			self.hists.pop(None, None)
+		self.key = key
+		h = self.hists.get(key)
+		now = self.snap()
+		if h is None or key is None:
+			h = self.hists[key] = {"states": [now], "texts": [], "at": 0}
+		elif not samedata(h["states"][h["at"]], now):
+			self.cut(h)
+			h["states"].append(now)
+			h["texts"].append("Reload")
+			h["at"] += 1
+		self.base = h["at"]
+		self.changed()
+
+	def cut(self, h):
+		"""drop the steps that could be redone"""
+		del h["states"][h["at"] + 1:]
+		del h["texts"][h["at"]:]
+
+	def push(self, cmd):
+		self.live.push(cmd)
+		if self.depth == 0:
+			self.record(cmd.text())
+
+	def beginMacro(self, text):
+		if self.depth == 0:
+			self.macro = text
+		self.depth += 1
+		self.live.beginMacro(text)
+
+	def endMacro(self):
+		self.live.endMacro()
+		self.depth -= 1
+		if self.depth == 0:
+			self.record(self.macro)
+
+	def record(self, text):
+		h = self.hist()
+		h["at"] = self.base + self.live.index() - 1
+		self.cut(h)
+		h["states"].append(self.snap())
+		h["texts"].append(text)
+		h["at"] += 1
+		self.changed()
+
+	def jump(self, at):
+		"""show state at of the image, from what was kept"""
+		h = self.hist()
+		h["at"] = at
+		self.live.clear()
+		self.base = at
+		self.restore(h["states"][at])
+		self.changed()
+
+	def undo(self):
+		h = self.hist()
+		if self.live.canUndo():
+			self.live.undo()
+			h["at"] = self.base + self.live.index()
+			self.changed()
+		elif h["at"] > 0:
+			self.jump(h["at"] - 1)
+
+	def redo(self):
+		h = self.hist()
+		if self.live.canRedo():
+			self.live.redo()
+			h["at"] = self.base + self.live.index()
+			self.changed()
+		elif h["at"] < len(h["states"]) - 1:
+			self.jump(h["at"] + 1)
+
+	def clear(self):
+		"""forget the steps of the image shown"""
+		self.live.clear()
+		self.base = 0
+		self.hists[self.key] = {"states": [self.snap()], "texts": [], "at": 0}
+		self.changed()
+
+	def count(self):
+		return len(self.hist()["texts"])
+
+	def index(self):
+		return self.hist()["at"]
+
+	def canUndo(self):
+		return self.index() > 0
+
+	def canRedo(self):
+		return self.index() < self.count()
+
+	def undoText(self):
+		return self.hist()["texts"][self.index() - 1] if self.canUndo() else ""
+
+	def redoText(self):
+		return self.hist()["texts"][self.index()] if self.canRedo() else ""
+
+	def changed(self):
+		self.canUndoChanged.emit(self.canUndo())
+		self.canRedoChanged.emit(self.canRedo())
+		self.undoTextChanged.emit(self.undoText())
+		self.redoTextChanged.emit(self.redoText())
+		self.indexChanged.emit(self.index())

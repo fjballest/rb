@@ -10,15 +10,15 @@ import subprocess
 import sys
 import tempfile
 
-from PySide6.QtCore import QEvent, QMimeData, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QUndoStack
+from PySide6.QtCore import QEvent, QLineF, QMimeData, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
 	QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem, QGraphicsPixmapItem,
 	QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider
 )
 
 from util.drawing import (
-	DRAWVERSION, FIBSETS, AddCmd, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
+	DRAWVERSION, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
 	PropsCmd, RECTSETS, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
 )
 
@@ -60,6 +60,13 @@ class ImageView(QGraphicsView):
 		self.textsize = 16	# for text boxes, labels and fib levels
 		self.dash = "solid"
 		self.drawing = None		# the item being drawn
+		# lines, arrows, circles and rectangles are drawn in steps, as fibs:
+		# "drag" from the first point; "p2" when that was a click, following
+		# the mouse until a click at the second point; then "done" for a
+		# moment, unless it was a double click (which extends it)
+		self.drawstep = None
+		self.lasttool = None	# the tool of the last drawing: Tab takes it again
+		self.nomenu = False		# a right click dropped a drawing: no menu for it
 		# a fib is drawn in steps: "drag" from the first point, then "p2" when
 		# that was a click, then "right" for where the lines end
 		self.fibstep = None
@@ -73,6 +80,9 @@ class ImageView(QGraphicsView):
 		self.fibdone = QTimer(self, singleShot=True)	# a click ends it, unless it was a double click
 		self.fibdone.setInterval(QApplication.doubleClickInterval())
 		self.fibdone.timeout.connect(lambda: self.endfib(False))
+		self.shapedone = QTimer(self, singleShot=True)	# the same for the other shapes
+		self.shapedone.setInterval(QApplication.doubleClickInterval())
+		self.shapedone.timeout.connect(lambda: self.endshape(False))
 		self.viewport().setMouseTracking(True)	# fib steps follow the mouse with no button down
 		self.pressed = {}		# selected item -> its position when the mouse was pressed
 		self.reshaping = None	# (item, handle, its geometry before) while dragging a handle
@@ -89,7 +99,15 @@ class ImageView(QGraphicsView):
 		# drawings, to add them (see contextMenuEvent)
 		self.presetmenu = None
 		self.menunames = None	# set by the window: the names in the menu of a kind of shape
-		self.undo = QUndoStack(self)
+		# the undo of the drawings of each image, for as long as the app runs:
+		# drawings are kept there as saved, moved by canon, when set by the
+		# window: (tocanon, fromcanon), to keep them as on the whole chart
+		# when it is zoomed, say
+		self.canon = None
+		self.undo = History(self.canonical, self.restoreshapes, self)
+		# the space bar calls spacekey(global point) when set (the drawing
+		# bar: the tools at the mouse)
+		self.spacekey = None
 		self.undo.indexChanged.connect(self.undochanged)
 		self.loading = False
 		self.navkeys = NAVKEYS
@@ -129,16 +147,20 @@ class ImageView(QGraphicsView):
 		self.setdrawingsshown(self.hidden)
 
 	# ---- image ----
-	def setimage(self, path, drawing=None):
-		"""show the image at path with the drawing saved for it"""
+	def setimage(self, path, drawing=None, key=None):
+		"""show the image at path with the drawing saved for it; its undo
+		goes on from where it was, if it was shown before (key, else path)"""
 		self.scaler = None
 		self.commitedit()
 		self.loading = True
 		self.drawing = None
 		self.cross = None
 		self.fibstep = None
+		self.drawstep = None
 		self.fibdone.stop()
-		self.undo.clear()
+		self.shapedone.stop()
+		self.reshaping = None
+		self.pressed = {}
 		self.scene().clear()
 		self.pixitem = None
 		self.path = path
@@ -159,7 +181,30 @@ class ImageView(QGraphicsView):
 			self.fit(keep=True)
 		elif self.mode == "real":
 			self.resetTransform()
+		self.undo.start(key if key is not None else path)
 		self.loading = False
+
+	def canonical(self):
+		"""the drawings as saved, as the window keeps them (see canon)"""
+		d = self.drawingdata()
+		return self.canon[0](d) if self.canon is not None and d else d
+
+	def restoreshapes(self, data):
+		"""put back the drawings of data, from canonical, for undo"""
+		if self.canon is not None and data:
+			data = self.canon[1](data)
+		self.cancelfib()
+		self.commitedit()
+		self.scene().clearSelection()
+		self.reshaping = None
+		self.pressed = {}
+		for it in self.shapes():
+			self.scene().removeItem(it)
+		for d in (data or {}).get("shapes", []):
+			it = fromdict(d)
+			if it is not None:
+				self.additem(it)
+		self.viewport().update()
 
 	def commitedit(self):
 		"""end the editing of a text box, if any"""
@@ -444,6 +489,8 @@ class ImageView(QGraphicsView):
 	def settool(self, tool):
 		self.cancelfib()
 		self.tool = tool
+		if tool != "select":
+			self.lasttool = tool
 		if tool == "select":
 			self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
 		else:
@@ -498,8 +545,21 @@ class ImageView(QGraphicsView):
 			self.undo.push(PropsCmd(it, before, preset))
 		self.undo.endMacro()
 
+	def drawn(self):
+		"""a drawing was done: the select tool, so the next clicks don't draw
+		another (Tab takes the tool again)"""
+		t = self.tool
+		self.settool("select")
+		self.lasttool = t
+
 	def cancelfib(self):
-		"""drop a fib or a trade not finished"""
+		"""drop a drawing not finished: a fib, a trade or a shape drawn in steps"""
+		if self.drawstep is not None and self.drawing is not None:
+			self.shapedone.stop()
+			self.drawstep = None
+			self.scene().removeItem(self.drawing)
+			self.drawing = None
+			return
 		if isinstance(self.drawing, TradeShape):
 			self.scene().removeItem(self.drawing)
 			self.drawing = None
@@ -521,6 +581,33 @@ class ImageView(QGraphicsView):
 		if extend:
 			it.setright(self.sceneRect().right(), True)
 		self.undo.push(AddCmd(self.scene(), it))
+		self.drawn()
+
+	def endshape(self, extend):
+		"""a line, arrow, circle or rectangle is done; extend (a double click
+		on its second point) takes a line across the image, an arrow on to the
+		edge, and a rectangle to the right edge"""
+		self.shapedone.stop()
+		it, self.drawing, self.drawstep = self.drawing, None, None
+		if it is None:
+			return
+		if it.small():
+			self.scene().removeItem(it)
+			return
+		if extend and isinstance(it, LineShape) and it.kind == "line":
+			it.setprops({"extend": True})
+		elif extend and isinstance(it, LineShape):
+			l = it.line()
+			e = it.clipped(it.mapRectFromScene(self.sceneRect()))
+			ahead = [q for q in (e.p1(), e.p2()) if QPointF.dotProduct(q - l.p1(), l.p2() - l.p1()) > 0]
+			if ahead and QLineF(l.p1(), ahead[0]).length() > l.length():
+				it.setgeom(QLineF(l.p1(), ahead[0]))	# its head at the edge
+		elif extend and isinstance(it, RectShape):
+			r = it.rect()
+			r.setRight(it.mapFromScene(QPointF(self.sceneRect().right(), 0)).x())
+			it.setgeom(r.normalized())
+		self.undo.push(AddCmd(self.scene(), it))
+		self.drawn()
 
 	def fibpress(self, p):
 		"""a click while drawing a fib, at p"""
@@ -559,8 +646,10 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None:
 			self.scalepress(ev)
 			return
-		if isinstance(self.drawing, (FibShape, TradeShape)) and ev.button() == Qt.MouseButton.RightButton:
-			self.cancelfib()	# the right button drops the fib or trade being drawn
+		self.nomenu = False
+		if self.drawing is not None and ev.button() == Qt.MouseButton.RightButton:
+			self.cancelfib()	# the right button drops what is being drawn
+			self.nomenu = True	# and shows no menu
 			return
 		if self.pixitem is None or ev.button() != Qt.MouseButton.LeftButton:
 			super().mousePressEvent(ev)
@@ -568,6 +657,13 @@ class ImageView(QGraphicsView):
 		p = self.mapToScene(ev.position().toPoint())
 		if isinstance(self.drawing, FibShape):
 			self.fibpress(self.clamp(p))
+			return
+		if self.drawstep == "p2":	# the second point: done, unless this is the first click of a double one
+			self.drawto(ev)
+			self.drawstep = "done"
+			self.shapedone.start()
+			return
+		if self.drawstep == "done":
 			return
 		if isinstance(self.drawing, TradeShape):	# the stop, then the target
 			it = self.drawing
@@ -582,6 +678,7 @@ class ImageView(QGraphicsView):
 					self.scene().removeItem(it)
 				else:
 					self.undo.push(AddCmd(self.scene(), it))
+					self.drawn()
 			return
 		if self.tool != "select" and not self.sceneRect().contains(p):
 			return	# drawings go on the image
@@ -632,8 +729,10 @@ class ImageView(QGraphicsView):
 			it.new = True
 			self.additem(it)
 			it.startedit()
-			self.settool("select")
+			self.drawn()
 			return
+		if self.tool in ("line", "arrow", "circle", "rect"):
+			self.drawstep = "drag"
 		self.additem(self.drawing)
 
 	def mouseMoveEvent(self, ev):
@@ -1138,7 +1237,13 @@ class ImageView(QGraphicsView):
 			elif self.fibstep == "right" and not self.fibdone.isActive():
 				self.drawing.setright(p.x())
 			return
-		if isinstance(self.drawing, LineShape) and ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+		if self.drawstep == "done":
+			return	# clicked at its end
+		shift = bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+		if isinstance(self.drawing, CircleShape):
+			self.drawing.setend(p, shift)	# shift: a circle
+			return
+		if isinstance(self.drawing, LineShape) and shift:
 			a = self.drawing.mapToScene(self.drawing.line().p1())
 			if abs(p.x() - a.x()) >= abs(p.y() - a.y()):
 				p.setY(a.y())
@@ -1157,14 +1262,21 @@ class ImageView(QGraphicsView):
 				# dragged to the second point, or clicked the first one: then click the second
 				self.fibstep = "p2" if self.drawing.small() else "right"
 			return
-		if self.drawing is not None:
-			if not isinstance(self.drawing, PencilShape):
+		if self.drawstep is not None:
+			if self.drawstep == "drag":
 				self.drawto(ev)
+				if self.drawing.small():
+					self.drawstep = "p2"	# a click at the first point: then click the second one
+				else:
+					self.endshape(False)	# dragged to the second one
+			return
+		if self.drawing is not None:
 			it, self.drawing = self.drawing, None
 			if it.small():
 				self.scene().removeItem(it)
 			else:
 				self.undo.push(AddCmd(self.scene(), it))
+				self.drawn()
 			return
 		if self.reshaping is not None:
 			it, _, start = self.reshaping
@@ -1202,6 +1314,10 @@ class ImageView(QGraphicsView):
 			if self.fibstep == "right":
 				self.endfib(True)	# a double click on the second point: lines to the right edge
 			return
+		if self.drawstep is not None:
+			if self.drawstep == "done":
+				self.endshape(True)	# a double click on the second point: extended
+			return
 		at = ev.position().toPoint()
 		if self.tool != "select" or self.itemAt(at) not in (None, self.pixitem):
 			super().mouseDoubleClickEvent(ev)
@@ -1218,6 +1334,9 @@ class ImageView(QGraphicsView):
 		"""the right button on a drawing: a menu with the configurations of
 		its kind (the fib levels, the looks saved), to change it, and the
 		other ones of its kind selected, to the one picked"""
+		if self.nomenu:
+			self.nomenu = False
+			return
 		if self.drawing is not None or self.presetmenu is None:
 			return super().contextMenuEvent(ev)
 		shapes = set(self.shapes())
@@ -1326,7 +1445,25 @@ class ImageView(QGraphicsView):
 			return "paste"
 		return None
 
+	def tabkey(self):
+		"""Tab: the tool of the last drawing again, or select when drawing"""
+		if self.drawing is not None or self.scaler is not None:
+			return
+		if self.tool == "select" and self.lasttool:
+			self.settool(self.lasttool)
+		elif self.tool != "select":
+			t = self.tool
+			self.settool("select")
+			self.lasttool = t
+
 	def event(self, ev):
+		# Tab takes a tool, not the focus to the next widget
+		if (ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Tab
+				and ev.modifiers() == Qt.KeyboardModifier.NoModifier):
+			f = self.scene().focusItem()
+			if not (isinstance(f, TextShape) and f.editing()):
+				self.tabkey()
+				return True
 		# copy and paste of drawings come here before the window's shortcuts
 		if ev.type() == QEvent.Type.ShortcutOverride:
 			f = self.scene().focusItem()
@@ -1362,6 +1499,11 @@ class ImageView(QGraphicsView):
 			self.cancelfib()
 			self.scene().clearSelection()
 			self.settool("select")
+		elif k == Qt.Key.Key_Tab and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
+			self.tabkey()
+		elif k == Qt.Key.Key_Space and plain and self.spacekey is not None and self.drawing is None:
+			if not ev.isAutoRepeat():
+				self.spacekey(QCursor.pos())
 		elif k == Qt.Key.Key_H and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.togglehidden()
 		elif k in TOOLKEYS and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
@@ -1634,7 +1776,7 @@ class ShapeDialog(QDialog):
 
 	def __init__(self, it, parent=None):
 		super().__init__(parent)
-		self.setWindowTitle({"line": "Line", "arrow": "Arrow", "circle": "Circle"}.get(it.kind, "Drawing"))
+		self.setWindowTitle({"line": "Line", "arrow": "Arrow", "circle": "Ellipse"}.get(it.kind, "Drawing"))
 		form = QFormLayout(self)
 		self.color = ColorButton(it.color, "Color", self)
 		form.addRow("Color:", self.color)
@@ -1677,7 +1819,7 @@ class ShapeDialog(QDialog):
 					"at its left, in its middle, or at its right, past its end")
 			self.extend.toggled.connect(relabel)
 			relabel(it.extend)
-		namerow(self, form, {"line": "Line", "arrow": "Arrow", "circle": "Circle"}.get(it.kind, "Line"), {"Plain"})
+		namerow(self, form, {"line": "Line", "arrow": "Arrow", "circle": "Ellipse"}.get(it.kind, "Line"), {"Plain"})
 		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
 		bb.accepted.connect(self.accept)
 		bb.rejected.connect(self.reject)

@@ -486,7 +486,9 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
 - `drawing.py` has the shapes (`LineShape` for lines and arrows,
   `PencilShape`, `CircleShape`, `RectShape`, `TextShape`, `FibShape`), the fib level sets (`FIBSETS`), their JSON form (`todict`,
   `fromdict`) and the undo commands (`AddCmd`, `DeleteCmd`, `MoveCmd`,
-  `GeomCmd`, `TextCmd`, `StyleCmd`). Lines, circles, rectangles and fibs
+  `GeomCmd`, `TextCmd`, `StyleCmd`), run by `History`, the undo of each
+  image for as long as the app runs (showing another one and back keeps
+  it). Lines, ellipses, rectangles and fibs
   have handles (`handles`, `movehandle`, `geom`, `setgeom`): the view draws
   them on the ones selected and dragging one reshapes it. A line with
   `extend` is drawn across the image (`drawn`), keeping its two points; a

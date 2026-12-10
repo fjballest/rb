@@ -5,8 +5,8 @@
 import json
 import math
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
 	QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
@@ -23,13 +23,20 @@ COLORS = (("Red", "#e53935"), ("Green", "#2e7d32"), ("Blue", "#1e63d6"), ("Orang
 WIDTHS = (1.0, 2.0, 3.0, 5.0, 8.0)
 TEXTSIZES = (10, 12, 14, 16, 18, 22, 28, 36)
 TOOLS = (
-	("select", "Select", "S", "select, move and delete drawings; drag the image to move around"),
+	("select", "Select", "S", "select, move and delete drawings; drag the image to move around. After each "
+		"drawing the tool is Select again: Tab takes the last tool again, and space shows the tools at the mouse"),
 	("pencil", "Pencil", "P", "draw free hand"),
-	("line", "Line", "L", "draw a line; shift keeps it horizontal or vertical"),
-	("arrow", "Arrow", "A", "draw an arrow; shift keeps it horizontal or vertical"),
-	("circle", "Circle", "C", "draw a circle or ellipse"),
-	("rect", "Rect", "R", "draw a rectangle; double click one for its fill, middle line and label. "
-		"The menu picks a kind of rectangle (BRK, FVG...)"),
+	("line", "Line", "L", "draw a line: click its first point, then its second one (or drag from one to the "
+		"other); double click the second one to take it across the image; shift keeps it horizontal or "
+		"vertical, and the right button drops it"),
+	("arrow", "Arrow", "A", "draw an arrow: click where it starts, then where it points (or drag); double "
+		"click there to take it on to the edge; shift keeps it horizontal or vertical, the right button drops it"),
+	("circle", "Ellipse", "C", "draw an ellipse: click its center, then any point of its edge (or drag); "
+		"shift makes it a circle, and the right button drops it. Selected, drag its center or the end of "
+		"a radius"),
+	("rect", "Rect", "R", "draw a rectangle: click a corner, then the opposite one (or drag); double click "
+		"there to take it to the right edge; the right button drops it. Double click one for its fill, "
+		"middle line and label. The menu picks a kind of rectangle (BRK, FVG...)"),
 	("text", "Text", "T", "write a text box; double click one to edit it"),
 	("fib", "Fib", "F", "draw Fibonacci levels: from the first point (1) to the second (0), then click "
 		"where the lines end, or double click on the second point to take them to the right edge; "
@@ -104,7 +111,7 @@ SHAPEKEYS = {
 	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
 	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
 }
-SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Circle", "fib": "Fib"}
+SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Ellipse", "fib": "Fib"}
 
 def savedkey(kind):
 	return "savedfibs" if kind == "fib" else f"saved{kind}s"
@@ -464,6 +471,61 @@ class FloatBar(QWidget):
 		ev.ignore()
 		self.bar.attach()
 
+class QuickBar(QWidget):
+	"""the tools of the drawing bar, with their menus, at the mouse, for a
+	moment (the space bar on the image): it goes once one is picked, a
+	look from a menu too, or with a click elsewhere, Esc or space"""
+	def __init__(self, bar, at):
+		super().__init__(bar.window(), Qt.WindowType.Popup)
+		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+		self.bar = bar
+		lay = QHBoxLayout(self)
+		lay.setContentsMargins(2, 2, 2, 2)
+		lay.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+		tb = self.tools = QToolBar(self)
+		tb.setIconSize(bar.iconSize())
+		tb.setToolButtonStyle(bar.toolButtonStyle())
+		self.menus = []
+		for tool, *_ in TOOLS:
+			a = bar.toolacts[tool]
+			tb.addAction(a)
+			if a.menu() is not None:
+				tb.widgetForAction(a).setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+				a.menu().triggered.connect(self.picked)
+				self.menus.append(a.menu())
+		lay.addWidget(tb)
+		bar.view.toolchanged.connect(self.picked)
+		self.adjustSize()
+		r = QGuiApplication.screenAt(at).availableGeometry() if QGuiApplication.screenAt(at) else None
+		p = at - QPoint(self.width() // 2, self.height() // 2)
+		if r is not None:
+			p.setX(max(r.left(), min(p.x(), r.right() - self.width())))
+			p.setY(max(r.top(), min(p.y(), r.bottom() - self.height())))
+		self.move(p)
+
+	def picked(self, *_):
+		self.close()
+
+	def closeEvent(self, ev):
+		for m in self.menus:
+			try:
+				m.triggered.disconnect(self.picked)
+			except (RuntimeError, TypeError):
+				pass
+		try:
+			self.bar.view.toolchanged.disconnect(self.picked)
+		except (RuntimeError, TypeError):
+			pass
+		if self.bar.quickbar is self:
+			self.bar.quickbar = None
+		super().closeEvent(ev)
+
+	def keyPressEvent(self, ev):
+		if ev.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
+			self.close()
+			return
+		super().keyPressEvent(ev)
+
 def rectswatch(d):
 	"""an icon for the rectangle preset d: its fill and border"""
 	pm = QPixmap(16, 12)
@@ -744,6 +806,8 @@ class DrawBar(QToolBar):
 			self.mkshapemenu(kind)
 		view.shapesaved.connect(self.shapesaved)
 		view.toolchanged.connect(self.toolchanged)
+		self.quickbar = None	# the tools at the mouse, while shown (see quick)
+		view.spacekey = self.quick
 		self.addSeparator()
 		self.colorbtn = QToolButton(self)
 		self.colorbtn.setToolTip("the color for drawing, and for what is selected")
@@ -1240,6 +1304,14 @@ class DrawBar(QToolBar):
 			it.setstyle(c0, w)
 		if c:
 			self.setcolor(c)
+
+	def quick(self, at):
+		"""show the tools at global point at (the space bar on the image), for
+		one pick; the bar itself stays as it is"""
+		if self.quickbar is not None:
+			self.quickbar.close()
+		self.quickbar = QuickBar(self, at)
+		self.quickbar.show()
 
 	def toolchanged(self, tool):
 		a = self.toolacts.get(tool)
