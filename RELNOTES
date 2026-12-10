@@ -1,3 +1,5 @@
+	- doc/coderules.md: coding rules after The Practice of Programming,
+	  read by Claude through CLAUDE.md.
 v4.0 2026-12-10
 	- Import Operations: CSVs dropped together are combined. TradingView's
 	  activity log gives the stop each trade was entered with, and
