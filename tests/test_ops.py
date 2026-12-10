@@ -82,7 +82,7 @@ rb.load(R)
 check(rb.findInstrument("MNQZ2026") is not None, "the new roadbook knows the micro Nasdaq: " + str(rb.instrumentname("MNQZ2026")))
 t = tvops.totrade(ops[1], rb, "ICT")
 check((t.instrument, t.setup, t.datein, t.timein, t.timeout, t.dir, t.lots, t.out, t.tp, t.stop, t.euros) ==
-	(rb.instrumentname("MNQ"), "ICT", date(2026, 11, 30), tm(8, 0), tm(8, 43), data.Dir.Short, 2, 66.25, 66.25, 0.0, 238.71),
+	(rb.instrumentname("MNQ"), "ICT", date(2026, 11, 30), tm(8, 0), tm(8, 43), data.Dir.Short, 2, 66.25, 66.25, 20.0, 238.71),
 	"a trade made of one: " + str(t))
 check((t.pricein, t.priceout, t.pricetp, t.pricestop) == (27156.75, 27090.5, 27090.5, None), "with its prices")
 t3 = tvops.totrade(ops[2], rb)
@@ -210,7 +210,8 @@ ors, bad = tvops.read(OR)
 check(len(ors) == 1 and (ors[0].price, ors[0].exitprice, ors[0].stop, ors[0].target) == (26512, 26516.5, 26515.5, 26664.75),
 	"its trade, with its stop and target")
 t = tvops.totrade(ors[0], rb)
-check((t.pricestop, t.pricetp, t.tp, t.stop) == (26515.5, 26664.75, 4.5, 0.0), "made a trade with them")
+check((t.pricestop, t.pricetp, t.tp, t.stop) == (26515.5, 26664.75, 4.5, 20.0),
+	"made a trade with them (its stop moved past the entry: the usual one)")
 check(t.type == "D" and t.notes == "(TV#1)", "paper trading is demo: " + t.type)
 # Tradovate's Performance.csv: a row per trade, a short one sold first, money as $(1.40)
 TD = os.path.join(D, "Performance.csv")
@@ -234,6 +235,56 @@ check(tvops.totrade(tvops.fromdict(tvops.todict(tds[1])), rb).type == "R"
 	and tvops.totrade(tvops.fromdict(dict(tvops.todict(tds[1]), type="D")), rb).type == "D"
 	and tvops.fromdict({k: v for k, v in tvops.todict(ors[0]).items() if k not in ("source", "type")}).ttype() == "D",
 	"its type goes to RoadBook as sent, or by its source")
+# files dropped together: the activity log gives TradingView's stops as
+# the trades were entered; Orders.csv gives Tradovate's, the last ones
+OP2 = os.path.join(D, "ops2.csv")
+with open(OP2, "w", encoding="utf-8") as f:
+	f.write("Símbolo,Número de operación,Tipo,Fecha y hora,Núm. de orden,Señal,Precio,Tamaño (cant.),"
+		"Tamaño de la posición (valor),PyG netas EUR,Rentabilidad %,Comisión EUR,PyG acumuladas EUR,PyG acumuladas %\n"
+		'CME_MINI:MNQZ2026,4,Salida en largo,"10 dic 2026, 07:54",3919110171,3919110171,26635.5,2,1,336.84,0.35,4,1,1\n'
+		'CME_MINI:MNQZ2026,4,Entrada en largo,"10 dic 2026, 07:31",3919109305,3919109305,26542.75,2,1,336.84,0.35,4,1,1\n')
+ACT = os.path.join(D, "activity.csv")
+with open(ACT, "w", encoding="utf-8") as f:
+	f.write("Hora,Тexto\n"	# with a Cyrillic T, as TradingView writes it
+		"2026-12-10 07:54:08,Order 3919110171 for symbol CME_MINI:MNQZ2026 has been executed at price 26635.50 for 2 units\n"
+		"2026-12-10 07:53:55,Modify position for symbol CME_MINI:MNQZ2026 with SL 26611.00 and TP 26634.50\n"
+		"2026-12-10 07:31:58,Modify position for symbol CME_MINI:MNQZ2026 with SL 26507.25 and TP 26637.25\n"
+		"2026-12-10 07:31:48,Modify position for symbol CME_MINI:MNQZ2026 with SL 26507.25\n"
+		"2026-12-10 07:31:41,Order 3919109305 for symbol CME_MINI:MNQZ2026 has been executed at price 26542.75 for 2 units\n"
+		"2026-12-10 07:24:26,Modify position for symbol CME_MINI:MNQZ2026 with SL 26545.00 and TP 26637.50\n")
+PH = os.path.join(D, "Position History.csv")
+with open(PH, "w", encoding="utf-8") as f:
+	f.write("Position ID,Timestamp,Trade Date,Net Pos,Net Price,Bought,Avg. Buy,Sold,Avg. Sell,Account,Contract,Product,"
+		"Product Description,_priceFormat,_priceFormatType,_tickSize,Pair ID,Buy Fill ID,Sell Fill ID,Paired Qty,"
+		"Buy Price,Sell Price,P/L,Currency,Bought Timestamp,Sold Timestamp\n"
+		"1,12/09/2026 08:28:39,2026-12-09,0,,1,26482.00,1,26502.00,2,NNQZ6,NNQ,x,-2,0,0.5,3,4,5,1,26482.00,26502.00,4.00,"
+		"USD,12/09/2026 08:27:00,12/09/2026 08:28:39\n")
+TO = os.path.join(D, "Orders.csv")
+with open(TO, "w", encoding="utf-8") as f:
+	f.write("orderId,Account,Order ID,B/S,Contract,Product,Product Description,avgPrice,filledQty,Fill Time,lastCommandId,"
+		"Status,_priceFormat,_priceFormatType,_tickSize,spreadDefinitionId,Version ID,Timestamp,Date,Quantity,Text,Type,"
+		"Limit Price,Stop Price,decimalLimit,decimalStop,Filled Qty,Avg Fill Price,decimalFillAvg,Venue,Notional Value,Currency\n"
+		'1,2,1, Buy,NNQZ6,NNQ,x,26482.0,1,12/09/2026 08:27:00,1, Filled,-2,0,0.5,,1,12/09/2026 08:27:00,12/9/26,1,'
+		'multibracket, Market,,,,,1,26482.00,26482.0,,"5,296.40",USD\n'
+		'2,2,2, Sell,NNQZ6,NNQ,x,26502.0,1,12/09/2026 08:28:39,3, Filled,-2,0,0.5,,3,12/09/2026 08:27:00,12/9/26,1,'
+		'multibracket, Limit,26502.00,,26502.0,,1,26502.00,26502.0,,"5,300.40",USD\n'
+		'4,2,4, Sell,NNQZ6,NNQ,x,,,,5, Canceled,-2,0,0.5,,5,12/09/2026 08:27:30,12/9/26,1,'
+		'multibracket, Stop,,26469.50,,26469.5,,,,,,USD\n')
+check([tvops.kind(p) for p in (ACT, PH, TO)] == ["activity", "tradovate", "tdvorders"], "the files that add to the others told")
+check(tvops.groups([ACT, TO, PH, OP2]) == [[OP2, ACT], [PH, TO]] and tvops.groups([ACT]) == [],
+	"grouped by where they came from, the list of trades first; none without one")
+a, bad, used = tvops.readall([OP2, ACT])
+check(len(a) == 1 and (a[0].stop, a[0].target, a[0].stopfrom) == (26507.25, 26637.25, "first") and used == [OP2, ACT],
+	"the stop of the activity log is the first after the entry, not the one it was moved to: " + str(a))
+t = tvops.totrade(a[0], rb)
+check((t.stop, t.pricestop, t.notes) == (35.5, 26507.25, "(TV#4)"), "made a trade with it")
+h, bad, _ = tvops.readall([PH, TO])
+check(len(h) == 1 and (h[0].dir, h[0].price, h[0].exitprice, h[0].pnl, h[0].stop, h[0].target, h[0].stopfrom) ==
+	(1, 26482, 26502, 4.0, 26469.5, 26502, "last"), "Position History read, with the stop of Orders.csv: " + str(h))
+t = tvops.totrade(h[0], rb)
+check((t.stop, t.notes) == (12.5, "(TDV#1, last stop)"), "its trade says the stop may have moved: " + t.notes)
+check(tvops.totrade(tvops.read(PH)[0][0], rb).stop == 20 and tvops.defstop("ESZ6") == 5
+	and tvops.defstop("FX:EURUSD", 1.1) == 0.00083, "no stop known: 20 points for the Nasdaq, alike for others")
 from PySide6.QtGui import QImage, QColor
 cap = os.path.join(D, "cap.png")
 img = QImage(330, 115, QImage.Format.Format_RGB32); img.fill(QColor("white")); img.save(cap)

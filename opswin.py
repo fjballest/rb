@@ -1,11 +1,12 @@
 #
 # File ▸ Import Operations…: the trades of a TradingView list of trades
-# or Tradovate's Performance.csv (tvops.py), to step through and pick those
-# to import. Each one gone to is shown in DayJournal's multi-TF view, up to
-# its exit, to be edited there: drawn on, its stop and target moved, its
-# notes written; DayJournal's Done Editing sends back the capture of its
-# pane (m1, or the one picked) and its notes ("edited", see serve), and it
-# is checked here. The ones checked are added to the roadbook, each with
+# or Tradovate's Performance.csv or Position History.csv (tvops.py), with
+# the stops of the activity log or Orders.csv dropped with it
+# (tvops.readall), to step through and pick those to import. Each one gone
+# to is shown in DayJournal on its m1 chart, up to its exit, to be edited
+# there: drawn on, its stop and target moved, its notes written; going to
+# another one sends back the capture of its pane and its notes ("edited",
+# see serve). The ones checked are added to the roadbook, each with
 # that capture as its graph (or one of its m1 pane made then, when it
 # wasn't edited) and its notes.
 #
@@ -54,18 +55,22 @@ class SetupDelegate(QStyledItemDelegate):
 class OpsWindow(QDialog):
 	def __init__(self, dwin, path, ops, bad=None):
 		super().__init__(dwin)
+		paths = path if isinstance(path, list) else [path]	# the list of trades, and those adding to it
+		path = paths[0]
 		self.dwin, self.ops, self.path = dwin, ops, path
 		self.notes = {}		# {number: notes} written here or in DayJournal
 		self.setups = {}	# {number: setup} picked for each one (else the one above the list)
 		self.editing = False	# whether DayJournal was asked to edit them
 		self.edited = {}	# {number: what DayJournal sent when done editing it}
-		self.setWindowTitle(f"Import Operations — {os.path.basename(path)}")
+		names = " + ".join(os.path.basename(p) for p in paths)
+		self.setWindowTitle(f"Import Operations — {names}")
 		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 		self.resize(980, 620)
 		top = QVBoxLayout(self)
-		info = QLabel(f"{len(ops)} trades in {os.path.basename(path)}" + (f" ({len(bad)} rows left out)" if bad else "")
-			+ ". Going to one shows it in DayJournal, to draw on it and write its notes there: its Done Editing "
-			"checks it here, with a capture of its pane and its notes. Notes can be written here too (double "
+		info = QLabel(f"{len(ops)} trades in {names}" + (f" ({len(bad)} rows left out)" if bad else "")
+			+ stopsinfo(ops)
+			+ ". Going to one shows it in DayJournal, to draw on it and write its notes there; going to "
+			"another one brings here a capture of its pane and its notes. Notes can be written here too (double "
 			"click). Check those to import (Space) and Import Checked adds them.")
 		info.setWordWrap(True)
 		top.addWidget(info)
@@ -499,41 +504,62 @@ def importops(dwin, items, setup=None, roadbook=None):
 			+ ("" if saved else ": Save to keep them"), 10000)
 	return {"added": added, "known": known, "saved": saved}
 
+def stopsinfo(ops):
+	"""what the import window says of where the stops of ops came from"""
+	first = sum(o.stopfrom == "first" for o in ops)
+	last = sum(o.stopfrom == "last" for o in ops)
+	return ((f"; {first} with the stop they were entered with" if first else "")
+		+ (f"; {last} with their last stop, maybe moved" if last else ""))
+
 def importoperations(dwin):
-	"""File ▸ Import Operations…: ask for the CSV and open the window to pick its trades"""
+	"""File ▸ Import Operations…: ask for the CSVs (a list of trades, maybe
+	with others adding to it: see tvops.readall) and open the window to pick its trades"""
 	from PySide6.QtWidgets import QFileDialog
 	if dwin.rb is None:
 		return None
-	path, _ = QFileDialog.getOpenFileName(dwin, "Import Operations", os.path.expanduser("~/Downloads"),
-		"TradingView list of trades, Tradovate trades (*.csv);;All files (*)")
-	if not path:
+	paths, _ = QFileDialog.getOpenFileNames(dwin, "Import Operations", os.path.expanduser("~/Downloads"),
+		"TradingView list of trades and activity log, Tradovate trades and orders (*.csv);;All files (*)")
+	if not paths:
 		return None
-	return openoperations(dwin, path)
+	w = None
+	for g in groups(dwin, paths):
+		w = openoperations(dwin, g)
+	return w
+
+def groups(dwin, paths):
+	"""the groups of files of paths (tvops.groups), telling of those left out"""
+	gs = tvops.groups(paths)
+	if paths and not gs:
+		QMessageBox.information(dwin, "Import Operations", "No list of trades in "
+			+ ", ".join(os.path.basename(p) for p in paths)
+			+ ". An activity log or an Orders.csv only adds the stops of the trades of one: drop them together.")
+	return gs
 
 def openoperations(dwin, path):
+	"""the window of the trades of the CSV at path, or of a group of them (tvops.readall)"""
+	paths = path if isinstance(path, list) else [path]
 	try:
-		ops, bad = tvops.read(path)
+		ops, bad, _ = tvops.readall(paths)
 	except (OSError, ValueError, UnicodeDecodeError) as e:
-		QMessageBox.warning(dwin, "Import Operations", f"Can't read {os.path.basename(path)}: {e}")
+		QMessageBox.warning(dwin, "Import Operations", f"Can't read {os.path.basename(paths[0])}: {e}")
 		return None
 	if not ops:
-		QMessageBox.information(dwin, "Import Operations", f"No trades in {os.path.basename(path)}.")
+		QMessageBox.information(dwin, "Import Operations", f"No trades in {os.path.basename(paths[0])}.")
 		return None
-	w = OpsWindow(dwin, path, ops, bad)
+	w = OpsWindow(dwin, paths, ops, bad)
 	w.show()
 	dwin.opswin = w
 	return w
 
 def dropped(dwin, paths):
-	"""open the lists of trades among paths, dropped on the window: the
-	paths that are not one"""
-	rest = []
-	for p in paths:
-		if tvops.ispositions(p) and dwin.rb is not None:
-			dwin.opswin = openoperations(dwin, p)
-		else:
-			rest.append(p)
-	return rest
+	"""open the lists of trades among paths, dropped on the window, each
+	with those adding to it: the paths that are none of them"""
+	ops = [p for p in paths if tvops.ispositions(p)]
+	if not ops or dwin.rb is None:
+		return paths
+	for g in groups(dwin, ops):
+		dwin.opswin = openoperations(dwin, g)
+	return [p for p in paths if p not in ops]
 
 # ---------------------------------------------------------------- from DayJournal
 

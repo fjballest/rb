@@ -330,6 +330,24 @@ entry and exit times and prices, points and result; those the roadbook has
 already (the same instrument, day, entry time and direction) say which
 trade they are, and can't be checked.
 
+**Several files together.** Dropping (or picking) several CSVs at once
+combines them: one list of trades, and files that only add its stops.
+With TradingView's list of trades (or history of orders), its *activity
+log* of paper trading (*Registro de actividad*, every "Modify position ...
+with SL x and TP y" by time) gives each trade the stop and target it was
+entered with: the first after its entry fill, not those it was moved to.
+With Tradovate's *Performance.csv* or *Position History.csv* (read alike),
+its *Orders.csv* gives the bracket stop and target of each trade; that is
+the last stop the trade had, so it may have been moved, and its notes say
+`(TDV#n, last stop)`. A history of orders dropped with a list of trades
+gives its last stops the same way. The other files TradingView exports
+(balances, positions, orders) are not needed. The window says how many
+trades got a stop so. A trade with no stop known gets the usual one: 20
+points for the Nasdaq (5 for the S&P, 40 for the Dow, 20 for the DAX...,
+else 0.075% of its price), unless it lost, so it was stopped at its exit;
+on the chart, DayJournal places it past the worst price before the exit
+when the price went further than that.
+
 Going to one (clicking it, the arrows, or **Previous** and **Next**) shows
 it in DayJournal on one m1 chart, with the trade drawn as its position, to
 edit it there: draw on it, move its stop and target, and write its notes

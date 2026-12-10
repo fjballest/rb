@@ -6,13 +6,25 @@
 # Export: each order with its side, type, prices, state and times), which
 # also has the stop and the target of each trade. It reads too the
 # Performance.csv of Tradovate (a row per trade: its buy and its sell, with
-# their prices and times; a short one sold first). read() makes operations
-# of any; totrade() makes a trade of RoadBook of one. The same file is
-# in RoadBook and in DayJournal. No widgets, so it runs on its own too:
+# their prices and times; a short one sold first), and its Position
+# History.csv, alike. read() makes operations of any; totrade() makes a
+# trade of RoadBook of one.
 #
-#	python3 tvops.py operations.csv
+# Some files only add to those: TradingView's activity log of paper
+# trading (Registro de actividad: every order and every "Modify position
+# ... with SL x and TP y", by time), whose first stop after the entry is
+# the stop the trade was entered with; and Tradovate's Orders.csv, whose
+# bracket stop of a trade is the last one it had (it may have been moved).
+# readall() reads the files dropped together: the trades of one with the
+# stops of the others. A trade without a stop known gets one of DEFSTOPS
+# points (defstop), unless it lost (it was stopped at its exit).
 #
-# lists the operations of the file.
+# The same file is in RoadBook and in DayJournal. No widgets, so it runs
+# on its own too:
+#
+#	python3 tvops.py operations.csv [activity.csv | Orders.csv]...
+#
+# lists the operations of the files.
 #
 import csv
 import re
@@ -31,6 +43,7 @@ COLUMNS = {
 	"size": ("tamano (cant", "cantidad", "contratos", "size (qty", "contracts", "quantity", "qty"),
 	"pnl": ("pyg netas", "pyg neto", "beneficio neto", "net p&l", "profit", "p&l"),
 	"commission": ("comision", "commission"),
+	"order": ("num. de orden", "numero de orden", "n.º de orden", "order #", "order id"),
 }
 # those of the history of orders
 ORDERCOLUMNS = {
@@ -48,15 +61,43 @@ ORDERCOLUMNS = {
 	"id": ("id de orden", "order id", "id"),
 }
 # those of Tradovate's Performance.csv
+# (and of its Position History.csv)
 TDVCOLUMNS = {
-	"symbol": ("symbol",),
-	"qty": ("qty",),
-	"buy": ("buyprice",),
-	"sell": ("sellprice",),
-	"pnl": ("pnl",),
-	"bought": ("boughttimestamp",),
-	"sold": ("soldtimestamp",),
+	"symbol": ("symbol", "contract"),
+	"qty": ("qty", "paired qty"),
+	"buy": ("buyprice", "buy price"),
+	"sell": ("sellprice", "sell price"),
+	"pnl": ("pnl", "p/l"),
+	"bought": ("boughttimestamp", "bought timestamp"),
+	"sold": ("soldtimestamp", "sold timestamp"),
 }
+# those of Tradovate's Orders.csv
+TDVORDERCOLUMNS = {
+	"symbol": ("contract",),
+	"side": ("b/s",),
+	"type": ("type",),
+	"status": ("status",),
+	"limit": ("limit price",),
+	"stop": ("stop price",),
+	"placed": ("timestamp",),
+	"text": ("text",),
+}
+# those of TradingView's activity log of paper trading
+ACTCOLUMNS = {
+	"when": ("hora", "time"),
+	"text": ("texto", "text"),
+}
+# the points of the stop of a trade that has none known, by instrument
+# (root); others get DEFRISK of their price, as 20 is of the Nasdaq's
+DEFSTOPS = {
+	"NQ": 20, "MNQ": 20, "NAS100": 20, "US100": 20, "USTEC": 20,
+	"ES": 5, "MES": 5, "SPX500": 5, "US500": 5,
+	"YM": 40, "MYM": 40, "US30": 40,
+	"RTY": 3, "M2K": 3,
+	"FDAX": 20, "FDXM": 20, "FDXS": 20, "DAX": 20, "GER40": 20, "DE40": 20,
+	"GC": 5, "MGC": 5, "CL": 0.2, "MCL": 0.2,
+}
+DEFRISK = 0.00075
 # the type of trade (Trade.type) each source gets by default: paper
 # trading (TradingView) is demo, Tradovate's trades are real
 DEFTYPE = {"tv": "D", "tradovate": "R"}
@@ -67,7 +108,7 @@ MONTHS = {m: k + 1 for k, ms in enumerate((
 
 def plain(s):
 	"""s lowercase, without accents, and its spaces made single"""
-	tr = str.maketrans("áéíóúüñ", "aeiouun")
+	tr = str.maketrans("áéíóúüñТтЕеОоАаСсРрХх", "aeiouunttEeOoAaCcPpXx")	# Cyrillic look-alikes too (TV's "Тexto")
 	return re.sub(r"\s+", " ", (s or "").strip().lower().translate(tr))
 
 def columns(header, cols=COLUMNS):
@@ -152,6 +193,9 @@ class Op:
 	target: Optional[float] = None
 	source: str = "tv"	# where it came from: "tv" (TradingView) or "tradovate"
 	type: Optional[str] = None	# the type of its trade (B, D, R...); None: that of its source
+	order: str = ""	# the id of its entry order, when known
+	stopfrom: str = ""	# where its stop came from: "" its file, "first" the stop it was entered
+				# with (activity log), "last" the last one it had (it may have been moved)
 
 	def ttype(self):
 		"""the type its trade gets: its own, or that of its source"""
@@ -165,8 +209,10 @@ class Op:
 
 def kind(path):
 	"""what the CSV at path is, by its header: "trades" (a list of trades),
-	"orders" (a history of orders), "tradovate" (Tradovate's Performance.csv)
-	or None"""
+	"orders" (a history of orders), "tradovate" (Tradovate's Performance.csv
+	or Position History.csv), "activity" (TradingView's activity log),
+	"tdvorders" (Tradovate's Orders.csv) or None. The last two only add to
+	the others (see readall)"""
 	if not str(path).lower().endswith(".csv"):
 		return None
 	try:
@@ -181,6 +227,10 @@ def kind(path):
 	row = next(csv.reader([head], dialect), [])
 	if istradovate(row):
 		return "tradovate"
+	if all(c in columns(row, TDVORDERCOLUMNS) for c in ("symbol", "side", "type", "stop", "placed")):
+		return "tdvorders"
+	if len(row) == 2 and len(columns(row, ACTCOLUMNS)) == 2:
+		return "activity"
 	if all(c in columns(row, ORDERCOLUMNS) for c in ("side", "type", "fill", "state", "closed")):
 		return "orders"
 	if all(c in columns(row) for c in ("number", "type", "when", "price")):
@@ -193,18 +243,17 @@ def istradovate(header):
 
 def ispositions(path):
 	"""whether the file at path is a list of trades or a history of orders
-	of TradingView, or Tradovate's trades, by its header"""
+	of TradingView, or Tradovate's trades, or one that adds to them, by its header"""
 	return kind(path) is not None
 
 def read(path):
 	"""the operations of the CSV at path, in order of entry: ([Op], [why
 	rows were left out])"""
-	with open(path, newline="", encoding="utf-8-sig") as f:
-		text = f.read()
-	dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t") if text.strip() else csv.excel
-	rows = list(csv.reader(text.splitlines(), dialect))
+	rows = rowsof(path)
 	if not rows:
 		return [], ["the file is empty"]
+	if kind(path) in ADDS:
+		raise ValueError("it only adds to a list of trades: drop it with one")
 	if istradovate(rows[0]):
 		return fromtradovate(rows, columns(rows[0], TDVCOLUMNS))
 	ocols = columns(rows[0], ORDERCOLUMNS)
@@ -221,15 +270,15 @@ def read(path):
 	for n, r in enumerate(rows[1:], 2):
 		if not any(x.strip() for x in r):
 			continue
-		kind = plain(get(r, "type"))
+		what = plain(get(r, "type"))
 		no = number(get(r, "number"))
 		at = when(get(r, "when"))
 		price = number(get(r, "price"))
-		if no is None or at is None or price is None or not kind:
+		if no is None or at is None or price is None or not what:
 			bad.append(f"line {n}: not a trade's entry or exit")
 			continue
-		entry = "entrada" in kind or "entry" in kind
-		d = -1 if ("corto" in kind or "short" in kind) else 1
+		entry = "entrada" in what or "entry" in what
+		d = -1 if ("corto" in what or "short" in what) else 1
 		o = ops.get(int(no))
 		if o is None:
 			o = ops[int(no)] = Op(int(no), get(r, "symbol").strip(), d, at, price, number(get(r, "size")) or 1)
@@ -237,6 +286,7 @@ def read(path):
 		if entry:
 			o.dir, o.at, o.price = d, at, price
 			o.size = number(get(r, "size")) or o.size
+			o.order = get(r, "order").strip()
 		else:
 			o.exitat, o.exitprice = at, price
 		o.pnl = pnl if pnl is not None else o.pnl
@@ -246,6 +296,16 @@ def read(path):
 		if o.exitat is not None and o.exitat < o.at:	# no entry row: its exit stood for it
 			bad.append(f"trade {o.number}: no entry")
 	return [o for o in out if o.exitat is None or o.exitat >= o.at], bad
+
+def rowsof(path):
+	"""the rows of the CSV at path, its header first"""
+	with open(path, newline="", encoding="utf-8-sig") as f:
+		text = f.read()
+	try:
+		dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t") if text.strip() else csv.excel
+	except csv.Error:
+		dialect = csv.excel
+	return list(csv.reader(text.splitlines(), dialect))
 
 def fromorders(rows, cols):
 	"""the operations of the rows of a history of orders (header first),
@@ -342,8 +402,161 @@ def fromtradovate(rows, cols):
 		o.number = k
 	return ops, bad
 
+# ---------------------------------------------------------------- files dropped together
+
+MAINS = ("trades", "orders", "tradovate")	# the kinds that are lists of trades
+ADDS = ("activity", "tdvorders")	# those that only add to them
+SOURCE = {"trades": "tv", "orders": "tv", "activity": "tv", "tradovate": "tradovate", "tdvorders": "tradovate"}
+
+def groups(paths):
+	"""the files of paths dropped together that go together: [[path]], a
+	list for TradingView's and one for Tradovate's, each with its list of
+	trades first; files of no kind are left out, and so are those that only
+	add when theirs has no list of trades"""
+	by = {}
+	for p in paths:
+		k = kind(p)
+		if k is not None:
+			by.setdefault(SOURCE[k], []).append((MAINS.index(k) if k in MAINS else 9, p))
+	return [[p for _, p in sorted(g, key=lambda x: x[0])] for g in by.values() if min(g)[0] < 9]
+
+def readall(paths):
+	"""the operations of the files of one group (see groups): those of
+	its list of trades, the first, with the stops the others give and,
+	for those that still have none, the stop of defstop; ([Op], [why
+	rows were left out], [the paths used])"""
+	main = paths[0]
+	ops, bad = read(main)
+	used = [main]
+	for p in paths[1:]:
+		k = kind(p)
+		if k == "activity":
+			n = fromactivity(ops, rowsof(p))
+		elif k == "tdvorders":
+			n = fromtdvorders(ops, rowsof(p))
+		elif k == "orders" and kind(main) == "trades":	# the stops of its history of orders: the last ones
+			n = laststops(ops, read(p)[0])
+		else:
+			bad.append(f"{p.rsplit('/', 1)[-1]}: left out, one list of trades is enough")
+			continue
+		used.append(p)
+		if not n:
+			bad.append(f"{p.rsplit('/', 1)[-1]}: no stop for its trades")
+	return ops, bad, used
+
+def stopok(o, stop):
+	"""whether stop is on the losing side of the entry of o"""
+	return stop is not None and o.dir * (o.price - stop) > 0
+
+def fromactivity(ops, rows):
+	"""set the stop (and target) of ops, of TradingView, to the first SL
+	(and TP) of the activity log of rows (header first) after the fill of
+	its entry order (or after its entry, to the minute) and before its
+	exit: how many got one"""
+	cols = columns(rows[0], ACTCOLUMNS) if rows else {}
+	ev = []
+	for r in rows[1:]:
+		if len(r) <= max(cols.values(), default=0):
+			continue
+		at, text = when(r[cols["when"]]), r[cols["text"]]
+		if at is not None:
+			ev.append((at, text))
+	ev.sort(key=lambda e: e[0])	# the file has the last first
+	fills = {}
+	for at, text in ev:
+		m = re.search(r"order (\d+) .*executed", text, re.I)
+		if m:
+			fills.setdefault(m.group(1), at)
+	n = 0
+	for o in ops:
+		t0 = fills.get(o.order) or o.at
+		t1 = o.exitat.replace(second=59) if o.exitat else None
+		sl = tp = None
+		for at, text in ev:
+			if at < t0 or (t1 is not None and at > t1):
+				continue
+			m = re.search(r"symbol (\S+)", text, re.I)
+			if m is None or root(m.group(1)) != root(o.symbol):
+				continue
+			s = re.search(r"\bSL\s+(-?[\d.,]+\d)", text)
+			t = re.search(r"\bTP\s+(-?[\d.,]+\d)", text)
+			if sl is None and s and stopok(o, number(s.group(1))):
+				sl = number(s.group(1))
+			if tp is None and t:
+				tp = number(t.group(1))
+		if sl is not None:
+			o.stop, o.stopfrom = sl, "first"
+			n += 1
+		if tp is not None and o.dir * (tp - o.price) > 0:
+			o.target = tp
+	return n
+
+def fromtdvorders(ops, rows):
+	"""set the stop (and target) of ops, of Tradovate, to those of the
+	first stop (and limit) order of the other side placed (Timestamp)
+	between its entry and its exit in Orders.csv (rows, header first):
+	the last prices of those orders, so their stops may have been moved.
+	How many got one"""
+	cols = columns(rows[0], TDVORDERCOLUMNS) if rows else {}
+	def get(r, name):
+		k = cols.get(name)
+		return r[k].strip() if k is not None and k < len(r) else ""
+	orders = []
+	for r in rows[1:]:
+		side = plain(get(r, "side"))
+		d = 1 if side.startswith("buy") else -1 if side.startswith("sell") else 0
+		at = when(get(r, "placed"), us=True)
+		if d and at is not None:
+			orders.append((at, d, root(get(r, "symbol")), plain(get(r, "type")),
+				number(get(r, "stop")), number(get(r, "limit"))))
+	orders.sort(key=lambda x: x[0])
+	n = 0
+	for o in ops:
+		sl = tp = None
+		for at, d, sym, typ, stop, limit in orders:
+			if d == o.dir or sym != root(o.symbol) or at < o.at or (o.exitat and at > o.exitat):
+				continue
+			if sl is None and "stop" in typ and stopok(o, stop):
+				sl = stop
+			elif tp is None and typ == "limit" and limit is not None and o.dir * (limit - o.price) > 0:
+				tp = limit
+		if sl is not None:
+			o.stop, o.stopfrom = sl, "last"
+			n += 1
+		if tp is not None and o.target is None:
+			o.target = tp
+	return n
+
+def laststops(ops, others):
+	"""set the stop of ops to that of the trade of others (read of a
+	history of orders of TradingView: the last stops) entered at the
+	same minute, side and symbol: how many got one"""
+	n = 0
+	for o in ops:
+		for x in others:
+			if (x.dir, root(x.symbol), x.at.replace(second=0)) == (o.dir, root(o.symbol), o.at.replace(second=0)):
+				if stopok(o, x.stop):
+					o.stop, o.stopfrom = x.stop, "last"
+					n += 1
+				if x.target is not None and o.target is None:
+					o.target = x.target
+				break
+	return n
+
+def defstop(symbol, price=None):
+	"""the points of the stop of a trade of symbol (or instrument) entered
+	at price that has none known: DEFSTOPS, or DEFRISK of its price
+	(two figures); None without either"""
+	r = root(symbol)
+	if r in DEFSTOPS:
+		return float(DEFSTOPS[r])
+	if not price:
+		return None
+	x = abs(price) * DEFRISK
+	return float(f"{x:.2g}")
+
 FIELDS = ("number", "symbol", "dir", "at", "price", "size", "exitat", "exitprice", "pnl", "commission",
-	"stop", "target", "source", "type")
+	"stop", "target", "source", "type", "order", "stopfrom")
 
 def todict(o):
 	"""operation o as a dict of JSON, its times as ISO text (DayJournal
@@ -357,6 +570,7 @@ def fromdict(d):
 	"""the operation of dict d (see todict)"""
 	kw = {k: d.get(k) for k in FIELDS}
 	kw["source"] = kw["source"] or "tv"	# sent by an older DayJournal
+	kw["order"], kw["stopfrom"] = kw["order"] or "", kw["stopfrom"] or ""
 	for k in ("at", "exitat"):
 		kw[k] = datetime.fromisoformat(kw[k]) if kw[k] else None
 	return Op(**kw)
@@ -472,8 +686,10 @@ def totrade(o, rb, setup=None, zone=""):
 			t.pricetp = o.exitprice
 		else:
 			t.tp, t.stop = 0.0, -t.out
-		if o.stop is not None and o.dir * (o.price - o.stop) > 0:
+		if stopok(o, o.stop):
 			t.stop = round(o.dir * (o.price - o.stop), 6)
+		elif t.out >= 0:	# a win with no stop known: the usual one (DayJournal
+			t.stop = defstop(o.symbol, o.price) or 0.0	# places it past the worst price, if further)
 		if t.out < 0 and o.target is not None and o.dir * (o.target - o.price) > 0:	# a loss: the target it missed
 			t.tp = round(o.dir * (o.target - o.price), 6)
 		if o.stop is not None:
@@ -484,6 +700,8 @@ def totrade(o, rb, setup=None, zone=""):
 	t.type = o.ttype()
 	# where it came from: the trade of TradingView or Tradovate
 	t.notes = f"(TDV#{o.number})" if o.source == "tradovate" else f"(TV#{o.number})"
+	if o.stopfrom == "last":	# the stop it had at the end: it may not be the one it was entered with
+		t.notes = t.notes[:-1] + ", last stop)"
 	t.has = set()
 	t.graf = []
 	return t
@@ -497,15 +715,19 @@ def known(t, trades):
 	return None
 
 def main(args):
-	if len(args) != 1:
-		print("usage: tvops.py operations.csv", file=sys.stderr)
+	if not args:
+		print("usage: tvops.py operations.csv [activity.csv | Orders.csv]...", file=sys.stderr)
 		return 2
-	ops, bad = read(args[0])
+	gs = groups(args)
+	if not gs:
+		print("tvops: no list of trades", file=sys.stderr)
+		return 1
+	ops, bad, _ = readall(gs[0])
 	for o in ops:
 		print(f"{o.number:4d} {root(o.symbol):6s} {'Long ' if o.dir > 0 else 'Short'} {o.at:%Y-%m-%d %H:%M} {o.price:10.2f}"
 			+ (f" -> {o.exitat:%H:%M} {o.exitprice:10.2f} {o.points():+8.2f} pts" if o.exitprice is not None else "   open")
 			+ (f" {o.pnl:+9.2f}" if o.pnl is not None else "")
-			+ (f"  stop {o.stop:g}" if o.stop is not None else "") + (f"  target {o.target:g}" if o.target is not None else ""))
+			+ (f"  stop {o.stop:g}" + (f" ({o.stopfrom})" if o.stopfrom else "") if o.stop is not None else "") + (f"  target {o.target:g}" if o.target is not None else ""))
 	for b in bad:
 		print(b, file=sys.stderr)
 	return 0
