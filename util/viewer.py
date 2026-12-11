@@ -31,6 +31,19 @@ TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line"
 	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib",
 	Qt.Key.Key_O: "trade"}
 # the keys sent as navigate, and what for; a window can set its own navkeys
+# the keys of an image besides its tools' (TOOLKEYS), for the ? popup
+# (util/keyhelp.py): their names, or the standard keys
+VIEWKEYS = (
+	("Tab", "the last drawing tool again"),
+	("Space", "the drawing tools at the mouse"),
+	("Esc", "drop what is being drawn, and Select"),
+	("Del", "delete the drawings selected"),
+	("H", "hide or show the drawings"),
+	("M", "the magnet, on charts drawn from data"),
+	("⇧", "while drawing: lines horizontal or vertical, ellipses round"),
+	((QKeySequence.StandardKey.Copy, QKeySequence.StandardKey.Paste), "copy and paste the drawings selected"),
+)
+
 NAVKEYS = {Qt.Key.Key_Left: "prev", Qt.Key.Key_Up: "prev", Qt.Key.Key_Right: "next",
 	Qt.Key.Key_Down: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last", Qt.Key.Key_W: "week"}
 
@@ -113,6 +126,7 @@ class ImageView(QGraphicsView):
 		self.undo.indexChanged.connect(self.undochanged)
 		self.loading = False
 		self.navkeys = NAVKEYS
+		self.keyhelp = ()	# the app's: [(keys, what they do)] of its own keys (navkeys, enterkey), for the ? popup
 		self.resizehook = None	# called when the view changes size
 		self.zoomhook = None	# zoomhook(factor, viewport point), True when it zoomed instead (factor None: all again)
 		self.datalike = True	# scrolls zoom, scroll or stretch by where they are, as in a data chart (see wheelzone)

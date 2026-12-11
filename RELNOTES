@@ -1,3 +1,7 @@
+	- ? in a window (or Help ▸ Keyboard Shortcuts) shows a popup with its
+	  keys: in a graph window the drawing tools', the graph's and those
+	  that move through graphs and trades; in the main window the menus'
+	  (util/keyhelp.py, shared with DayJournal).
 	- util/ (shared with DayJournal): the magnet of the drawing bar
 	  (ImageView.setsnap, M), for DayJournal's data charts; RoadBook's
 	  graphs have no candles for it, so it is not shown here.

@@ -14,6 +14,7 @@ from data import RoadBook
 from icons import icon
 from util.winlayout import windowmenu
 from version import VERSION
+from util import keyhelp
 from util.helpwin import addtopics, showguide
 from util.upath import uniqpaths
 
@@ -204,6 +205,7 @@ class MainMenus:
 		guide.setShortcut(QKeySequence.StandardKey.HelpContents)
 		guide.triggered.connect(lambda: showguide("RoadBook"))
 		addtopics(h, "RoadBook")
+		keyhelp.install(d, None, h)
 		h.addAction(mkaction(d, "&About RoadBook", self.about, role=QAction.MenuRole.AboutRole))
 		noroles(mb)
 

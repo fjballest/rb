@@ -10,6 +10,7 @@ from util.upath import showpath
 import sys
 
 from data import canonlist
+from util import keyhelp
 from util.viewer import ImageView
 from util.drawbar import DrawBar, glyph
 from util.winlayout import narrow, windowmenu
@@ -53,6 +54,12 @@ def savedrawing(graph, data):
 # previous/next trade, home/end to the first/last one
 NAVKEYS = {Qt.Key.Key_Left: "less", Qt.Key.Key_Right: "more", Qt.Key.Key_Up: "prev",
 	Qt.Key.Key_Down: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last"}
+
+KEYHELP = (	# what NAVKEYS do, for the ? popup (util/keyhelp.py)
+	("←  →", "the previous or next graph of the trade"),
+	("↑  ↓", "the previous or next trade"),
+	("Home  End", "the first or the last trade"),
+)
 
 views = []	# the clones open (see ImageViewer.dup), so they are kept
 
@@ -134,6 +141,7 @@ class ImageViewer(QMainWindow):
 		# --- the graph, with its drawings ---
 		self.view = ImageView()
 		self.view.navkeys = NAVKEYS
+		self.view.keyhelp = KEYHELP
 		self.view.navigate.connect(self.navigate)
 		self.view.drawchanged.connect(self.drawchanged)
 		self.drawbar = DrawBar(self.view, self)
@@ -175,6 +183,7 @@ class ImageViewer(QMainWindow):
 		self.saveact.setShortcut(QKeySequence.StandardKey.Save)
 		self.saveact.triggered.connect(self.savedrawings)
 		self.addAction(self.saveact)
+		keyhelp.install(self, self.view)
 		if sys.platform == "darwin":	# the menu bar is the screen's: give it the Window menu
 			self.menuBar().addMenu(windowmenu(self))
 

@@ -744,6 +744,12 @@ the mouse, across the whole graph, so you can see the same level or time at
 other places of the graph. It hides while you draw, drag the graph or write
 a text, and comes back when you move the mouse again. It is always on.
 
+Press **?** in a window (or **Help ▸ Keyboard Shortcuts** in the main
+one) for a popup with its keys: in a graph window those of the drawing
+tools and the graph, and the ones that move through the trade's graphs
+and the trades; in the main window those of the menus. Any key or click
+closes it.
+
 **Hide** on the drawing bar (or H with the graph focused) hides all the
 drawings, to see the graph as it is; the button then says **Show**, and
 pressing it (or H) brings them back. Hidden drawings are kept and saved, and

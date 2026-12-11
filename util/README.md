@@ -38,6 +38,7 @@ byte for byte. The apps import them as the package `util`
 | `drawbar.py` | the drawing toolbar and its icons |
 | `phosphor.py` | the Phosphor duotone icons (MIT) `drawbar.glyph` uses |
 | `winlayout.py` | the Window menu: tile, cascade and the windows shown |
+| `keyhelp.py` | the ? popup: the keys of a window, from its actions and the image's tables |
 | `helpwin.py` | Help ▸ User Guide: `doc/MANUAL.md` shown and searched |
 | `tvops.py` | TradingView's lists of trades and orders |
 | `fileopen.py` | the files macOS asks the app to open (Open With, the Dock, the Share menu) |
