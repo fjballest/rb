@@ -120,6 +120,7 @@ class ImageView(QGraphicsView):
 		self.crosshair = True
 		self.axesfn = None	# a data chart's: () -> (x of its price axis, y of its time axis, the time at x as text)
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
+		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		self.cross = None
 		self.hidden = False	# the drawings are hidden, for this image and the next ones
 		self.scaler = None	# while scaling a panel: see startscale
@@ -1144,6 +1145,10 @@ class ImageView(QGraphicsView):
 		painter.restore()
 		self.drawcrosstags(painter, p)
 		self.drawmoretags(painter, p)
+		if self.overfn is not None:
+			painter.save()
+			self.overfn(painter)
+			painter.restore()
 
 	def crosstags(self, p):
 		"""[(rect, text)] in scene coordinates: on a data chart, the price and

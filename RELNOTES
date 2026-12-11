@@ -1,3 +1,5 @@
+	- util/viewer.py (shared with DayJournal): ImageView.overfn, an app's
+	  painting over the crosshair's tags; RoadBook doesn't use it.
 	- doc/coderules.md: coding rules after The Practice of Programming,
 	  read by Claude through CLAUDE.md.
 v4.0 2026-12-10
