@@ -1,3 +1,5 @@
+	- util/applink.py (shared with DayJournal): comment on the verbs
+	  DayJournal answers, now that it has no helper process.
 	- bin/mkprj: the app's tiles among the Dock's recent apps are removed
 	  on install; they piled up, one per install, and looked like a second
 	  copy running.
