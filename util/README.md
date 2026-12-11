@@ -19,7 +19,7 @@ byte for byte. The apps import them as the package `util`
    fails there.
 4. Code here knows nothing of either app: what differs goes in the app,
    through the hooks these files offer (`ImageView.zoomhook`,
-   `resizehook`, `enterkey`, `axesfn`, `crossfn`; `windowmenu(win, main)`), never as
+   `resizehook`, `enterkey`, `axesfn`, `crossfn`, `setsnap`; `windowmenu(win, main)`), never as
    an edit for one app.
 5. No imports of the apps' modules, except `tvops.totrade`, which imports
    RoadBook's `data` when RoadBook calls it.

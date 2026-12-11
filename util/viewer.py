@@ -42,6 +42,8 @@ class ImageView(QGraphicsView):
 	hiddenchanged = Signal(bool)	# the drawings were hidden (True) or shown again
 	shapesaved = Signal(str, str, dict)	# the look of a shape of kind was saved with this name
 	hint = Signal(str)		# what to do next, while scaling a panel
+	snapchanged = Signal(bool)	# the image has (True) or lost candles for the magnet (see setsnap)
+	magnetchanged = Signal(bool)	# the magnet was turned on or off
 
 	def __init__(self, parent=None):
 		super().__init__(parent)
@@ -121,6 +123,11 @@ class ImageView(QGraphicsView):
 		self.axesfn = None	# a data chart's: () -> (x of its price axis, y of its time axis, the time at x as text)
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
+		# the magnet: with it on, the points of drawings go to the open,
+		# high, low or close of the candle nearest, where snapfn, a data
+		# chart's (see setsnap), finds one
+		self.magnet = False
+		self.snapfn = None
 		self.cross = None
 		self.hidden = False	# the drawings are hidden, for this image and the next ones
 		self.scaler = None	# while scaling a panel: see startscale
@@ -656,6 +663,8 @@ class ImageView(QGraphicsView):
 			super().mousePressEvent(ev)
 			return
 		p = self.mapToScene(ev.position().toPoint())
+		if self.tool not in ("select", "pencil", "text") and self.sceneRect().contains(p):
+			p = self.snap(p)
 		if isinstance(self.drawing, FibShape):
 			self.fibpress(self.clamp(p))
 			return
@@ -746,7 +755,7 @@ class ImageView(QGraphicsView):
 			return
 		if self.reshaping is not None:
 			it, i, start = self.reshaping
-			q = self.clamp(self.mapToScene(ev.position().toPoint()))
+			q = self.snap(self.clamp(self.mapToScene(ev.position().toPoint())))
 			if getattr(self, "reshapex", None) is not None:	# a level taken by its line: only up or down
 				q.setX(self.reshapex)
 			it.movehandle(i, q, start,
@@ -1224,6 +1233,25 @@ class ImageView(QGraphicsView):
 		cross = self.tool != "select" or self.crosshair
 		self.viewport().setCursor(Qt.CursorShape.CrossCursor if cross else Qt.CursorShape.OpenHandCursor)
 
+	def setsnap(self, fn):
+		"""fn(p): the point of the open, high, low or close of a candle near
+		scene point p, or None; None when the image has no candles"""
+		had = self.snapfn is not None
+		self.snapfn = fn
+		if had != (fn is not None):
+			self.snapchanged.emit(fn is not None)
+
+	def setmagnet(self, on):
+		self.magnet = bool(on)
+		self.magnetchanged.emit(self.magnet)
+
+	def snap(self, p):
+		"""p, moved to the price of a candle nearest by the magnet, when on"""
+		if not self.magnet or self.snapfn is None:
+			return p
+		q = self.snapfn(p)
+		return QPointF(q) if q is not None else p
+
 	def clamp(self, p):
 		"""p, moved inside the image"""
 		r = self.sceneRect()
@@ -1235,6 +1263,8 @@ class ImageView(QGraphicsView):
 		"""move the end of what is being drawn to the mouse, inside the image.
 		With shift, lines and arrows are kept horizontal or vertical."""
 		p = self.clamp(self.mapToScene(ev.position().toPoint()))
+		if not isinstance(self.drawing, PencilShape):
+			p = self.snap(p)
 		if isinstance(self.drawing, TradeShape):
 			if self.drawing.step:
 				self.drawing.setpoint(1 if self.drawing.step == "stop" else 2, p)
@@ -1514,6 +1544,8 @@ class ImageView(QGraphicsView):
 				self.spacekey(QCursor.pos())
 		elif k == Qt.Key.Key_H and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.togglehidden()
+		elif k == Qt.Key.Key_M and ev.modifiers() == Qt.KeyboardModifier.NoModifier and self.snapfn is not None:
+			self.setmagnet(not self.magnet)
 		elif k in TOOLKEYS and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.settool(TOOLKEYS[k])
 		elif k in nav and plain:

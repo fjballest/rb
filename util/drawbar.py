@@ -52,6 +52,11 @@ def fibsettings():
 	from util import appconf
 	return appconf.drawsettings()
 
+MAGNETKEY = "magnet"	# the magnet is on, for every chart drawn from data
+
+def ismagnet():
+	return fibsettings().value(MAGNETKEY, False) in (True, "true", "1")
+
 def customrows():
 	"""the rows of the custom levels form, [(on, text)...], whether the
 	diagonal is drawn, and whether the lines start at the second point"""
@@ -581,7 +586,7 @@ def glyph(kind, color):
 	"circle", "rect", "text", "fib", "trade") and "detach"; also those of the apps'
 	buttons util/phosphor.py has ("clear", "ind", "new", "del", "edit", "find",
 	"graphics", "stats", "filter", "prev", "next", "more", "osview", "dup",
-	"journal", "import", "captures", "data"). Those util/phosphor.py has
+	"journal", "import", "captures", "data", "magnet"). Those util/phosphor.py has
 	are its icons; the rest ("page", "strip", "trade") are drawn here."""
 	svg = phosphor.svg(kind, QColor(color).name())
 	if svg is not None:
@@ -805,6 +810,16 @@ class DrawBar(QToolBar):
 			self.addAction(a)
 			self.toolacts[tool] = a
 		self.toolacts["select"].setChecked(True)
+		self.magnetact = QAction(glyph("magnet", self.palette().color(QPalette.ColorRole.ButtonText)), "Magnet", self)
+		self.magnetact.setCheckable(True)
+		self.magnetact.setToolTip("the magnet: the points of new drawings, and those dragged, go to the open, "
+			"high, low or close of the candle nearest (M on the chart). Only on charts drawn from data")
+		self.magnetact.toggled.connect(self.setmagnet)
+		self.addAction(self.magnetact)
+		view.magnetchanged.connect(self.magnetchanged)
+		view.snapchanged.connect(self.magnetact.setVisible)
+		self.magnetact.setVisible(view.snapfn is not None)
+		view.setmagnet(ismagnet())
 		self.shapeacts, self.shapenames = {}, {}
 		self.mkfibmenu()
 		for kind in ("rect", "line", "arrow", "circle"):
@@ -1342,6 +1357,23 @@ class DrawBar(QToolBar):
 			self.quickbar.close()
 		self.quickbar = QuickBar(self, at)
 		self.quickbar.show()
+
+	def setmagnet(self, on):
+		"""the magnet button pressed: kept for the other charts too"""
+		if on != self.view.magnet:
+			self.view.setmagnet(on)
+
+	def magnetchanged(self, on):
+		self.magnetact.setChecked(on)
+		if on != ismagnet():
+			fibsettings().setValue(MAGNETKEY, on)
+
+	def showEvent(self, ev):
+		"""the bar of another pane shown: its view takes the magnet as left"""
+		super().showEvent(ev)
+		on = ismagnet()
+		if on != self.view.magnet:
+			self.view.setmagnet(on)
 
 	def toolchanged(self, tool):
 		a = self.toolacts.get(tool)
