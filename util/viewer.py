@@ -1152,22 +1152,25 @@ class ImageView(QGraphicsView):
 
 	def crosstags(self, p):
 		"""[(rect, text)] in scene coordinates: on a data chart, the price and
-		the time at the crosshair p, on its price and time axes"""
+		the time at the crosshair p, on its price and time axes; none with p
+		on an axis, to leave what is there (its grips) in sight"""
 		fn = getattr(self, "axesfn", None)
 		ax = fn() if fn is not None else None
 		if ax is None or getattr(self, "pricefn", None) is None:
 			return []
 		px, ty, timeat = ax
+		if p.x() >= px or p.y() >= ty:
+			return []
 		f = QFont()
 		f.setPixelSize(13)
 		fm = QFontMetricsF(f)
 		h = fm.height() + 4
 		out = []
-		price = self.pricefn(p.y()) if p.y() < ty else None
+		price = self.pricefn(p.y())
 		if price is not None:
 			text = f"{price:.2f}"
 			out.append((QRectF(px + 1, p.y() - h / 2, fm.horizontalAdvance(text) + 10, h), text))
-		text = timeat(p.x()) if p.x() < px else ""
+		text = timeat(p.x())
 		if text:
 			w = fm.horizontalAdvance(text) + 10
 			out.append((QRectF(p.x() - w / 2, ty + 1, w, h), text))

@@ -1,3 +1,5 @@
+	- util/viewer.py (shared with DayJournal): no crosshair tags on a data
+	  chart's axes; RoadBook has none.
 	- util/viewer.py (shared with DayJournal): ImageView.overfn, an app's
 	  painting over the crosshair's tags; RoadBook doesn't use it.
 	- doc/coderules.md: coding rules after The Practice of Programming,
