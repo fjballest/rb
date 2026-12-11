@@ -23,7 +23,9 @@ BUNDLE name), the workflow in `.github/workflows` run by hand
 ## mkprj [-b] [dir]
 
 Build the app and install it in /Applications in place of the old one
-(quitting it if running), and make its Dock icons open that one.
+(quitting it if running), and make its Dock icons open that one; its
+tiles among the recent apps of the Dock go (they looked like a second copy
+running).
 `-b` only builds it (in `dist/`).
 
 ## releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]

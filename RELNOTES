@@ -1,3 +1,6 @@
+	- bin/mkprj: the app's tiles among the Dock's recent apps are removed
+	  on install; they piled up, one per install, and looked like a second
+	  copy running.
 	- ? in a window (or Help ▸ Keyboard Shortcuts) shows a popup with its
 	  keys: in a graph window the drawing tools', the graph's and those
 	  that move through graphs and trades; in the main window the menus'

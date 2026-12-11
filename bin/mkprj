@@ -3,7 +3,7 @@
 #
 # build a project's app and install it here: on macOS it goes to /Applications
 # in place of the old one, and the Dock icons of it (any copy: dist/, an old
-# one) open that one.
+# one) open that one; its tiles among the Dock's recent apps go.
 #	-b	only build it
 #
 # The project is dir, else the git repo holding this script (a copy of it in
@@ -73,7 +73,9 @@ rm -rf "/Applications/$app"
 mv "/Applications/.$app.new" "/Applications/$app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/$app"
 
-# the Dock: tiles with its name or bundle id now point to /Applications
+# the Dock: tiles with its name or bundle id now point to /Applications,
+# and none of it is left among the recent apps (a copy for each install
+# replacing it while it ran, all looking like a second one running)
 tmp=$(mktemp)
 defaults export com.apple.dock "$tmp"
 if python3 - "$tmp" "$app" <<'PY'
@@ -85,11 +87,19 @@ with open(path, "rb") as f:
 	d = plistlib.load(f)
 url = "file:///Applications/%s/" % app
 changed = False
+def isapp(td):
+	old = unquote(td.get("file-data", {}).get("_CFURLString", ""))
+	return td.get("bundle-identifier") == name or td.get("file-label") == name or old.rstrip("/").endswith("/" + app)
+recent = [t for t in d.get("recent-apps", []) if not isapp(t.get("tile-data", {}))]
+if len(recent) != len(d.get("recent-apps", [])):
+	print("Dock: %s out of the recent apps" % app)
+	d["recent-apps"] = recent
+	changed = True
 for t in d.get("persistent-apps", []):
 	td = t.get("tile-data", {})
 	fd = td.get("file-data", {})
 	old = unquote(fd.get("_CFURLString", ""))
-	if td.get("bundle-identifier") == name or td.get("file-label") == name or old.rstrip("/").endswith("/" + app):
+	if isapp(td):
 		if fd.get("_CFURLString") != url:
 			print("Dock:", old, "->", url)
 			fd["_CFURLString"], fd["_CFURLStringType"] = url, 15
