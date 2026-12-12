@@ -592,9 +592,11 @@ class WheelPick(QObject):
 	would need the macOS Accessibility permission), and a click, Enter or
 	space picks it. It takes the wheel events while shown (an app filter):
 	the rest of a scroll of a Magic Mouse or trackpad goes to the button
-	where it started, not to the menu. The wheel out of the button's
-	column (the menu covers the buttons by it) closes it, and on another
-	tool's button, under the menu or not, opens that one's (bar.looks).
+	where it started, not to the menu. A scroll that starts out of the
+	button's column (the menu covers the buttons by it) closes it, and on
+	another tool's button, under the menu or not, opens that one's
+	(bar.looks); the rest of a scroll stays with it, wherever the mouse
+	drifts on a Magic Mouse or trackpad.
 	macOS also sends moves of a mouse standing still: they are let go, not
 	to light the one under it again, until the mouse really moves"""
 	def __init__(self, bar, menu, button):
@@ -627,9 +629,11 @@ class WheelPick(QObject):
 
 	def isover(self, p):
 		"""whether global point p is on the button, or on the menu above or
-		below it"""
+		below it; a quarter of the button's width by it counts too, for a
+		mouse that drifts"""
 		b = self.button
-		r = QRect(b.mapToGlobal(QPoint(0, 0)), b.size())
+		d = b.width() // 4
+		r = QRect(b.mapToGlobal(QPoint(0, 0)), b.size()).adjusted(-d, 0, d, 0)
 		return r.contains(p) or (self.menu.geometry().contains(p) and r.left() <= p.x() <= r.right())
 
 	def under(self, p):
@@ -657,7 +661,8 @@ class WheelPick(QObject):
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
 			p = ev.globalPosition().toPoint()
-			if not self.isover(p):	# on another tool: its looks
+			starts = ev.phase() in (Qt.ScrollPhase.NoScrollPhase, Qt.ScrollPhase.ScrollBegin)
+			if starts and not self.isover(p):	# on another tool: its looks
 				self.menu.close()
 				self.bar.looks(self.under(p))
 				return True
