@@ -6,7 +6,7 @@ import json
 import math
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
 	QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
@@ -568,6 +568,7 @@ class QuickBar(QWidget):
 		super().keyPressEvent(ev)
 
 WHEELSTEP = 120	# angleDelta of one notch of the wheel
+STILL = 2	# pixels a mouse may wander and still stand where it was
 
 class WheelPick(QObject):
 	"""the wheel on a tool's button: the menu of its looks (fib sets,
@@ -576,12 +577,15 @@ class WheelPick(QObject):
 	the one lit. The mouse stays where it is: moving it there would need
 	the macOS Accessibility permission. It takes every wheel event while
 	shown (an app filter): the rest of a scroll of a Magic Mouse or
-	trackpad goes to the button where it started, not to the menu"""
+	trackpad goes to the button where it started, not to the menu. macOS
+	also sends moves of a mouse standing still: they are let go, not to
+	light the one under it again, until the mouse really moves"""
 	def __init__(self, menu, at):
 		super().__init__(menu)
 		self.menu = menu
 		self.turned = 0	# what the wheel turned, short of a notch
 		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
+		self.still = QCursor.pos()	# where the mouse stands, until it moves
 		menu.installEventFilter(self)
 		QApplication.instance().installEventFilter(self)
 		menu.aboutToHide.connect(self.done)
@@ -606,6 +610,7 @@ class WheelPick(QObject):
 		i = self.acts.index(x) if x in self.acts else self.acts.index(self.current())
 		x = self.acts[max(0, min(len(self.acts) - 1, i + n))]
 		self.menu.setActiveAction(x)
+		self.still = QCursor.pos()
 
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
@@ -616,6 +621,12 @@ class WheelPick(QObject):
 				self.step(-n)	# turned down, down the menu
 			return True
 		if obj is not self.menu:
+			return False
+		if ev.type() == QEvent.Type.MouseMove:
+			p = ev.globalPosition().toPoint()
+			if self.still is not None and (p - self.still).manhattanLength() <= STILL:
+				return True	# not moved: the one lit stays
+			self.still = None
 			return False
 		mouse = ev.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
 		if mouse and not self.menu.rect().contains(ev.position().toPoint()):
