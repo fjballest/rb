@@ -678,6 +678,8 @@ class WheelPick(QObject):
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
 			self.wheeled = time.monotonic()
+			if ev.phase() == Qt.ScrollPhase.ScrollEnd:
+				return False	# on, for Qt to let go of the button the scroll began on
 			if ev.phase() == Qt.ScrollPhase.ScrollMomentum:
 				return True	# the coasting after the finger leaves: it follows the finger only
 			self.turned += self.looksturned(ev)
@@ -1555,7 +1557,9 @@ class DrawBar(QToolBar):
 		"""the wheel on a tool's button: the menu of its looks (WheelPick).
 		Only a scroll that starts there opens it: the rest of one, that
 		macOS sends to where it started, and its coasting (momentum) after
-		the finger leaves a Magic Mouse, open nothing"""
+		the finger leaves a Magic Mouse, open nothing. It is the tool under
+		the mouse, not the one the event went to: macOS may send a new
+		scroll to the button where the last one started"""
 		if ev.type() != QEvent.Type.Wheel:
 			return super().eventFilter(obj, ev)
 		ph = ev.phase()
@@ -1565,7 +1569,7 @@ class DrawBar(QToolBar):
 		starts = ph == Qt.ScrollPhase.NoScrollPhase or (going and self.scrollstarts)
 		if starts and ev.angleDelta().y():
 			self.scrollstarts = False
-			self.looks(obj)
+			self.looks(underat(obj, ev.globalPosition().toPoint()))
 		elif ph in (Qt.ScrollPhase.ScrollEnd, Qt.ScrollPhase.ScrollMomentum):
 			self.scrollstarts = False
 		return True	# not to the bar
@@ -1607,6 +1611,12 @@ class DrawBar(QToolBar):
 		except RuntimeError:
 			return
 		self.delact.setEnabled(bool(sel))
+
+def underat(b, p):
+	"""the button of b's toolbar at global point p, else b"""
+	tb = b.parentWidget()
+	w = tb.childAt(tb.mapFromGlobal(p)) if tb is not None else None
+	return w if w is not None else b
 
 def findlayout(lay, w):
 	"""the layout, lay or one inside it, that has w"""
