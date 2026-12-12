@@ -656,6 +656,8 @@ class WheelPick(QObject):
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
 			self.wheeled = time.monotonic()
+			if ev.phase() == Qt.ScrollPhase.ScrollMomentum:
+				return True	# the coasting after the finger leaves: the menu follows the finger only
 			self.turned += self.looksturned(ev)
 			n = int(self.turned)
 			if n:
@@ -971,6 +973,7 @@ class DrawBar(QToolBar):
 			self.addAction(a)
 			self.toolacts[tool] = a
 			self.widgetForAction(a).installEventFilter(self)	# the wheel shows its looks
+		self.scrollstarts = False	# a scroll began on a tool and opened nothing yet
 		self.toolacts["select"].setChecked(True)
 		self.magnetact = QAction(glyph("magnet", self.palette().color(QPalette.ColorRole.ButtonText)), "Magnet", self)
 		self.magnetact.setCheckable(True)
@@ -1526,11 +1529,22 @@ class DrawBar(QToolBar):
 		self.quickbar.show()
 
 	def eventFilter(self, obj, ev):
-		"""the wheel on a tool's button: the menu of its looks (WheelPick)"""
+		"""the wheel on a tool's button: the menu of its looks (WheelPick).
+		Only a scroll that starts there opens it: the rest of one, that
+		macOS sends to where it started, and its coasting (momentum) after
+		the finger leaves a Magic Mouse, open nothing"""
 		if ev.type() != QEvent.Type.Wheel:
 			return super().eventFilter(obj, ev)
-		if ev.angleDelta().y():
+		ph = ev.phase()
+		if ph == Qt.ScrollPhase.ScrollBegin:
+			self.scrollstarts = True
+		going = ph in (Qt.ScrollPhase.ScrollBegin, Qt.ScrollPhase.ScrollUpdate)
+		starts = ph == Qt.ScrollPhase.NoScrollPhase or (going and self.scrollstarts)
+		if starts and ev.angleDelta().y():
+			self.scrollstarts = False
 			self.looks(obj)
+		elif ph in (Qt.ScrollPhase.ScrollEnd, Qt.ScrollPhase.ScrollMomentum):
+			self.scrollstarts = False
 		return True	# not to the bar
 
 	def looks(self, b):
