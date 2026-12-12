@@ -6,7 +6,7 @@ import json
 import math
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
 	QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
@@ -570,8 +570,9 @@ WHEELSTEP = 120	# angleDelta of one notch of the wheel
 class WheelPick(QObject):
 	"""the wheel on a tool's button: the menu of its looks (fib sets,
 	rectangles, lines saved...) pops up with the mouse on the one in use;
-	the wheel moves up and down them, taking the mouse along, and a click,
-	Enter or space picks one"""
+	the wheel moves up and down them, and a click, Enter or space picks
+	the one lit. The mouse stays where it is: moving it there would need
+	the macOS Accessibility permission"""
 	def __init__(self, menu, at):
 		super().__init__(menu)
 		self.menu = menu
@@ -594,13 +595,11 @@ class WheelPick(QObject):
 		self.deleteLater()
 
 	def step(self, n):
-		"""move n looks down the menu (up when n < 0), and the mouse with it"""
+		"""move n looks down the menu (up when n < 0)"""
 		x = self.menu.activeAction()
 		i = self.acts.index(x) if x in self.acts else self.acts.index(self.current())
 		x = self.acts[max(0, min(len(self.acts) - 1, i + n))]
 		self.menu.setActiveAction(x)
-		r = self.menu.actionGeometry(x)
-		QCursor.setPos(self.menu.mapToGlobal(QPoint(r.left() + r.width() // 4, r.center().y())))
 
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:
@@ -610,7 +609,13 @@ class WheelPick(QObject):
 				self.turned -= n * WHEELSTEP
 				self.step(-n)	# turned down, down the menu
 			return True
-		if ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space:
+		mouse = ev.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
+		if mouse and not self.menu.rect().contains(ev.position().toPoint()):
+			return False	# outside: it closes
+		if ev.type() == QEvent.Type.MouseButtonPress:
+			return True	# the press would light the one under the mouse
+		picks = ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space
+		if picks or mouse:	# the one lit, not the one under the mouse
 			x = self.menu.activeAction()
 			if x is not None:
 				self.menu.close()
