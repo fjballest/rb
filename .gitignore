@@ -9,3 +9,6 @@ build
 guide
 .idea
 example
+GPATH
+GTAGS
+GRTAGS
