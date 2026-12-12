@@ -1,3 +1,7 @@
+	- util/ (shared with DayJournal): the fib form of a fib drawn (double
+	  click on it) has Extend right (its lines to the right edge), Labels
+	  at the Right or Left of the lines and their Size; the side and size
+	  are kept with fib sets too.
 	- util/applink.py (shared with DayJournal): comment on the verbs
 	  DayJournal answers, now that it has no helper process.
 	- bin/mkprj: the app's tiles among the Dock's recent apps are removed

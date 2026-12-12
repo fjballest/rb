@@ -268,28 +268,44 @@ class ImageView(QGraphicsView):
 
 	def editfib(self, it):
 		"""the levels form for fib it, from a double click: fibform, set by
-		the window (the drawing bar), asks for them given its levels and
-		diagonal, and gives the new ones, or None"""
+		the window (the drawing bar), asks for them given its levels,
+		diagonal, look and whether it is extended right, and gives the new
+		ones, or None"""
 		if self.fibform is None:
 			return
 		old = (list(it.levels), it.diagonal, it.from2)
-		style = {"width": it.width, "dash": it.dash, "color": it.color}
-		def show(levels, diagonal, from2, width, dash, color):
+		style = {k: getattr(it, k) for k in FibShape.LOOK}
+		geom = it.geom()
+		def extended(on):
+			"""its geometry extended right or not: no longer extended, the
+			lines end at its rightmost point"""
+			p1, p2, right, was = geom
+			if was and not on:
+				right = max(p1.x(), p2.x())
+			return (p1, p2, right, bool(on))
+		def show(levels, diagonal, from2, *look):	# look: those of LOOK, then extend
 			it.setlevels(levels, diagonal, from2)
-			it.setprops({"width": width, "dash": dash, "color": color})
-		r = self.fibform(list(it.levels), it.diagonal, show=show, from2=it.from2, style=(it.width, it.dash, it.color))
+			it.setprops(dict(zip(FibShape.LOOK, look)))
+			it.setgeom(extended(look[-1]))
+		r = self.fibform(list(it.levels), it.diagonal, show=show, from2=it.from2, style=tuple(style.values()),
+			extend=it.extend)
 		it.setlevels(*old)	# back as it was: the change is one undo step
 		it.setprops(style)
+		it.setgeom(geom)
 		if r is None:
 			return
-		levels, diagonal, from2, width, dash, color = r
-		new = {"width": width, "dash": dash, "color": color}
-		if new == style:
+		levels, diagonal, from2, *look = r
+		new, extend = dict(zip(FibShape.LOOK, look)), look[-1]
+		if new == style and bool(extend) == bool(geom[3]):
 			self.applyfib([it], levels, diagonal, from2)
 			return
-		self.undo.beginMacro("Change fib")	# one undo step for both
+		self.undo.beginMacro("Change fib")	# one undo step for all
 		self.applyfib([it], levels, diagonal, from2)
-		self.undo.push(PropsCmd(it, style, new))
+		if new != style:
+			self.undo.push(PropsCmd(it, style, new))
+		if bool(extend) != bool(geom[3]):
+			it.setgeom(extended(extend))
+			self.undo.push(GeomCmd(it, geom, it.geom()))
 		self.undo.endMacro()
 
 	def applyfib(self, items, levels, diagonal, from2=False, style=None):
@@ -742,7 +758,8 @@ class ImageView(QGraphicsView):
 		elif self.tool == "fib":
 			st = self.fibstyle	# the set's own look, else the bar's
 			self.drawing = FibShape(p, p, self.fiblevels, st.get("color", self.color), st.get("width", self.width),
-				diagonal=self.fibdiagonal, dash=st.get("dash", self.dash), size=self.textsize, from2=self.fibfrom2)
+				diagonal=self.fibdiagonal, dash=st.get("dash", self.dash), size=st.get("size", self.textsize),
+				from2=self.fibfrom2, labelat=st.get("labelat", "right"))
 			self.drawing.setlive(True)
 			self.fibstep = "drag"
 		elif self.tool == "trade":	# a click at the entry; then one at the stop and one at the target

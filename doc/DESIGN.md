@@ -552,7 +552,9 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   `from2` (the **From 2** box) starts its lines at `p2` (`FibShape.start`);
   it goes with its levels and diagonal everywhere (`LevelsCmd`, the custom
   rows, the sets saved). The form of a fib drawn (`fibform`'s `style`)
-  also asks for its width and dash, a `PropsCmd` in the same undo step;
+  also asks for its look (`FibShape.LOOK`: width, dash, color, label size
+  and `labelat`, left or right), a `PropsCmd` in the same undo step, and
+  for a fib drawn its `extend` (a `GeomCmd`);
   `RectDialog` asks for the border's width and dash too.
 - The Rect menu of `DrawBar` picks a preset of `drawing.RECTSETS` (BRK, MB,
   FVG, IFVG+, IFVG-: colors, fill, middle line, label), kept in

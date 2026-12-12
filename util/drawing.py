@@ -707,16 +707,18 @@ class FibShape(QGraphicsItem):
 	"""Fibonacci levels between p1 (level 1) and p2 (level 0): a horizontal
 	line for each level, from the left point to right, or to the right
 	edge of the image when extend, with its level past the right end (the
-	lines end before the edge of the image so it fits), of size. The lines
+	lines end before the edge of the image so it fits), of size, or before
+	the left end when labelat is "left". The lines
 	are solid, dashed or dotted (dash). The diagonal from p1 to p2 is drawn
 	only when diagonal. With from2 the lines start at the x of p2 instead
 	of the leftmost point, once drawn. While it is being drawn (live) a
 	dashed line shows where the second point is."""
 	SIZE = 14
-	PROPS = ("dash", "size")
+	PROPS = ("dash", "size", "labelat")
+	LOOK = ("width", "dash", "color", "size", "labelat")	# what its form and its sets keep of its look, after its levels
 
 	def __init__(self, p1, p2, levels, color, width, right=None, extend=False, diagonal=False, dash="solid",
-			size=SIZE, from2=False):
+			size=SIZE, from2=False, labelat="right"):
 		super().__init__()
 		self.kind = "fib"
 		self.p1, self.p2 = QPointF(p1), QPointF(p2)
@@ -728,6 +730,7 @@ class FibShape(QGraphicsItem):
 		self.diagonal = diagonal
 		self.from2 = from2
 		self.dash, self.size = dash, size
+		self.labelat = "left" if labelat == "left" else "right"
 		self.live = False
 		self.edit = None	# called with it on a double click, to change its levels
 		self.setFlags(FLAGS)
@@ -791,13 +794,23 @@ class FibShape(QGraphicsItem):
 
 	def xs(self):
 		"""the left and right ends of the lines, leaving room for the levels
-		before the right edge of the image"""
+		before the right edge of the image when they go at the right"""
 		left = self.start()
 		right = self.right
 		if self.scene() is not None:
-			edge = self.mapFromScene(QPointF(self.scene().sceneRect().right(), 0)).x() - self.labelwidth()
+			edge = self.mapFromScene(QPointF(self.scene().sceneRect().right(), 0)).x()
+			if self.labelat == "right":
+				edge -= self.labelwidth()
 			right = edge if self.extend else min(right, edge)
 		return left, max(right, left + 1)
+
+	def labelrect(self, left, right, y, h):
+		"""where the level of the line at y goes: past its right end, or
+		before its left one"""
+		w = self.labelwidth()
+		if self.labelat == "left":
+			return QRectF(left - 4 - w, y - h / 2, w, h)
+		return QRectF(right + 4, y - h / 2, w, h)
 
 	def ys(self):
 		"""(level, y) of each line"""
@@ -808,8 +821,9 @@ class FibShape(QGraphicsItem):
 		left, right = self.xs()
 		ys = [y for _, y in self.ys()] + [self.p1.y(), self.p2.y()]
 		m = self.width * 2 + 4
-		return QRectF(QPointF(left - m, min(ys) - self.size - m),
-			QPointF(right + self.labelwidth() + m, max(ys) + self.size + m))
+		lw = self.labelwidth()
+		return QRectF(QPointF(left - m - (lw if self.labelat == "left" else 0), min(ys) - self.size - m),
+			QPointF(right + (lw if self.labelat == "right" else 0) + m, max(ys) + self.size + m))
 
 	def shape(self):
 		left, right = self.xs()
@@ -843,8 +857,9 @@ class FibShape(QGraphicsItem):
 			painter.setPen(pen)
 			painter.drawLine(QPointF(left, y), QPointF(right, y))
 			painter.setPen(QColor(self.color))
-			painter.drawText(QRectF(right + 4, y - h / 2, self.labelwidth(), h),
-				Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip, f"{l:g}")
+			side = Qt.AlignmentFlag.AlignRight if self.labelat == "left" else Qt.AlignmentFlag.AlignLeft
+			painter.drawText(self.labelrect(left, right, y, h),
+				side | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip, f"{l:g}")
 		if self.isSelected():
 			selpen(painter)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -861,6 +876,8 @@ class FibShape(QGraphicsItem):
 			d["dash"] = self.dash
 		if self.size != self.SIZE:
 			d["size"] = self.size
+		if self.labelat != "right":
+			d["labelat"] = self.labelat
 		return d
 
 	def small(self):
@@ -1313,7 +1330,7 @@ def fromdict(d):
 		if k == "fib":
 			return FibShape(QPointF(*d["p1"]), QPointF(*d["p2"]), [float(l) for l in d["levels"]], color,
 				float(d.get("width", 1)), float(d["right"]), bool(d.get("extend")), bool(d.get("diagonal")),
-				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")))
+				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")), str(d.get("labelat", "right")))
 		if k == "trade":
 			pts = [QPointF(*p) for p in d["points"]]
 			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None

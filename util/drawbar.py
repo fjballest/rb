@@ -88,7 +88,8 @@ def savedfibs():
 		return {}
 
 def fibpreset(v):
-	"""a fib set as kept: its levels, diagonal, from2, and its width and dash if set"""
+	"""a fib set as kept: its levels, diagonal, from2, and its width, dash,
+	color, label size and side if set"""
 	f = {"levels": [float(l) for l in v["levels"]], "diagonal": bool(v.get("diagonal")), "from2": bool(v.get("from2"))}
 	if v.get("width") is not None:
 		f["width"] = float(v["width"])
@@ -96,13 +97,18 @@ def fibpreset(v):
 		f["dash"] = str(v["dash"])
 	if v.get("color"):
 		f["color"] = str(v["color"])
+	if v.get("size") is not None:
+		f["size"] = float(v["size"])
+	if v.get("labelat"):
+		f["labelat"] = str(v["labelat"])
 	return f
 
 def fibstyle(f):
-	"""the width, dash and color of fib set f, those it has"""
+	"""the look of fib set f (STYLEKEYS), what it has of it"""
 	return {k: f[k] for k in STYLEKEYS if k in f}
 
-STYLEKEYS = ("width", "dash", "color")	# the look of a fib, after its levels
+STYLEKEYS = FibShape.LOOK	# the look of a fib, after its levels
+LABELSIDES = (("Right", "right"), ("Left", "left"))	# where a fib's levels go
 
 def savefib(name, levels, diagonal, from2=False, style=None):
 	d = savedfibs()
@@ -322,12 +328,13 @@ def rowlevels(rows):
 
 class FibDialog(QDialog):
 	"""the custom fib levels: FIBROWS levels in two columns, each one with a
-	check to use it, whether to draw the diagonal, and whether the lines
-	start at the second point (From 2); changed is emitted on every change,
+	check to use it, whether to draw the diagonal, whether the lines
+	start at the second point (From 2) and, for a fib drawn, whether they
+	go on to the right edge (extend); changed is emitted on every change,
 	to show it"""
 	changed = Signal()
 
-	def __init__(self, rows, diagonal, parent=None, taken=(), from2=False, style=None):
+	def __init__(self, rows, diagonal, parent=None, taken=(), from2=False, style=None, extend=None):
 		super().__init__(parent)
 		self.fixed = {"Custom"}	# a name that can't be used
 		self.existing = set(taken) - self.fixed	# the names in the menu: replaced if the user says so
@@ -361,6 +368,13 @@ class FibDialog(QDialog):
 		row = QHBoxLayout()
 		row.addWidget(self.diagbox)
 		row.addWidget(self.from2box)
+		self.extendbox = None
+		if extend is not None:
+			self.extendbox = QCheckBox("Extend right")
+			self.extendbox.setToolTip("the lines go on to the right edge of the chart")
+			self.extendbox.setChecked(bool(extend))
+			self.extendbox.toggled.connect(lambda *_: self.changed.emit())
+			row.addWidget(self.extendbox)
 		row.addStretch()
 		clear = QPushButton("Clear")
 		clear.setToolTip("uncheck all the levels")
@@ -369,8 +383,9 @@ class FibDialog(QDialog):
 		row.addWidget(clear)
 		lay.addLayout(row)
 		self.width = self.dash = self.color = None
-		if style is not None:	# (width, dash, color) of a fib drawn
-			from util.viewer import DASHNAMES, WIDTHS, ColorButton, combo
+		self.size = self.labelat = None
+		if style is not None:	# (width, dash, color, size, labelat) of a fib drawn: STYLEKEYS
+			from util.viewer import DASHNAMES, SIZES, WIDTHS, ColorButton, combo
 			row = QHBoxLayout()
 			row.addWidget(QLabel("Width:"))
 			self.width = combo([(f"{w:g} px", w) for w in WIDTHS], style[0])
@@ -382,6 +397,17 @@ class FibDialog(QDialog):
 			self.color = ColorButton(style[2], "Fib color", self)
 			self.color.setAutoDefault(False)
 			row.addWidget(self.color)
+			row.addStretch()
+			lay.addLayout(row)
+			row = QHBoxLayout()
+			row.addWidget(QLabel("Labels:"))
+			self.labelat = combo(LABELSIDES, style[4])
+			self.labelat.setToolTip("where the levels go: past the right end of the lines, or before their left end")
+			row.addWidget(self.labelat)
+			row.addWidget(QLabel("Size:"))
+			self.size = combo([(f"{s:g}", float(s)) for s in SIZES], float(style[3]))
+			self.size.setToolTip("the size of the levels' text")
+			row.addWidget(self.size)
 			row.addStretch()
 			lay.addLayout(row)
 		row = QHBoxLayout()
@@ -404,7 +430,7 @@ class FibDialog(QDialog):
 			e.textChanged.connect(lambda *_: self.changed.emit())
 		self.diagbox.toggled.connect(lambda *_: self.changed.emit())
 		self.from2box.toggled.connect(lambda *_: self.changed.emit())
-		for c in (self.width, self.dash):
+		for c in (self.width, self.dash, self.size, self.labelat):
 			if c is not None:
 				c.currentIndexChanged.connect(lambda *_: self.changed.emit())
 		if self.color is not None:
@@ -422,8 +448,15 @@ class FibDialog(QDialog):
 		return self.from2box.isChecked()
 
 	def style(self):
-		"""the width, line style and color picked, when it asks for them"""
-		return () if self.width is None else (self.width.currentData(), self.dash.currentData(), self.color.color)
+		"""the look picked (STYLEKEYS), when it asks for it"""
+		if self.width is None:
+			return ()
+		return (self.width.currentData(), self.dash.currentData(), self.color.color, self.size.currentData(),
+			self.labelat.currentData())
+
+	def extended(self):
+		"""(whether the lines go to the right edge,) when it asks for it"""
+		return () if self.extendbox is None else (self.extendbox.isChecked(),)
 
 	def rows(self):
 		return [(c.isChecked(), e.text().strip()) for c, e in zip(self.checks, self.edits)]
@@ -1189,40 +1222,45 @@ class DrawBar(QToolBar):
 		self.view.settool("fib")	# picked to draw one (those selected change too)
 
 	def fibdefaults(self, preset=None):
-		"""the (width, dash, color) a fib set's form starts with: those it
-		has, else the bar's"""
+		"""the look (STYLEKEYS) a fib set's form starts with: what it has,
+		else the bar's"""
 		preset = preset or {}
 		v = self.view
-		return (preset.get("width", v.width), preset.get("dash", v.dash), preset.get("color", v.color))
+		bar = {"width": v.width, "dash": v.dash, "color": v.color, "size": float(v.textsize), "labelat": "right"}
+		return tuple(preset.get(k, bar[k]) for k in STYLEKEYS)
 
 	def fibkept(self, r, style, preset=None):
 		"""the fib set to keep from what its form gave, r: its look only
 		once it has one of its own (changed in the form, or had before)"""
 		preset = preset or {}
 		f = {"levels": r[0], "diagonal": bool(r[1]), "from2": bool(r[2])}
-		if tuple(r[3:6]) != tuple(style) or any(k in preset for k in STYLEKEYS):
-			f.update(dict(zip(STYLEKEYS, r[3:6])))
+		look = tuple(r[3:3 + len(STYLEKEYS)])
+		if look != tuple(style) or any(k in preset for k in STYLEKEYS):
+			f.update(dict(zip(STYLEKEYS, look)))
 		return f
 
-	def fibform(self, levels, diagonal, named=True, show=None, from2=False, style=None):
+	def fibform(self, levels, diagonal, named=True, show=None, from2=False, style=None, extend=None):
 		"""ask for other levels for a fib drawn with these: (levels,
 		diagonal, from2), or None. A name given keeps them in the menu too
 		(named: the form asks for one). show(levels, diagonal, from2), if
 		given, is called on every change that gives levels, to show them
-		while the form is open. With style, (width, dash, color) of the fib, it
+		while the form is open. With style, the look of the fib (STYLEKEYS), it
 		asks for those too, and they go after from2 in what it gives and
-		in what show gets"""
+		in what show gets; with extend, whether the fib goes on to the
+		right edge, it asks for that too, and it goes last"""
 		rows = [(l in levels, f"{l:g}") for l in sorted(set(FIBALL) | set(levels))][:FIBROWS]
 		rows += [(False, "")] * (FIBROWS - len(rows))
-		dlg = FibDialog(rows, diagonal, self.window(), taken=tuple(self.fibsets()) + ("Custom",), from2=from2, style=style)
+		dlg = FibDialog(rows, diagonal, self.window(), taken=tuple(self.fibsets()) + ("Custom",), from2=from2, style=style,
+			extend=extend)
 		dlg.setWindowTitle("Fib Levels")
 		if not named:
 			dlg.namerow.setVisible(False)
 		if show is not None:
-			dlg.changed.connect(lambda: (lambda r: r and show(*r, *dlg.style()))(dlg.shown()))
+			dlg.changed.connect(lambda: (lambda r: r and show(*r, *dlg.style(), *dlg.extended()))(dlg.shown()))
 		self.fibdlg = dlg	# for the tests
 		ok = dlg.exec()
 		rows, diagonal, from2, saveas, picked = dlg.rows(), dlg.diagonal(), dlg.from2(), dlg.name(), dlg.style()
+		picked += dlg.extended()
 		dlg.deleteLater()
 		self.fibdlg = None
 		if not ok:

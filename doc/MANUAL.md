@@ -689,7 +689,11 @@ they go from the second point to where you clicked the third; while you
 draw it they still start at the first point, so you see the levels. Picking a
 set with fibs selected changes their levels instead. Double click a fib
 (on one of its lines) to open its levels, checked, and change them, or
-draw its diagonal, or set the **Width**, **Style** and **Color** of its lines; a name there keeps them in the menu too. The fib shows
+draw its diagonal, or set the **Width**, **Style** and **Color** of its lines,
+whether its levels go at the **Right** of the lines or at their **Left**
+(**Labels**) and their **Size**, and whether its lines go on to the right
+edge (**Extend right**, as a double click on its last point does); a name
+there keeps them in the menu too (all but Extend right). The fib shows
 the levels as you check or type them, and so do the fibs selected while the
 custom form is open; **OK** keeps them, **Cancel** puts them back, and
 **Undo** puts the old ones back. A color picked from the bar's **Color…**
