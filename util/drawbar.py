@@ -592,8 +592,9 @@ class WheelPick(QObject):
 	would need the macOS Accessibility permission), and a click, Enter or
 	space picks it. It takes the wheel events while shown (an app filter):
 	the rest of a scroll of a Magic Mouse or trackpad goes to the button
-	where it started, not to the menu. The wheel away from the menu and
-	the button closes it, and on another tool opens that one's (bar.looks).
+	where it started, not to the menu. The wheel out of the button's
+	column (the menu covers the buttons by it) closes it, and on another
+	tool's button, under the menu or not, opens that one's (bar.looks).
 	macOS also sends moves of a mouse standing still: they are let go, not
 	to light the one under it again, until the mouse really moves"""
 	def __init__(self, bar, menu, button):
@@ -625,9 +626,17 @@ class WheelPick(QObject):
 		self.still = QCursor.pos()
 
 	def isover(self, p):
-		"""whether global point p is on the menu or its button"""
+		"""whether global point p is on the button, or on the menu above or
+		below it"""
 		b = self.button
-		return self.menu.geometry().contains(p) or QRect(b.mapToGlobal(QPoint(0, 0)), b.size()).contains(p)
+		r = QRect(b.mapToGlobal(QPoint(0, 0)), b.size())
+		return r.contains(p) or (self.menu.geometry().contains(p) and r.left() <= p.x() <= r.right())
+
+	def under(self, p):
+		"""the button of the bar (or of the tools at the mouse) at global
+		point p, under the menu or not"""
+		tb = self.button.parentWidget()
+		return tb.childAt(tb.mapFromGlobal(p))
 
 	def current(self):
 		return next((x for x in self.acts if x.isChecked()), self.acts[0])
@@ -650,7 +659,7 @@ class WheelPick(QObject):
 			p = ev.globalPosition().toPoint()
 			if not self.isover(p):	# on another tool: its looks
 				self.menu.close()
-				self.bar.looks(QApplication.widgetAt(p))
+				self.bar.looks(self.under(p))
 				return True
 			self.turned += ev.angleDelta().y()
 			n = int(self.turned / WHEELSTEP)
