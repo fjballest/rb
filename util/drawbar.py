@@ -5,7 +5,7 @@
 import json
 import math
 
-from PySide6.QtCore import QByteArray, QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -567,59 +567,56 @@ class QuickBar(QWidget):
 
 WHEELSTEP = 120	# angleDelta of one notch of the wheel
 
-class WheelMenu(QMenu):
-	"""the tools of the drawing bar as a list, from the wheel on one of
-	them: it opens with the mouse on the tool in use; the wheel moves up
-	and down the list, taking the mouse along, and a click, Enter or space
-	picks the tool"""
-	def __init__(self, bar):
-		super().__init__(bar)
-		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+class WheelPick(QObject):
+	"""the wheel on a tool's button: the menu of its looks (fib sets,
+	rectangles, lines saved...) pops up with the mouse on the one in use;
+	the wheel moves up and down them, taking the mouse along, and a click,
+	Enter or space picks one"""
+	def __init__(self, menu, at):
+		super().__init__(menu)
+		self.menu = menu
 		self.turned = 0	# what the wheel turned, short of a notch
-		self.acts = []
-		for tool, *_ in TOOLS:
-			a = bar.toolacts[tool]
-			x = self.addAction(a.icon(), a.text())
-			x.setCheckable(True)
-			x.setChecked(a.isChecked())
-			x.triggered.connect(lambda _=False, a=a: a.trigger())
-			self.acts.append(x)
+		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
+		menu.installEventFilter(self)
+		menu.aboutToHide.connect(self.done)
+		x = self.current()
+		menu.adjustSize()
+		r = menu.actionGeometry(x)
+		menu.popup(at - QPoint(r.width() // 4, r.height() // 2), x)
+		menu.setActiveAction(x)
 
 	def current(self):
 		return next((x for x in self.acts if x.isChecked()), self.acts[0])
 
-	def popupat(self, at):
-		"""show it with the mouse, at, on the tool in use"""
-		self.adjustSize()
-		x = self.current()
-		r = self.actionGeometry(x)
-		self.popup(at - QPoint(r.width() // 4, r.height() // 2), x)
-		self.setActiveAction(x)
+	def done(self):
+		self.menu.removeEventFilter(self)
+		self.menu.aboutToHide.disconnect(self.done)
+		self.deleteLater()
 
 	def step(self, n):
-		"""move n tools down the list (up when n < 0), and the mouse with it"""
-		x = self.activeAction()
+		"""move n looks down the menu (up when n < 0), and the mouse with it"""
+		x = self.menu.activeAction()
 		i = self.acts.index(x) if x in self.acts else self.acts.index(self.current())
 		x = self.acts[max(0, min(len(self.acts) - 1, i + n))]
-		self.setActiveAction(x)
-		r = self.actionGeometry(x)
-		QCursor.setPos(self.mapToGlobal(QPoint(r.left() + r.width() // 4, r.center().y())))
+		self.menu.setActiveAction(x)
+		r = self.menu.actionGeometry(x)
+		QCursor.setPos(self.menu.mapToGlobal(QPoint(r.left() + r.width() // 4, r.center().y())))
 
-	def wheelEvent(self, ev):
-		self.turned += ev.angleDelta().y()
-		n = int(self.turned / WHEELSTEP)
-		if n:
-			self.turned -= n * WHEELSTEP
-			self.step(-n)	# turned down, down the list
-		ev.accept()
-
-	def keyPressEvent(self, ev):
-		if ev.key() == Qt.Key.Key_Space and self.activeAction() is not None:
-			x = self.activeAction()
-			self.close()
-			x.trigger()
-			return
-		super().keyPressEvent(ev)
+	def eventFilter(self, obj, ev):
+		if ev.type() == QEvent.Type.Wheel:
+			self.turned += ev.angleDelta().y()
+			n = int(self.turned / WHEELSTEP)
+			if n:
+				self.turned -= n * WHEELSTEP
+				self.step(-n)	# turned down, down the menu
+			return True
+		if ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space:
+			x = self.menu.activeAction()
+			if x is not None:
+				self.menu.close()
+				x.trigger()
+			return True
+		return False
 
 def rectswatch(d):
 	"""an icon for the rectangle preset d: its fill and border"""
@@ -894,8 +891,7 @@ class DrawBar(QToolBar):
 			group.addAction(a)
 			self.addAction(a)
 			self.toolacts[tool] = a
-			self.widgetForAction(a).installEventFilter(self)	# the wheel shows the tools
-		self.wheelmenu = None	# the tools as a list, while shown (see eventFilter)
+			self.widgetForAction(a).installEventFilter(self)	# the wheel shows its looks
 		self.toolacts["select"].setChecked(True)
 		self.magnetact = QAction(glyph("magnet", self.palette().color(QPalette.ColorRole.ButtonText)), "Magnet", self)
 		self.magnetact.setCheckable(True)
@@ -1451,15 +1447,13 @@ class DrawBar(QToolBar):
 		self.quickbar.show()
 
 	def eventFilter(self, obj, ev):
-		"""the wheel on a tool's button: the tools as a list (WheelMenu)"""
-		if ev.type() == QEvent.Type.Wheel and ev.angleDelta().y() and self.wheelmenu is None:
-			self.wheelmenu = WheelMenu(self)
-			self.wheelmenu.destroyed.connect(lambda *_: setattr(self, "wheelmenu", None))
-			self.wheelmenu.popupat(ev.globalPosition().toPoint())
-			return True
-		if ev.type() == QEvent.Type.Wheel:
-			return True	# not to the bar
-		return super().eventFilter(obj, ev)
+		"""the wheel on a tool's button: the menu of its looks (WheelPick)"""
+		if ev.type() != QEvent.Type.Wheel:
+			return super().eventFilter(obj, ev)
+		m = obj.defaultAction().menu() if isinstance(obj, QToolButton) and obj.defaultAction() else None
+		if m is not None and not m.isVisible() and ev.angleDelta().y() and any(x.isCheckable() for x in m.actions()):
+			WheelPick(m, ev.globalPosition().toPoint())
+		return True	# not to the bar
 
 	def setmagnet(self, on):
 		"""the magnet button pressed: kept for the other charts too"""

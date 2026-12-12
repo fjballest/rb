@@ -3,8 +3,9 @@
 	  ignored); Edit Saved has no Up and Down now. The Name / Save as
 	  field of the forms has a pull-down list of the names in the menu,
 	  to pick one to replace. The wheel on a tool's button on the drawing
-	  bar shows the tools as a list, with the mouse on the one in use:
-	  the wheel moves up and down, a click, Enter or space takes one.
+	  bar pops up that tool's menu of looks (fib sets, rectangles...),
+	  with the mouse on the one in use: the wheel moves up and down, a
+	  click, Enter or space takes one.
 v4.1 2026-12-12
 	- util/ (shared with DayJournal): the fib form of a fib drawn (double
 	  click on it) has Extend right (its lines to the right edge), Labels
