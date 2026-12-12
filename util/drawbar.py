@@ -9,7 +9,7 @@ from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF,
 from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-	QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
+	QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
 	QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QStatusBar, QToolBar, QToolButton, QVBoxLayout,
 	QWidget
 )
@@ -508,7 +508,8 @@ class FloatBar(QWidget):
 class QuickBar(QWidget):
 	"""the tools of the drawing bar, with their menus, at the mouse, for a
 	moment (the space bar on the image): it goes once one is picked, a
-	look from a menu too, or with a click elsewhere, Esc or space"""
+	look from a menu too (the wheel shows them, as on the bar), or with a
+	click elsewhere, Esc or space"""
 	def __init__(self, bar, at):
 		super().__init__(bar.window(), Qt.WindowType.Popup)
 		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -528,6 +529,7 @@ class QuickBar(QWidget):
 			if st == Qt.ToolButtonStyle.ToolButtonTextOnly and not a.icon().isNull():
 				st = Qt.ToolButtonStyle.ToolButtonIconOnly	# its icon, as the bar's
 			b.setToolButtonStyle(st)	# as the bar's buttons
+			b.installEventFilter(bar)	# the wheel shows its looks, as on the bar
 			if a.menu() is not None:
 				b.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 				a.menu().triggered.connect(self.picked)
@@ -572,13 +574,16 @@ class WheelPick(QObject):
 	rectangles, lines saved...) pops up with the mouse on the one in use;
 	the wheel moves up and down them, and a click, Enter or space picks
 	the one lit. The mouse stays where it is: moving it there would need
-	the macOS Accessibility permission"""
+	the macOS Accessibility permission. It takes every wheel event while
+	shown (an app filter): the rest of a scroll of a Magic Mouse or
+	trackpad goes to the button where it started, not to the menu"""
 	def __init__(self, menu, at):
 		super().__init__(menu)
 		self.menu = menu
 		self.turned = 0	# what the wheel turned, short of a notch
 		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
 		menu.installEventFilter(self)
+		QApplication.instance().installEventFilter(self)
 		menu.aboutToHide.connect(self.done)
 		x = self.current()
 		menu.adjustSize()
@@ -591,6 +596,7 @@ class WheelPick(QObject):
 
 	def done(self):
 		self.menu.removeEventFilter(self)
+		QApplication.instance().removeEventFilter(self)
 		self.menu.aboutToHide.disconnect(self.done)
 		self.deleteLater()
 
@@ -602,13 +608,15 @@ class WheelPick(QObject):
 		self.menu.setActiveAction(x)
 
 	def eventFilter(self, obj, ev):
-		if ev.type() == QEvent.Type.Wheel:
+		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
 			self.turned += ev.angleDelta().y()
 			n = int(self.turned / WHEELSTEP)
 			if n:
 				self.turned -= n * WHEELSTEP
 				self.step(-n)	# turned down, down the menu
 			return True
+		if obj is not self.menu:
+			return False
 		mouse = ev.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
 		if mouse and not self.menu.rect().contains(ev.position().toPoint()):
 			return False	# outside: it closes

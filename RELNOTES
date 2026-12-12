@@ -5,7 +5,8 @@
 	  to pick one to replace. The wheel on a tool's button on the drawing
 	  bar pops up that tool's menu of looks (fib sets, rectangles...),
 	  with the mouse on the one in use: the wheel moves up and down, a
-	  click, Enter or space takes one.
+	  click, Enter or space takes one; also on the tools space shows at
+	  the mouse, and with a Magic Mouse or trackpad.
 v4.1 2026-12-12
 	- util/ (shared with DayJournal): the fib form of a fib drawn (double
 	  click on it) has Extend right (its lines to the right edge), Labels
