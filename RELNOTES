@@ -1,3 +1,4 @@
+v4.1 2026-12-12
 	- util/ (shared with DayJournal): the fib form of a fib drawn (double
 	  click on it) has Extend right (its lines to the right edge), Labels
 	  at the Right or Left of the lines and their Size; the side and size
