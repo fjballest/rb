@@ -626,6 +626,10 @@ class WheelPick(QObject):
 		m.aboutToHide.connect(self.done)
 		bar.wheelpick = self
 		m.adjustSize()
+		# macOS sends a Magic Mouse's scroll to the window under the mouse
+		# it began on, and stops when another one takes the mouse: this
+		# one doesn't; Qt still gives it the mouse, as the popup
+		m.setWindowFlag(Qt.WindowType.WindowTransparentForInput, True)
 		c = button.mapToGlobal(button.rect().center())
 		m.popup(QPoint(c.x() - m.width() // 2, c.y() - m.actionGeometry(self.rows[self.at]).center().y()))
 		# popup keeps it on the screen: by a bar at its top it may be
