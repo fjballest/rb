@@ -587,82 +587,104 @@ STILL = 2	# pixels a mouse may wander and still stand where it was
 QUIET = 0.3	# seconds after the wheel turns that the mouse's moves are let go
 
 class WheelPick(QObject):
-	"""the wheel on a tool's button: the menu of its looks (fib sets,
-	rectangles, lines saved...) pops up centered on the button, with the
-	one in use on it; the wheel moves the one lit up and down (the menu
-	stays: macOS stops sending a Magic Mouse's scroll when the window
-	under the mouse moves; and the mouse stays: moving it would need the
-	macOS Accessibility permission), and a click or Enter picks it. Space, or the mouse leaving it, closes it, back to the
-	tools at the mouse if it came from them. It takes the wheel events
-	while shown (an app filter): the rest of a scroll of a Magic Mouse or
-	trackpad goes to the button where it started, not to the menu. The
-	moves of a mouse standing still, that macOS sends, and those while
-	the wheel turns (a Magic Mouse drifts) are let go, not to light the
-	one under the mouse again"""
-	def __init__(self, bar, menu, button):
-		super().__init__(menu)
+	"""the wheel on a tool's button: the looks of its menu (fib sets,
+	rectangles, lines saved...) pop up in a list centered on the button,
+	with the one in use on it, lit. The wheel turns the looks through
+	that row, as a drum, round and round: the list stays where it is
+	(macOS stops sending a Magic Mouse's scroll when the window under the
+	mouse moves) and the mouse too (moving it would need the macOS
+	Accessibility permission). A click or Enter picks the one lit; space,
+	or the mouse leaving it, closes it, back to the tools at the mouse if
+	it came from them. It takes the wheel events while shown (an app
+	filter): the rest of a scroll of a Magic Mouse or trackpad goes to
+	the button where it started, not to the list. The moves of a mouse
+	standing still, that macOS sends, and those while the wheel turns (a
+	Magic Mouse drifts) are let go, not to light the row under it"""
+	def __init__(self, bar, source, button):
+		self.menu = QMenu(bar)
+		super().__init__(self.menu)
 		self.bar = bar
-		self.menu = menu
 		self.button = button
 		self.turned = 0.0	# the looks the wheel turned, short of one
-		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
+		self.acts = [x for x in source.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
+		self.at = self.acts.index(self.current())	# the row lit, on the button
+		self.first = 0	# the look in the first row
+		self.rows = []
+		for i in range(len(self.acts)):
+			r = self.menu.addAction("")
+			r.setCheckable(True)
+			r.triggered.connect(lambda _=False, i=i: self.look(i).trigger())
+			self.rows.append(r)
+		self.show()
 		self.still = QCursor.pos()	# where the mouse stands, until it moves
 		self.wheeled = time.monotonic()	# when the wheel last turned
-		self.noreplay = menu.testAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# as it was
-		menu.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# the click that closes it goes nowhere
-		menu.installEventFilter(self)
+		m = self.menu
+		m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+		m.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# the click that closes it goes nowhere
+		m.installEventFilter(self)
 		QApplication.instance().installEventFilter(self)
-		menu.aboutToHide.connect(self.done)
-		x = self.current()
-		menu.adjustSize()
-		menu.popup(self.place(x), x)
-		menu.move(self.place(x))	# popup may have kept it on the screen
-		self.light(x)
-
-	def place(self, x):
-		"""where the menu goes for x to be on the button, centered on it"""
-		c = self.button.mapToGlobal(self.button.rect().center())
-		return QPoint(c.x() - self.menu.width() // 2, c.y() - self.menu.actionGeometry(x).center().y())
-
-	def light(self, x):
-		self.menu.setActiveAction(x)
-		self.still = QCursor.pos()
+		m.aboutToHide.connect(self.done)
+		bar.wheelpick = self
+		m.adjustSize()
+		lit = self.rows[self.at]
+		c = button.mapToGlobal(button.rect().center())
+		p = QPoint(c.x() - m.width() // 2, c.y() - m.actionGeometry(lit).center().y())
+		m.popup(p, lit)
+		m.move(p)	# popup may have kept it on the screen
+		m.setActiveAction(lit)
 
 	def current(self):
 		return next((x for x in self.acts if x.isChecked()), self.acts[0])
 
+	def look(self, i):
+		"""the look in row i"""
+		return self.acts[(self.first + i) % len(self.acts)]
+
+	def lit(self):
+		"""the look lit"""
+		r = self.menu.activeAction()
+		return self.look(self.rows.index(r)) if r in self.rows else None
+
+	def show(self):
+		"""the looks in the rows, as the drum is turned"""
+		for i, r in enumerate(self.rows):
+			x = self.look(i)
+			r.setText(x.text())
+			r.setIcon(x.icon())
+			r.setChecked(x.isChecked())
+
 	def done(self):
-		self.menu.removeEventFilter(self)
-		self.menu.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay, self.noreplay)
+		if self.bar.wheelpick is self:
+			self.bar.wheelpick = None
 		QApplication.instance().removeEventFilter(self)
-		self.menu.aboutToHide.disconnect(self.done)
-		self.deleteLater()
 
 	def looksturned(self, ev):
 		"""the looks wheel event ev turns, a fraction maybe: a notch of a
 		wheel is one, and on a Magic Mouse or trackpad (pixels) a row of
-		the menu is one, so the menu follows the finger"""
+		the list is one, so it follows the finger"""
 		px = ev.pixelDelta().y()
 		if px:
-			return px / max(1, self.menu.actionGeometry(self.current()).height())
+			return px / max(1, self.menu.actionGeometry(self.rows[0]).height())
 		return ev.angleDelta().y() / WHEELSTEP
 
 	def step(self, n):
-		"""move n looks down the menu (up when n < 0)"""
-		x = self.menu.activeAction()
-		i = self.acts.index(x) if x in self.acts else self.acts.index(self.current())
-		self.light(self.acts[max(0, min(len(self.acts) - 1, i + n))])
+		"""turn the drum n looks on (back when n < 0), lighting the row on
+		the button again"""
+		self.first = (self.first + n) % len(self.acts)
+		self.show()
+		self.menu.setActiveAction(self.rows[self.at])
+		self.still = QCursor.pos()
 
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
 			self.wheeled = time.monotonic()
 			if ev.phase() == Qt.ScrollPhase.ScrollMomentum:
-				return True	# the coasting after the finger leaves: the menu follows the finger only
+				return True	# the coasting after the finger leaves: it follows the finger only
 			self.turned += self.looksturned(ev)
 			n = max(-1, min(1, int(self.turned)))	# one look at most: a fast swipe skips none
 			if n:
 				self.turned = 0.0
-				self.step(-n)	# turned down, down the menu
+				self.step(-n)	# turned down, the next one
 			return True
 		if obj is not self.menu:
 			return False
@@ -687,14 +709,14 @@ class WheelPick(QObject):
 				q.close()
 			return True
 		if ev.type() == QEvent.Type.MouseButtonPress:
-			return True	# the press would light the one under the mouse
+			return True	# the press would light the row under the mouse
 		if ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space:
 			self.menu.close()	# back to the tools at the mouse, if it came from them
 			return True
 		if mouse:	# the one lit, not the one under the mouse
-			x = self.menu.activeAction()
+			x = self.lit()
+			self.menu.close()
 			if x is not None:
-				self.menu.close()
 				x.trigger()
 			return True
 		return False
@@ -974,6 +996,7 @@ class DrawBar(QToolBar):
 			self.toolacts[tool] = a
 			self.widgetForAction(a).installEventFilter(self)	# the wheel shows its looks
 		self.scrollstarts = False	# a scroll began on a tool and opened nothing yet
+		self.wheelpick = None	# the looks the wheel shows, while shown
 		self.toolacts["select"].setChecked(True)
 		self.magnetact = QAction(glyph("magnet", self.palette().color(QPalette.ColorRole.ButtonText)), "Magnet", self)
 		self.magnetact.setCheckable(True)
@@ -1553,7 +1576,7 @@ class DrawBar(QToolBar):
 		if not isinstance(b, QToolButton) or b.defaultAction() not in self.toolacts.values():
 			return
 		m = b.defaultAction().menu()
-		if m is not None and not m.isVisible() and any(x.isCheckable() for x in m.actions()):
+		if m is not None and self.wheelpick is None and any(x.isCheckable() for x in m.actions()):
 			WheelPick(self, m, b)
 
 	def setmagnet(self, on):
