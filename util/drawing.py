@@ -438,6 +438,14 @@ class CircleShape(QGraphicsEllipseItem):
 			rx = ry if straight else rx
 		self.setgeom(QRectF(c.x() - rx, c.y() - ry, 2 * rx, 2 * ry))
 
+# the text boxes in the menu of the Text tool: their color, style, frame
+# and background (size only when it is not the bar's)
+TEXTSETS = {
+	"note": {"color": "#000000", "style": "normal", "border": True, "bg": "#ffffff"},
+	"plain": {"color": "#000000", "style": "normal", "border": False, "bg": ""},
+	"bigblue": {"color": "#1e63d6", "style": "normal", "border": True, "bg": "#ffffff", "size": 22},
+}
+
 # the rectangles in the menu of the Rect tool: their border, fill, middle line and label
 RECTSETS = {
 	"BRK": {"color": "#33af58", "width": 2.0, "fill": "#33af58", "alpha": 20, "middle": True, "midcolor": None,
@@ -908,49 +916,68 @@ class FibShape(QGraphicsItem):
 		right = max(right, self.start(p1, p2) + 1) if i == 2 else max(right, p1.x(), p2.x())
 		self.setgeom((p1, p2, right, extend))
 
+TEXTSTYLES = (("Normal", "normal"), ("Bold", "bold"), ("Slant", "slant"), ("Bold slant", "boldslant"))
+TEXTBG = "#ffffff"	# the background of a text box, by default
+TEXTALPHA = 215	# how opaque its background is
+
 class TextShape(QGraphicsTextItem):
-	"""a text box: text on a light background with a frame. Double click
-	to edit it; edited is called with the text before and after"""
-	def __init__(self, pos, text, color, size):
+	"""a text box: text in a style (TEXTSTYLES), with a frame (border) or
+	not, on a background color (bg, a bit see-through) or none ("").
+	Double click to edit it; edited is called with the text before and
+	after"""
+	def __init__(self, pos, text, color, size, style="normal", border=True, bg=TEXTBG):
 		super().__init__(text)
 		self.kind = "text"
 		self.color = color
 		self.size = size
+		self.style = style
+		self.border = border
+		self.bg = bg
 		self.width = 1
 		self.edited = None
 		self.before = text
 		self.setPos(pos)
 		self.setDefaultTextColor(QColor(color))
-		f = QFont()
-		f.setPixelSize(size)
-		self.setFont(f)
+		self.setfont()
 		self.setFlags(FLAGS | QGraphicsItem.GraphicsItemFlag.ItemIsFocusable)
 		self.setZValue(ZDRAW + 1)
+
+	def setfont(self):
+		f = QFont()
+		f.setPixelSize(int(self.size))
+		f.setBold("bold" in self.style)
+		f.setItalic("slant" in self.style)
+		self.setFont(f)
 
 	def setstyle(self, color, width):
 		self.color = color
 		self.setDefaultTextColor(QColor(color))
 		self.update()
 
-	PROPS = ("size",)
+	PROPS = ("size", "style", "border", "bg")
 
 	def setprops(self, d):
 		if "color" in d:
 			self.setstyle(d["color"], 1)
-		if "size" in d:
-			self.setsize(d["size"])
+		self.prepareGeometryChange()
+		for k in self.PROPS:
+			if k in d:
+				setattr(self, k, d[k])
+		self.setfont()
+		self.update()
 
 	def setsize(self, size):
-		self.prepareGeometryChange()
-		self.size = size
-		f = self.font()
-		f.setPixelSize(size)
-		self.setFont(f)
+		self.setprops({"size": size})
 
 	def paint(self, painter, option, widget=None):
 		r = self.boundingRect()
-		painter.setPen(mkpen(self.color, 1))
-		painter.setBrush(QColor(255, 255, 255, 215))
+		painter.setPen(mkpen(self.color, 1) if self.border else Qt.PenStyle.NoPen)
+		if self.bg:
+			c = QColor(self.bg)
+			c.setAlpha(TEXTALPHA)
+			painter.setBrush(c)
+		else:
+			painter.setBrush(Qt.BrushStyle.NoBrush)
 		painter.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
 		option.state &= ~QStyle.StateFlag.State_Selected	# no dashed frame from Qt
 		super().paint(painter, option, widget)
@@ -996,7 +1023,7 @@ class TextShape(QGraphicsTextItem):
 
 	def todict(self):
 		return {"kind": "text", "pos": pt(self.scenePos()), "text": self.toPlainText(),
-			"color": self.color, "size": self.size}
+			"color": self.color, "size": self.size, "style": self.style, "border": self.border, "bg": self.bg}
 
 	def small(self):
 		return False
@@ -1335,7 +1362,8 @@ def fromdict(d):
 			pts = [QPointF(*p) for p in d["points"]]
 			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None
 		if k == "text":
-			return TextShape(QPointF(*d["pos"]), str(d.get("text", "")), color, int(d.get("size", 18)))
+			return TextShape(QPointF(*d["pos"]), str(d.get("text", "")), color, int(d.get("size", 18)),
+				str(d.get("style", "normal")), bool(d.get("border", True)), str(d.get("bg", TEXTBG) or ""))
 	except (KeyError, TypeError, ValueError):
 		pass
 	return None

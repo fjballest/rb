@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from util.drawing import (
 	DRAWVERSION, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
-	PropsCmd, RECTSETS, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
+	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
 )
 
 DCLICKZOOM = 2.0
@@ -327,10 +327,11 @@ class ImageView(QGraphicsView):
 		self.undo.endMacro()
 
 	def editshape(self, it):
-		"""the dialog for the properties of rectangle, line, arrow or circle
-		it; the drawing shows the changes while it is open"""
+		"""the dialog for the properties of rectangle, line, arrow, circle
+		or text box it; the drawing shows the changes while it is open"""
 		before = allprops(it)
-		dlg = RectDialog(it, self) if isinstance(it, RectShape) else ShapeDialog(it, self)
+		forms = {RectShape: RectDialog, TextShape: TextDialog}
+		dlg = forms.get(type(it), ShapeDialog)(it, self)
 		if self.menunames is not None:
 			dlg.existing |= set(self.menunames(it.kind)) - dlg.fixed
 			dlg.namebox.setnames(dlg.existing)
@@ -345,9 +346,9 @@ class ImageView(QGraphicsView):
 			self.undo.push(PropsCmd(it, before, after))
 		elif not ok:
 			it.setprops(before)
-		if saveas:
-			preset = {"color": it.color, "width": it.width, "dash": it.dash}
-			preset.update({k: v for k, v in after.items() if k != "size"})
+		if saveas:	# the window keeps the keys of a look of its kind
+			preset = {"color": it.color, "width": it.width, "dash": getattr(it, "dash", "solid")}
+			preset.update({k: v for k, v in after.items() if k != "size" or it.kind == "text"})
 			self.shapesaved.emit(it.kind, saveas, preset)
 		self.drawchanged.emit()
 
@@ -767,7 +768,9 @@ class ImageView(QGraphicsView):
 			self.drawing = TradeShape([p, p, p])
 			self.drawing.step = "stop"
 		elif self.tool == "text":
-			it = TextShape(p, "", self.color, self.textsize)
+			d = {"size": self.textsize}
+			d.update(self.presets.get("text") or {})
+			it = TextShape(p, "", d.pop("color", self.color), d.pop("size"), **d)
 			it.new = True
 			self.additem(it)
 			it.startedit()
@@ -1864,6 +1867,57 @@ class ColorButton(QPushButton):
 			show(old)
 
 VALIGNS = (("Above", "above"), ("Center", "center"), ("Below", "below"))
+class TextDialog(QDialog):
+	"""asks for the color, size and style of a text box, whether it has a
+	frame, and its background color or none; changed is emitted on every
+	change, to show it"""
+	changed = Signal()
+
+	def __init__(self, it, parent=None):
+		super().__init__(parent)
+		self.setWindowTitle("Text")
+		form = QFormLayout(self)
+		self.color = ColorButton(it.color, "Text color", self)
+		form.addRow("Color:", self.color)
+		self.size = combo([(f"{z}", float(z)) for z in SIZES], float(it.size))
+		form.addRow("Size:", self.size)
+		self.style = combo(TEXTSTYLES, it.style)
+		form.addRow("Style:", self.style)
+		self.border = QCheckBox("Frame")
+		self.border.setChecked(it.border)
+		form.addRow("", self.border)
+		self.hasbg = QCheckBox("Background")
+		self.hasbg.setChecked(bool(it.bg))
+		self.hasbg.setToolTip("off: the text alone, on what is under it")
+		self.bg = ColorButton(it.bg or TEXTBG, "Background color", self)
+		self.bg.setEnabled(bool(it.bg))
+		self.hasbg.toggled.connect(self.bg.setEnabled)
+		row = QHBoxLayout()
+		row.addWidget(self.hasbg)
+		row.addWidget(self.bg)
+		row.addStretch()
+		form.addRow("", row)
+		namerow(self, form, "Text", {"Plain"})
+		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+		bb.accepted.connect(self.accept)
+		bb.rejected.connect(self.reject)
+		form.addRow(bb)
+		for sig in (self.color.picked, self.size.currentIndexChanged, self.style.currentIndexChanged,
+				self.border.toggled, self.hasbg.toggled, self.bg.picked):
+			sig.connect(lambda *_: self.changed.emit())
+
+	def name(self):
+		return " ".join(self.namebox.text().split())
+
+	def accept(self):
+		if nametaken(self):
+			return
+		super().accept()
+
+	def props(self):
+		return {"color": self.color.color, "size": self.size.currentData(), "style": self.style.currentData(),
+			"border": self.border.isChecked(), "bg": self.bg.color if self.hasbg.isChecked() else ""}
+
 DASHNAMES = (("Solid", "solid"), ("Dashed", "dash"), ("Dotted", "dot"))
 WIDTHS = (1.0, 2.0, 3.0, 5.0, 8.0)
 SIZES = (10, 12, 14, 16, 18, 22, 28, 36)

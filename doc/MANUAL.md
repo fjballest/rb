@@ -605,7 +605,7 @@ The toolbar at the top of the graphics window draws on the graph:
 | Line, Arrow | L, A | click one end, then the other (the line follows the mouse), or drag from one to the other; double click the second end to take a line across the graph, or an arrow on to its edge; shift keeps it horizontal or vertical, and the right button drops it |
 | Ellipse | C | click its center, then any point of its edge (or drag); shift makes it a circle. Selected, drag its center or the end of a radius (across or up). Double click a line, arrow or ellipse for its color, width, style and label |
 | Rect | R | click a corner, then the opposite one (or drag); double click the second one to take it to the right edge; double click it for its fill, middle line and label |
-| Text | T | click where the text goes and type; click elsewhere to finish. Double click a text to edit it again |
+| Text | T | click where the text goes and type; click elsewhere to finish. Double click a text to edit it again. Its menu has looks for the text boxes: **note** (black, framed, on white), **plain** (black, no frame, no background) and **bigblue** (blue, framed, on white, larger), and your own. Right click a text box ▸ **Look…** to set its color, size, Normal/Bold/Slant, **Frame** and **Background** (a color, or none to see through it), and type a name in **Save as** to keep it. |
 | Fib | F | Fibonacci levels; see below |
 | Trade | O | a long or short position: click at the entry, at the stop and at the target; it follows the mouse while you place them, and a right click drops it. It draws the zones to the target (green) and to the stop (red), with the target's R |
 

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from util import phosphor
-from util.drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, FibShape, fmtlevels, parselevels
+from util.drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
 from util.viewer import NameBox, askreplace, namekey, pickcolor, sortednames
 
 COLORS = (("Red", "#e53935"), ("Green", "#2e7d32"), ("Blue", "#1e63d6"), ("Orange", "#f57c00"),
@@ -120,10 +120,12 @@ def savefib(name, levels, diagonal, from2=False, style=None):
 SHAPEKEYS = {
 	"rect": ("color", "width", "fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash"),
 	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "extend"),
+	"text": ("color", "size", "style", "border", "bg"),
 	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
 	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
 }
-SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Ellipse", "fib": "Fib"}
+SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Ellipse", "fib": "Fib", "text": "Text"}
+BUILTINLOOKS = {"rect": RECTSETS, "text": TEXTSETS}	# the built-in looks of the kinds that have them
 
 def savedkey(kind):
 	return "savedfibs" if kind == "fib" else f"saved{kind}s"
@@ -163,11 +165,11 @@ def setedited(kind, d):
 
 def builtinsets(kind):
 	"""the built-in sets of kind, {name: preset}, as edited: the fib levels
-	and the rectangle looks; the other kinds have none"""
+	and the looks of rectangles and text boxes; the other kinds have none"""
 	if kind == "fib":
 		base = {n: {"levels": list(ls), "diagonal": False, "from2": False} for n, ls in FIBSETS.items()}
-	elif kind == "rect":
-		base = {n: dict(p) for n, p in RECTSETS.items()}
+	elif kind in BUILTINLOOKS:
+		base = {n: dict(p) for n, p in BUILTINLOOKS[kind].items()}
 	else:
 		return {}
 	for n, v in edited(kind).items():
@@ -746,6 +748,35 @@ def rectswatch(d):
 	p.end()
 	return QIcon(pm)
 
+def textswatch(d):
+	"""an icon for a text look: an A in its color and style, on its
+	background, in its frame"""
+	pm = QPixmap(16, 12)
+	pm.fill(QColor(d["bg"]) if d.get("bg") else Qt.GlobalColor.transparent)
+	p = QPainter(pm)
+	p.setRenderHint(QPainter.RenderHint.Antialiasing)
+	c = QColor(d.get("color", "#000000"))
+	if d.get("border"):
+		p.setPen(QPen(c, 1))
+		p.drawRect(0, 0, 15, 11)
+	f = p.font()
+	f.setPixelSize(10)
+	f.setBold("bold" in d.get("style", ""))
+	f.setItalic("slant" in d.get("style", ""))
+	p.setFont(f)
+	p.setPen(c)
+	p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "A")
+	p.end()
+	return QIcon(pm)
+
+def lookswatch(d, kind):
+	"""an icon for a look of kind"""
+	if kind == "rect":
+		return rectswatch(d)
+	if kind == "text":
+		return textswatch(d)
+	return lineswatch(d, kind)
+
 def lineswatch(d, kind):
 	"""an icon for a saved line, arrow or circle: its color and style"""
 	pm = QPixmap(16, 12)
@@ -1021,7 +1052,7 @@ class DrawBar(QToolBar):
 		view.setmagnet(ismagnet())
 		self.shapeacts, self.shapenames = {}, {}
 		self.mkfibmenu()
-		for kind in ("rect", "line", "arrow", "circle"):
+		for kind in ("rect", "line", "arrow", "circle", "text"):
 			self.mkshapemenu(kind)
 		view.shapesaved.connect(self.shapesaved)
 		view.toolchanged.connect(self.toolchanged)
@@ -1183,7 +1214,9 @@ class DrawBar(QToolBar):
 
 	def builtin(self, kind):
 		"""the names in the menu of kind that are not saved ones"""
-		return {"fib": tuple(FIBSETS) + ("Custom",), "rect": ("Plain",) + tuple(RECTSETS)}.get(kind, ("Plain",))
+		if kind == "fib":
+			return tuple(FIBSETS) + ("Custom",)
+		return ("Plain",) + tuple(BUILTINLOOKS.get(kind, {}))
 
 	def editsaved(self, kind):
 		dlg = SavedDialog(kind, self.builtin(kind), self.window(), editor=self.editpreset)
@@ -1214,12 +1247,15 @@ class DrawBar(QToolBar):
 				return None
 			return self.fibkept(r, style, preset)
 		from PySide6.QtCore import QPointF, QRectF
-		from util.drawing import CircleShape, LineShape, RectShape
-		from util.viewer import RectDialog, ShapeDialog
+		from util.drawing import CircleShape, LineShape, RectShape, TextShape
+		from util.viewer import RectDialog, ShapeDialog, TextDialog
 		d = {k: v for k, v in preset.items() if k not in ("color", "width")}
 		args = (preset.get("color", "#e53935"), float(preset.get("width", 2)))
 		try:
-			if kind == "rect":
+			if kind == "text":
+				d.setdefault("size", self.view.textsize)
+				it = TextShape(QPointF(0, 0), "Text", args[0], d.pop("size"), **d)
+			elif kind == "rect":
 				it = RectShape(QRectF(0, 0, 100, 50), *args, **d)
 			elif kind == "circle":
 				it = CircleShape(QRectF(0, 0, 100, 50), *args, **d)
@@ -1227,7 +1263,7 @@ class DrawBar(QToolBar):
 				it = LineShape(QPointF(0, 0), QPointF(100, 0), *args, kind == "arrow", **d)
 		except TypeError:
 			return None
-		dlg = (RectDialog if kind == "rect" else ShapeDialog)(it, self.window())
+		dlg = {"rect": RectDialog, "text": TextDialog}.get(kind, ShapeDialog)(it, self.window())
 		dlg.namebox.setText("")
 		form = dlg.layout()
 		if hasattr(form, "setRowVisible"):
@@ -1265,19 +1301,21 @@ class DrawBar(QToolBar):
 		acts = self.shapeacts[kind] = {}
 		sets = self.shapesets(kind)
 		mine = [n for n in savedshapes(kind) if n not in self.builtin(kind)]
-		plain = "Plain: just the border" if kind == "rect" else "Plain: the color, width and style chosen"
+		plain = {"rect": "Plain: just the border", "text": "Plain: the color and size chosen, framed"}.get(kind,
+			"Plain: the color, width and style chosen")
 		for name in ("Plain",) + tuple(sets):
 			if mine and name == mine[0]:
 				m.addSeparator()
 			x = m.addAction(plain if name == "Plain" else name)
 			if name != "Plain":
-				x.setIcon(rectswatch(sets[name]) if kind == "rect" else lineswatch(sets[name], kind))
+				x.setIcon(lookswatch(sets[name], kind))
 			x.setCheckable(True)
 			g.addAction(x)
 			x.triggered.connect(lambda _=False, n=name: self.setshape(kind, n))
 			acts[name] = x
 		m.addSeparator()
-		h = m.addAction("To save one: double click it and give it a name")
+		how = "right click it, Look…" if kind == "text" else "double click it"
+		h = m.addAction(f"To save one: {how} and give it a name")
 		h.setEnabled(False)
 		self.editsavedact(m, kind, bool(mine) or bool(builtinsets(kind)))
 		self.setmenu(a, m)
@@ -1457,6 +1495,11 @@ class DrawBar(QToolBar):
 			return
 		if kind not in SHAPEKEYS:
 			return
+		if kind == "text":
+			x = m.addAction("Look…")
+			x.setToolTip("its color, size, style, frame and background; give it a name to keep it in the Text menu")
+			x.triggered.connect(lambda _=False: self.view.editshape(items[0]))
+			m.addSeparator()
 		for name, preset in self.shapesets(kind).items():
 			x = m.addAction(name)
 			x.setCheckable(True)

@@ -561,6 +561,12 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   FVG, IFVG+, IFVG-: colors, fill, middle line, label), kept in
   `ImageView.rectpreset` for the next rectangles; with rectangles selected
   it changes them, in one undo step.
+- Text boxes have a `style` (normal, bold, slant, boldslant), a `border`
+  and a `bg` color ("" for none); old files without them stay framed on
+  white. `drawing.TEXTSETS` holds the built-in looks (note, plain,
+  bigblue), shown in the Text menu of `DrawBar` (`BUILTINLOOKS`); new
+  text boxes take `presets["text"]`. `TextDialog` edits one (Look… in
+  its right click menu) and saves it by name like the other looks.
 - Every shape but the text boxes has a `dash` (solid, dash, dot); lines,
   arrows, circles and rectangles a `label` with its `size` and
   `labelcolor`, placed by `labelrect` (lines and circles also by `valign`

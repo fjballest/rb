@@ -1,3 +1,10 @@
+	- util/: text boxes have looks like the other tools, in the Text
+	  menu: note (black, framed, on white), plain (black, no frame, no
+	  background) and bigblue (blue, framed, on white, larger). Right
+	  click a text box, Look…, sets its color, size, Normal, Bold or
+	  Slant, frame and background (or none) and saves it by name. The
+	  wheel on the Text button turns through them. Old text boxes keep
+	  their frame and white background.
 	- bin/releaseprj picks the version by itself: with none it makes the
 	  next minor release after the last tag (v4.1 after v4.0.2); vX.X.X
 	  makes the next fix, vX the next major (X literal); v4.2 still works.
