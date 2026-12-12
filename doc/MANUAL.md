@@ -616,9 +616,10 @@ picking one takes it and hides them, and the toolbar stays as it was. The
 wheel on a tool's button pops up its menu of looks (fib sets, rectangles,
 lines saved...) centered on the button, with the one in use on it: the
 wheel moves the menu up and down, keeping the one lit on the button, and
-a click, Enter or space takes it; the wheel on another tool opens that
-one's. The same goes for the tools Space shows at the mouse, and a click
-elsewhere just closes them and the menu. Undo
+a click or Enter takes it; Space, or the mouse leaving it, closes it. The
+same goes for the tools Space shows at the mouse: Space on the menu goes
+back to them, and Space again closes them. A click elsewhere just closes
+them and the menu. Undo
 and Redo go back through everything drawn on a graph since RoadBook was
 opened, also after showing another graph and coming back.
 

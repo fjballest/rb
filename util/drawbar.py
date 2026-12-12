@@ -4,8 +4,9 @@
 #
 import json
 import math
+import time
 
-from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -583,22 +584,21 @@ class QuickBar(QWidget):
 
 WHEELSTEP = 120	# angleDelta of a notch of a wheel: one look
 STILL = 2	# pixels a mouse may wander and still stand where it was
+QUIET = 0.3	# seconds after the wheel turns that the mouse's moves are let go
 
 class WheelPick(QObject):
 	"""the wheel on a tool's button: the menu of its looks (fib sets,
 	rectangles, lines saved...) pops up centered on the button, with the
 	one in use on it; the wheel moves the menu up and down, keeping the
 	one lit on the button (and under the mouse, which stays: moving it
-	would need the macOS Accessibility permission), and a click, Enter or
-	space picks it. It takes the wheel events while shown (an app filter):
-	the rest of a scroll of a Magic Mouse or trackpad goes to the button
-	where it started, not to the menu. A scroll that starts out of the
-	button's column (the menu covers the buttons by it) closes it, and on
-	another tool's button, under the menu or not, opens that one's
-	(bar.looks); the rest of a scroll stays with it, wherever the mouse
-	drifts on a Magic Mouse or trackpad.
-	macOS also sends moves of a mouse standing still: they are let go, not
-	to light the one under it again, until the mouse really moves"""
+	would need the macOS Accessibility permission), and a click or Enter
+	picks it. Space, or the mouse leaving it, closes it, back to the
+	tools at the mouse if it came from them. It takes the wheel events
+	while shown (an app filter): the rest of a scroll of a Magic Mouse or
+	trackpad goes to the button where it started, not to the menu. The
+	moves of a mouse standing still, that macOS sends, and those while
+	the wheel turns (a Magic Mouse drifts) are let go, not to light the
+	one under the mouse again"""
 	def __init__(self, bar, menu, button):
 		super().__init__(menu)
 		self.bar = bar
@@ -607,6 +607,7 @@ class WheelPick(QObject):
 		self.turned = 0.0	# the looks the wheel turned, short of one
 		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
 		self.still = QCursor.pos()	# where the mouse stands, until it moves
+		self.wheeled = time.monotonic()	# when the wheel last turned
 		self.noreplay = menu.testAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# as it was
 		menu.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# the click that closes it goes nowhere
 		menu.installEventFilter(self)
@@ -626,21 +627,6 @@ class WheelPick(QObject):
 		self.menu.setActiveAction(x)
 		self.menu.move(self.place(x))
 		self.still = QCursor.pos()
-
-	def isover(self, p):
-		"""whether global point p is on the button, or on the menu above or
-		below it; a quarter of the button's width by it counts too, for a
-		mouse that drifts"""
-		b = self.button
-		d = b.width() // 4
-		r = QRect(b.mapToGlobal(QPoint(0, 0)), b.size()).adjusted(-d, 0, d, 0)
-		return r.contains(p) or (self.menu.geometry().contains(p) and r.left() <= p.x() <= r.right())
-
-	def under(self, p):
-		"""the button of the bar (or of the tools at the mouse) at global
-		point p, under the menu or not"""
-		tb = self.button.parentWidget()
-		return tb.childAt(tb.mapFromGlobal(p))
 
 	def current(self):
 		return next((x for x in self.acts if x.isChecked()), self.acts[0])
@@ -669,12 +655,7 @@ class WheelPick(QObject):
 
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
-			p = ev.globalPosition().toPoint()
-			starts = ev.phase() in (Qt.ScrollPhase.NoScrollPhase, Qt.ScrollPhase.ScrollBegin)
-			if starts and not self.isover(p):	# on another tool: its looks
-				self.menu.close()
-				self.bar.looks(self.under(p))
-				return True
+			self.wheeled = time.monotonic()
 			self.turned += self.looksturned(ev)
 			n = int(self.turned)
 			if n:
@@ -687,7 +668,12 @@ class WheelPick(QObject):
 			p = ev.globalPosition().toPoint()
 			if self.still is not None and (p - self.still).manhattanLength() <= STILL:
 				return True	# not moved: the one lit stays
+			if time.monotonic() - self.wheeled < QUIET:
+				return True	# drifting while the wheel turns
 			self.still = None
+			if not self.menu.geometry().contains(p):
+				self.menu.close()	# left: another one can be called elsewhere
+				return True
 			return False
 		mouse = ev.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
 		if mouse and not self.menu.rect().contains(ev.position().toPoint()):
@@ -700,8 +686,10 @@ class WheelPick(QObject):
 			return True
 		if ev.type() == QEvent.Type.MouseButtonPress:
 			return True	# the press would light the one under the mouse
-		picks = ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space
-		if picks or mouse:	# the one lit, not the one under the mouse
+		if ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space:
+			self.menu.close()	# back to the tools at the mouse, if it came from them
+			return True
+		if mouse:	# the one lit, not the one under the mouse
 			x = self.menu.activeAction()
 			if x is not None:
 				self.menu.close()

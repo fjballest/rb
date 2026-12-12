@@ -10,11 +10,11 @@
 	  bar pops up that tool's menu of looks (fib sets, rectangles...),
 	  centered on the button with the one in use on it: the wheel moves
 	  the menu up and down, keeping the one lit on the button, and a
-	  click, Enter or space takes it; the wheel on another tool opens its
-	  menu instead (a scroll that starts there: the rest of one stays
-	  with its menu). Also on the tools space shows at the mouse, and
-	  with a Magic Mouse or trackpad. A click elsewhere just closes the menu
-	  and the tools space shows.
+	  click or Enter takes it; space, or the mouse leaving it, closes it
+	  (back to the tools space shows, if it came from them; space again
+	  closes those). Also with a Magic Mouse or trackpad, a row of the
+	  menu a look. A click elsewhere just closes the menu and the tools
+	  space shows.
 v4.1 2026-12-12
 	- util/ (shared with DayJournal): the fib form of a fib drawn (double
 	  click on it) has Extend right (its lines to the right edge), Labels
