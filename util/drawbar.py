@@ -626,12 +626,17 @@ class WheelPick(QObject):
 		m.aboutToHide.connect(self.done)
 		bar.wheelpick = self
 		m.adjustSize()
-		lit = self.rows[self.at]
 		c = button.mapToGlobal(button.rect().center())
-		p = QPoint(c.x() - m.width() // 2, c.y() - m.actionGeometry(lit).center().y())
-		m.popup(p, lit)
-		m.move(p)	# popup may have kept it on the screen
-		m.setActiveAction(lit)
+		m.popup(QPoint(c.x() - m.width() // 2, c.y() - m.actionGeometry(self.rows[self.at]).center().y()))
+		# popup keeps it on the screen: by a bar at its top it may be
+		# lower. Never moved after (that stops the scroll): the row that
+		# came on the button, or the nearest, is the one lit
+		ys = [m.mapToGlobal(m.actionGeometry(r).center()).y() for r in self.rows]
+		near = min(range(len(ys)), key=lambda i: abs(ys[i] - c.y()))
+		self.first = (self.at - near) % len(self.acts)
+		self.at = near
+		self.show()
+		m.setActiveAction(self.rows[self.at])
 
 	def current(self):
 		return next((x for x in self.acts if x.isChecked()), self.acts[0])
