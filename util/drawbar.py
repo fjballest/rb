@@ -581,7 +581,7 @@ class QuickBar(QWidget):
 			return
 		super().keyPressEvent(ev)
 
-WHEELSTEP = 120	# angleDelta of one notch of the wheel
+WHEELSTEP = 120	# angleDelta of a notch of a wheel: one look
 STILL = 2	# pixels a mouse may wander and still stand where it was
 
 class WheelPick(QObject):
@@ -604,7 +604,7 @@ class WheelPick(QObject):
 		self.bar = bar
 		self.menu = menu
 		self.button = button
-		self.turned = 0	# what the wheel turned, short of a notch
+		self.turned = 0.0	# the looks the wheel turned, short of one
 		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
 		self.still = QCursor.pos()	# where the mouse stands, until it moves
 		self.noreplay = menu.testAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# as it was
@@ -652,6 +652,15 @@ class WheelPick(QObject):
 		self.menu.aboutToHide.disconnect(self.done)
 		self.deleteLater()
 
+	def looksturned(self, ev):
+		"""the looks wheel event ev turns, a fraction maybe: a notch of a
+		wheel is one, and on a Magic Mouse or trackpad (pixels) a row of
+		the menu is one, so the menu follows the finger"""
+		px = ev.pixelDelta().y()
+		if px:
+			return px / max(1, self.menu.actionGeometry(self.current()).height())
+		return ev.angleDelta().y() / WHEELSTEP
+
 	def step(self, n):
 		"""move n looks down the menu (up when n < 0)"""
 		x = self.menu.activeAction()
@@ -666,10 +675,10 @@ class WheelPick(QObject):
 				self.menu.close()
 				self.bar.looks(self.under(p))
 				return True
-			self.turned += ev.angleDelta().y()
-			n = int(self.turned / WHEELSTEP)
+			self.turned += self.looksturned(ev)
+			n = int(self.turned)
 			if n:
-				self.turned -= n * WHEELSTEP
+				self.turned -= n
 				self.step(-n)	# turned down, down the menu
 			return True
 		if obj is not self.menu:
