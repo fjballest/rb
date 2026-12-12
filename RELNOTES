@@ -1,3 +1,6 @@
+	- util/: the drawing tools start black, with lines 2 px wide and text
+	  14 (were red, 3 and 16): drawing.DRAWCOLOR, DRAWWIDTH and
+	  TEXTSIZE. bigblue is 18 now, a bit larger than 14.
 	- util/: text boxes have looks like the other tools, in the Text
 	  menu: note (black, framed, on white), plain (black, no frame, no
 	  background) and bigblue (blue, framed, on white, larger). Right

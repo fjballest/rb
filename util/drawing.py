@@ -22,7 +22,10 @@ FLAGS = (QGraphicsItem.GraphicsItemFlag.ItemIsSelectable | QGraphicsItem.Graphic
 ZDRAW = 10
 
 DASHES = {"solid": Qt.PenStyle.SolidLine, "dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine}
-LABELSIZE = 16	# the size of labels, unless set
+LABELSIZE = 16	# the size of labels kept without one (old files)
+DRAWCOLOR = "#000000"	# the color the tools start with
+DRAWWIDTH = 2.0	# the line width the tools start with
+TEXTSIZE = 14	# the text size they start with: text boxes, labels, fib levels
 
 def mkpen(color, width, dash="solid"):
 	p = QPen(QColor(color), width)
@@ -443,7 +446,7 @@ class CircleShape(QGraphicsEllipseItem):
 TEXTSETS = {
 	"note": {"color": "#000000", "style": "normal", "border": True, "bg": "#ffffff"},
 	"plain": {"color": "#000000", "style": "normal", "border": False, "bg": ""},
-	"bigblue": {"color": "#1e63d6", "style": "normal", "border": True, "bg": "#ffffff", "size": 22},
+	"bigblue": {"color": "#1e63d6", "style": "normal", "border": True, "bg": "#ffffff", "size": 18},
 }
 
 # the rectangles in the menu of the Rect tool: their border, fill, middle line and label

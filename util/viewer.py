@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from util.drawing import (
-	DRAWVERSION, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
-	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
+	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
+	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
 )
 
 DCLICKZOOM = 2.0
@@ -70,9 +70,9 @@ class ImageView(QGraphicsView):
 		self.mode = "fit"	# "fit", "real", or "zoom" to keep the scale
 		self.dstep = 0
 		self.tool = "select"
-		self.color = "#e53935"
-		self.width = 3.0
-		self.textsize = 16	# for text boxes, labels and fib levels
+		self.color = DRAWCOLOR
+		self.width = DRAWWIDTH
+		self.textsize = TEXTSIZE	# for text boxes, labels and fib levels
 		self.dash = "solid"
 		self.drawing = None		# the item being drawn
 		# lines, arrows, circles and rectangles are drawn in steps, as fibs:

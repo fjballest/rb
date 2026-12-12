@@ -744,8 +744,8 @@ The **Detach** button (a window with an arrow out of it) at the start of the dra
 small floating bar that stays on top of every window, so you can keep it
 where it suits you. Click it again, or close the bar, to put it back.
 
-**Color**, the width box, the line style box (solid, dashed, dotted) and the
-text size box (**Aa 16** by default, for texts, labels and fib numbers) set
+**Color** (black at first), the width box (2 px at first), the line style box (solid, dashed, dotted) and the
+text size box (**Aa 14** by default, for texts, labels and fib numbers) set
 how the next drawings look, and change the ones selected. **Clear** deletes
 every drawing on the graph; **Undo** brings them back. **Undo** (⌘Z) and **Redo** (⌘⇧Z) go back and forth through
 the changes made to the graph shown; **Delete** (or Del) removes what is

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from util import phosphor
-from util.drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
+from util.drawing import DRAWCOLOR, TEXTSIZE, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
 from util.viewer import NameBox, askreplace, namekey, pickcolor, sortednames
 
 COLORS = (("Red", "#e53935"), ("Green", "#2e7d32"), ("Blue", "#1e63d6"), ("Orange", "#f57c00"),
@@ -1093,7 +1093,7 @@ class DrawBar(QToolBar):
 		except (TypeError, ValueError):
 			pass
 		i = self.sizebox.findData(float(view.textsize))
-		self.sizebox.setCurrentIndex(i if i >= 0 else TEXTSIZES.index(16))
+		self.sizebox.setCurrentIndex(i if i >= 0 else TEXTSIZES.index(TEXTSIZE))
 		self.sizebox.activated.connect(self.sizepicked)
 		self.addWidget(self.sizebox)
 		self.addSeparator()
@@ -1250,7 +1250,7 @@ class DrawBar(QToolBar):
 		from util.drawing import CircleShape, LineShape, RectShape, TextShape
 		from util.viewer import RectDialog, ShapeDialog, TextDialog
 		d = {k: v for k, v in preset.items() if k not in ("color", "width")}
-		args = (preset.get("color", "#e53935"), float(preset.get("width", 2)))
+		args = (preset.get("color", DRAWCOLOR), float(preset.get("width", 2)))
 		try:
 			if kind == "text":
 				d.setdefault("size", self.view.textsize)
