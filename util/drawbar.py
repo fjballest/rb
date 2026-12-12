@@ -589,10 +589,10 @@ QUIET = 0.3	# seconds after the wheel turns that the mouse's moves are let go
 class WheelPick(QObject):
 	"""the wheel on a tool's button: the menu of its looks (fib sets,
 	rectangles, lines saved...) pops up centered on the button, with the
-	one in use on it; the wheel moves the menu up and down, keeping the
-	one lit on the button (and under the mouse, which stays: moving it
-	would need the macOS Accessibility permission), and a click or Enter
-	picks it. Space, or the mouse leaving it, closes it, back to the
+	one in use on it; the wheel moves the one lit up and down (the menu
+	stays: macOS stops sending a Magic Mouse's scroll when the window
+	under the mouse moves; and the mouse stays: moving it would need the
+	macOS Accessibility permission), and a click or Enter picks it. Space, or the mouse leaving it, closes it, back to the
 	tools at the mouse if it came from them. It takes the wheel events
 	while shown (an app filter): the rest of a scroll of a Magic Mouse or
 	trackpad goes to the button where it started, not to the menu. The
@@ -616,6 +616,7 @@ class WheelPick(QObject):
 		x = self.current()
 		menu.adjustSize()
 		menu.popup(self.place(x), x)
+		menu.move(self.place(x))	# popup may have kept it on the screen
 		self.light(x)
 
 	def place(self, x):
@@ -625,7 +626,6 @@ class WheelPick(QObject):
 
 	def light(self, x):
 		self.menu.setActiveAction(x)
-		self.menu.move(self.place(x))
 		self.still = QCursor.pos()
 
 	def current(self):
@@ -659,9 +659,9 @@ class WheelPick(QObject):
 			if ev.phase() == Qt.ScrollPhase.ScrollMomentum:
 				return True	# the coasting after the finger leaves: the menu follows the finger only
 			self.turned += self.looksturned(ev)
-			n = int(self.turned)
+			n = max(-1, min(1, int(self.turned)))	# one look at most: a fast swipe skips none
 			if n:
-				self.turned -= n
+				self.turned = 0.0
 				self.step(-n)	# turned down, down the menu
 			return True
 		if obj is not self.menu:
