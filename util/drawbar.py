@@ -5,7 +5,7 @@
 import json
 import math
 
-from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -508,11 +508,13 @@ class FloatBar(QWidget):
 class QuickBar(QWidget):
 	"""the tools of the drawing bar, with their menus, at the mouse, for a
 	moment (the space bar on the image): it goes once one is picked, a
-	look from a menu too (the wheel shows them, as on the bar), or with a
-	click elsewhere, Esc or space"""
+	look from a menu too (the wheel shows them, as on the bar), Esc or
+	space, or with a click elsewhere, that closes its menu too, if one is
+	open, and does nothing else"""
 	def __init__(self, bar, at):
 		super().__init__(bar.window(), Qt.WindowType.Popup)
 		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+		self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# the click that closes it goes nowhere
 		self.bar = bar
 		lay = QHBoxLayout(self)
 		lay.setContentsMargins(2, 2, 2, 2)
@@ -533,6 +535,7 @@ class QuickBar(QWidget):
 			if a.menu() is not None:
 				b.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 				a.menu().triggered.connect(self.picked)
+				a.menu().installEventFilter(self)
 				self.menus.append(a.menu())
 		lay.addWidget(tb)
 		bar.view.toolchanged.connect(self.picked)
@@ -547,8 +550,19 @@ class QuickBar(QWidget):
 	def picked(self, *_):
 		self.close()
 
+	def eventFilter(self, obj, ev):
+		"""a click out of one of its menus and of it closes both"""
+		if ev.type() == QEvent.Type.MouseButtonPress and obj in self.menus:
+			p = ev.globalPosition().toPoint()
+			if not obj.geometry().contains(p) and not self.geometry().contains(p):
+				obj.close()
+				self.close()
+				return True
+		return False
+
 	def closeEvent(self, ev):
 		for m in self.menus:
+			m.removeEventFilter(self)
 			try:
 				m.triggered.disconnect(self.picked)
 			except (RuntimeError, TypeError):
@@ -572,34 +586,55 @@ STILL = 2	# pixels a mouse may wander and still stand where it was
 
 class WheelPick(QObject):
 	"""the wheel on a tool's button: the menu of its looks (fib sets,
-	rectangles, lines saved...) pops up with the mouse on the one in use;
-	the wheel moves up and down them, and a click, Enter or space picks
-	the one lit. The mouse stays where it is: moving it there would need
-	the macOS Accessibility permission. It takes every wheel event while
-	shown (an app filter): the rest of a scroll of a Magic Mouse or
-	trackpad goes to the button where it started, not to the menu. macOS
-	also sends moves of a mouse standing still: they are let go, not to
-	light the one under it again, until the mouse really moves"""
-	def __init__(self, menu, at):
+	rectangles, lines saved...) pops up centered on the button, with the
+	one in use on it; the wheel moves the menu up and down, keeping the
+	one lit on the button (and under the mouse, which stays: moving it
+	would need the macOS Accessibility permission), and a click, Enter or
+	space picks it. It takes the wheel events while shown (an app filter):
+	the rest of a scroll of a Magic Mouse or trackpad goes to the button
+	where it started, not to the menu. The wheel away from the menu and
+	the button closes it, and on another tool opens that one's (bar.looks).
+	macOS also sends moves of a mouse standing still: they are let go, not
+	to light the one under it again, until the mouse really moves"""
+	def __init__(self, bar, menu, button):
 		super().__init__(menu)
+		self.bar = bar
 		self.menu = menu
+		self.button = button
 		self.turned = 0	# what the wheel turned, short of a notch
 		self.acts = [x for x in menu.actions() if x.isCheckable() and x.isEnabled() and x.isVisible()]
 		self.still = QCursor.pos()	# where the mouse stands, until it moves
+		self.noreplay = menu.testAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# as it was
+		menu.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)	# the click that closes it goes nowhere
 		menu.installEventFilter(self)
 		QApplication.instance().installEventFilter(self)
 		menu.aboutToHide.connect(self.done)
 		x = self.current()
 		menu.adjustSize()
-		r = menu.actionGeometry(x)
-		menu.popup(at - QPoint(r.width() // 4, r.height() // 2), x)
-		menu.setActiveAction(x)
+		menu.popup(self.place(x), x)
+		self.light(x)
+
+	def place(self, x):
+		"""where the menu goes for x to be on the button, centered on it"""
+		c = self.button.mapToGlobal(self.button.rect().center())
+		return QPoint(c.x() - self.menu.width() // 2, c.y() - self.menu.actionGeometry(x).center().y())
+
+	def light(self, x):
+		self.menu.setActiveAction(x)
+		self.menu.move(self.place(x))
+		self.still = QCursor.pos()
+
+	def isover(self, p):
+		"""whether global point p is on the menu or its button"""
+		b = self.button
+		return self.menu.geometry().contains(p) or QRect(b.mapToGlobal(QPoint(0, 0)), b.size()).contains(p)
 
 	def current(self):
 		return next((x for x in self.acts if x.isChecked()), self.acts[0])
 
 	def done(self):
 		self.menu.removeEventFilter(self)
+		self.menu.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay, self.noreplay)
 		QApplication.instance().removeEventFilter(self)
 		self.menu.aboutToHide.disconnect(self.done)
 		self.deleteLater()
@@ -608,12 +643,15 @@ class WheelPick(QObject):
 		"""move n looks down the menu (up when n < 0)"""
 		x = self.menu.activeAction()
 		i = self.acts.index(x) if x in self.acts else self.acts.index(self.current())
-		x = self.acts[max(0, min(len(self.acts) - 1, i + n))]
-		self.menu.setActiveAction(x)
-		self.still = QCursor.pos()
+		self.light(self.acts[max(0, min(len(self.acts) - 1, i + n))])
 
 	def eventFilter(self, obj, ev):
 		if ev.type() == QEvent.Type.Wheel:	# wherever it goes
+			p = ev.globalPosition().toPoint()
+			if not self.isover(p):	# on another tool: its looks
+				self.menu.close()
+				self.bar.looks(QApplication.widgetAt(p))
+				return True
 			self.turned += ev.angleDelta().y()
 			n = int(self.turned / WHEELSTEP)
 			if n:
@@ -630,7 +668,13 @@ class WheelPick(QObject):
 			return False
 		mouse = ev.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
 		if mouse and not self.menu.rect().contains(ev.position().toPoint()):
-			return False	# outside: it closes
+			q = self.bar.quickbar
+			if q is not None and q.geometry().contains(ev.globalPosition().toPoint()):
+				return False	# on the tools at the mouse: as a menu of theirs
+			self.menu.close()	# elsewhere: it goes, and the tools at the mouse too
+			if q is not None:
+				q.close()
+			return True
 		if ev.type() == QEvent.Type.MouseButtonPress:
 			return True	# the press would light the one under the mouse
 		picks = ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Space
@@ -1474,10 +1518,18 @@ class DrawBar(QToolBar):
 		"""the wheel on a tool's button: the menu of its looks (WheelPick)"""
 		if ev.type() != QEvent.Type.Wheel:
 			return super().eventFilter(obj, ev)
-		m = obj.defaultAction().menu() if isinstance(obj, QToolButton) and obj.defaultAction() else None
-		if m is not None and not m.isVisible() and ev.angleDelta().y() and any(x.isCheckable() for x in m.actions()):
-			WheelPick(m, ev.globalPosition().toPoint())
+		if ev.angleDelta().y():
+			self.looks(obj)
 		return True	# not to the bar
+
+	def looks(self, b):
+		"""pop up the menu of looks of tool button b, if it is one that has
+		them (WheelPick)"""
+		if not isinstance(b, QToolButton) or b.defaultAction() not in self.toolacts.values():
+			return
+		m = b.defaultAction().menu()
+		if m is not None and not m.isVisible() and any(x.isCheckable() for x in m.actions()):
+			WheelPick(self, m, b)
 
 	def setmagnet(self, on):
 		"""the magnet button pressed: kept for the other charts too"""

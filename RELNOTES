@@ -8,9 +8,12 @@
 	  field of the forms has a pull-down list of the names in the menu,
 	  to pick one to replace. The wheel on a tool's button on the drawing
 	  bar pops up that tool's menu of looks (fib sets, rectangles...),
-	  with the mouse on the one in use: the wheel moves up and down, a
-	  click, Enter or space takes one; also on the tools space shows at
-	  the mouse, and with a Magic Mouse or trackpad.
+	  centered on the button with the one in use on it: the wheel moves
+	  the menu up and down, keeping the one lit on the button, and a
+	  click, Enter or space takes it; the wheel on another tool opens its
+	  menu instead. Also on the tools space shows at the mouse, and with
+	  a Magic Mouse or trackpad. A click elsewhere just closes the menu
+	  and the tools space shows.
 v4.1 2026-12-12
 	- util/ (shared with DayJournal): the fib form of a fib drawn (double
 	  click on it) has Extend right (its lines to the right edge), Labels
