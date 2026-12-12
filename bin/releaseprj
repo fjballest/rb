@@ -1,5 +1,5 @@
 #!/bin/bash
-# releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]
+# releaseprj [-n] [-i] [-s vOLD] [version] [notes.md] [dir]
 #
 # make a GitHub release of a project: write the version to version.py, put a
 # header line for the release on top of RELNOTES, commit and push them, run
@@ -7,6 +7,11 @@
 # notes, adding the paragraph about the downloads when it is not there.
 # The notes are notes.md when given, else those of RELNOTES since the last
 # release.
+#
+# The version is v1.2 or v1.2.3 as given, else the next one after the last
+# release (the newest tag vN.N or vN.N.N): vX.X, the default, the next minor
+# (v4.1 after v4.0.2), vX.X.X the next fix (v4.0.3), vX the next major (v5.0);
+# X is a literal X.
 #
 # RELNOTES, at the top of the project, is written as changes are made, most
 # recent first: each note indented by a tab (markdown, without the tab), under
@@ -36,7 +41,7 @@
 # (or tools/) dir, described by the README.md there.
 set -e
 
-usage() { echo "usage: $0 [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]" >&2; exit 2; }
+usage() { echo "usage: $0 [-n] [-i] [-s vOLD] [version] [notes.md] [dir]" >&2; exit 2; }
 fail() { echo "releaseprj: $*" >&2; exit 1; }
 
 # options go anywhere, as in releaseprj vX.Y notes.md -i
@@ -51,20 +56,25 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-# after the version, a file is the notes and a directory the project
-[ ${#args[@]} -ge 1 ] && [ ${#args[@]} -le 3 ] || usage
-tag=${args[0]} notes= dir=
-for a in "${args[@]:1}"; do
+# a directory is the project, a file the notes, and v... the version
+[ ${#args[@]} -le 3 ] || usage
+tag= notes= dir=
+for a in "${args[@]}"; do
 	if [ -d "$a" ] && [ -z "$dir" ]; then
 		dir=$a
 	elif [ -f "$a" ] && [ -z "$notes" ]; then
 		[ -s "$a" ] || fail "no notes in $a"
 		notes=$(cd "$(dirname "$a")" && pwd)/$(basename "$a")
+	elif [[ $a == v* ]] && [ -z "$tag" ]; then
+		tag=$a
 	else
 		usage
 	fi
 done
-[[ $tag =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail "$tag is not a version like v2.6 or v2.6.1"
+tag=${tag:-vX.X}
+version='^v[0-9]+\.[0-9]+(\.[0-9]+)?$'
+[[ $tag =~ $version ]] || [[ $tag =~ ^vX(\.X){0,2}$ ]] ||
+	fail "$tag is not a version like v2.6 or v2.6.1, nor vX, vX.X or vX.X.X"
 
 # the project
 here=$(cd "$(dirname "$0")" && pwd)
@@ -109,6 +119,20 @@ if [ -n "$dry" ]; then
 		echo "releaseprj: $branch is behind origin/$branch: the release pulls it first" >&2
 else
 	git pull -q --ff-only
+fi
+
+# vX, vX.X, vX.X.X: the next major, minor or fix after the last release
+if [[ $tag == vX* ]]; then
+	git fetch -q --tags origin
+	last=$(git tag -l 'v*' --sort=-v:refname | grep -E "$version" | head -1)
+	IFS=. read -r major minor fix <<< "${last#v}"
+	major=${major:-0} minor=${minor:-0} fix=${fix:-0}
+	case $tag in
+	vX) tag=v$((major + 1)).0 ;;
+	vX.X) tag=v$major.$((minor + 1)) ;;
+	vX.X.X) tag=v$major.$minor.$((fix + 1)) ;;
+	esac
+	echo "releaseprj: the release is $tag (the last one is ${last:-none})"
 fi
 git diff --quiet HEAD || fail "uncommitted changes:
 $(git status --short --untracked-files=no)"

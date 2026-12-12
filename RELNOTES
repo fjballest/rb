@@ -1,3 +1,7 @@
+	- bin/releaseprj picks the version by itself: with none it makes the
+	  next minor release after the last tag (v4.1 after v4.0.2); vX.X.X
+	  makes the next fix, vX the next major (X literal); v4.2 still works.
+	  bin/syncprj -r takes the version as optional too.
 	- util/ (shared with DayJournal): the looks and fib sets saved in the
 	  drawing menus are kept sorted by name (case and punctuation
 	  ignored); Edit Saved has no Up and Down now. The Name / Save as

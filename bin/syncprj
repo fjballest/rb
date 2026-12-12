@@ -1,12 +1,13 @@
 #!/bin/bash
-# syncprj [-I] [-r vX.Y[.Z] [notes.md] [-s vOLD] [-n]] [dir]
+# syncprj [-I] [-r [version] [notes.md] [-s vOLD] [-n]] [dir]
 #
 # sync a project with GitHub and install it here: pull (rebasing local commits
 # on top), push the commits GitHub does not have, then build and install the
 # app with mkprj.
 #	-I	do not build and install it
-#	-r vX.Y [notes.md]	then make the release vX.Y with releaseprj (notes.md,
-#		else RELNOTES since the last release), and install that
+#	-r [version] [notes.md]	then make the release with releaseprj (the
+#		next minor one, or as version says: v4.2, vX, vX.X, vX.X.X; the
+#		notes from notes.md, else RELNOTES since the last release), and install that
 #		(releaseprj -i) instead of building twice; -s and -n go to releaseprj
 #		(with -n the sync is still done, but no release)
 # Uncommitted changes stay here, and are not pushed.
@@ -18,15 +19,18 @@
 # (or tools/) dir, described by the README.md there.
 set -e
 
-usage() { echo "usage: $0 [-I] [-r vX.Y[.Z] [notes.md] [-s vOLD] [-n]] [dir]" >&2; exit 2; }
+usage() { echo "usage: $0 [-I] [-r [version] [notes.md] [-s vOLD] [-n]] [dir]" >&2; exit 2; }
 fail() { echo "syncprj: $*" >&2; exit 1; }
 
-noinstall= rel=() dir= tag=
+noinstall= rel=() dir= release=
 while [ $# -gt 0 ]; do
 	case $1 in
 	-I) noinstall=y ;;
-	-r) [ $# -ge 2 ] || usage; tag=$2; rel+=("$2"); shift
-		# a file after the version is the notes
+	-r) release=y
+		# then maybe the version, and a file is the notes
+		if [ $# -ge 2 ] && [[ $2 == v* ]] && [ ! -e "$2" ]; then
+			rel+=("$2"); shift
+		fi
 		if [ $# -ge 2 ] && [ -f "$2" ]; then
 			[ -s "$2" ] || fail "no notes in $2"
 			rel+=("$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"); shift
@@ -38,7 +42,7 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-[ ${#rel[@]} -eq 0 ] || [ -n "$tag" ] || fail "-s and -n go with -r"
+[ ${#rel[@]} -eq 0 ] || [ -n "$release" ] || fail "-s and -n go with -r"
 
 # the project
 here=$(cd "$(dirname "$0")" && pwd)
@@ -78,7 +82,7 @@ if ! git diff --quiet HEAD; then
 	git status --short --untracked-files=no
 fi
 
-if [ ${#rel[@]} -gt 0 ]; then
+if [ -n "$release" ]; then
 	[ -n "$noinstall" ] || rel+=(-i)
 	exec "$here/releaseprj" "${rel[@]}" .
 fi

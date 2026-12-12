@@ -28,7 +28,7 @@ tiles among the recent apps of the Dock go (they looked like a second copy
 running).
 `-b` only builds it (in `dist/`).
 
-## releaseprj [-n] [-i] [-s vOLD] vX.Y[.Z] [notes.md] [dir]
+## releaseprj [-n] [-i] [-s vOLD] [version] [notes.md] [dir]
 
 Make a GitHub release from the default branch, clean and up to date:
 write the version to `version.py` and the release's header line on top
@@ -41,7 +41,11 @@ those of `RELNOTES` since the last release.
 - `-i` then install it here with mkprj
 - `-s vOLD` the release fixes vOLD, which loses its downloads
 
-Fixes bump the third number, new features the second.
+Fixes bump the third number, new features the second. The version is
+`v4.2` or `v4.1.1` as given, else the next one after the last release
+(the newest tag): `vX.X`, the default, the next minor (`v4.1` after
+`v4.0.2`), `vX.X.X` the next fix (`v4.0.3`), `vX` the next major (`v5.0`);
+the X is a literal X.
 
 `RELNOTES`, at the top of the project, gets a note with each change, most
 recent first, indented by a tab (markdown without it). A header line
@@ -53,14 +57,15 @@ notes above the first one are those since the last release:
 	v4.0 2026-12-10
 	<tab>- A change in 4.0.
 
-## syncprj [-I] [-r vX.Y[.Z] [notes.md] [-s vOLD] [-n]] [dir]
+## syncprj [-I] [-r [version] [notes.md] [-s vOLD] [-n]] [dir]
 
 Pull (rebasing local commits on top, keeping uncommitted changes), push
 what GitHub does not have, then build and install with mkprj.
 
 - `-I` do not build and install
-- `-r` make that release with releaseprj and install it (no second
-  build); `-s` and `-n` go to releaseprj (with `-n` the sync is still done)
+- `-r` make a release with releaseprj (the next minor one, or as
+  `version` says) and install it (no second build); `-s` and `-n` go
+  to releaseprj (with `-n` the sync is still done)
 
 ## md2pdf [file.md | dir]...   or   md2pdf file.md file.pdf
 
@@ -88,8 +93,9 @@ DayJournal`.
 ## Examples
 
 	bin/syncprj				# up to date with GitHub, installed
-	bin/releaseprj -n v3.36			# can it be released? (shows the notes)
-	bin/syncprj -r v3.36			# sync, release, install the release
+	bin/releaseprj -n			# can the next minor be released? (notes)
+	bin/releaseprj vX.X.X			# release the next fix
+	bin/syncprj -r				# sync, release the next minor, install it
 	bin/md2pdf				# PDFs of every doc/*.md
 
 A file `guide` at the top of the project is for personal notes and quick
