@@ -534,7 +534,8 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   preset)` (`presets`, used when the next shape of that kind is made, and
   applied to the ones selected). `SavedDialog` (Edit Saved…) edits
   (`DrawBar.editpreset`: the `FibDialog`, or the shape's form on a
-  stand-in shape, with no name row), renames, removes and reorders them;
+  stand-in shape, with no name row), renames and removes them (saved
+  ones are kept sorted by `viewer.namekey`; the name rows are `NameBox`es);
   a name in the menu, given in a form or a rename, replaces that one if
   the user says so (`askreplace`; a built-in one is replaced as edited,
   `keepfib`, `shapesaved`), and only Plain and Custom can't be used. The

@@ -612,7 +612,10 @@ The toolbar at the top of the graphics window draws on the graph:
 After each drawing the tool is Select again, so the next clicks don't draw
 another one: **Tab** takes the tool you drew with again (Tab in a tool goes
 back to Select). **Space** shows the tools at the mouse, with their menus;
-picking one takes it and hides them, and the toolbar stays as it was. Undo
+picking one takes it and hides them, and the toolbar stays as it was. The
+wheel on a tool's button shows the tools as a list, with the mouse on the
+one in use: the wheel moves up and down it, and a click, Enter or space
+takes one. Undo
 and Redo go back through everything drawn on a graph since RoadBook was
 opened, also after showing another graph and coming back.
 
@@ -701,7 +704,8 @@ shows on what is selected while you pick it, the same way.
 
 **Clear** in the custom form unchecks all the levels, to start a set from
 scratch. Type a short **Name** before OK to keep the levels in the Fib menu,
-after the built-in sets. A name already in the menu, built-in or saved,
+after the built-in sets, or pick one from its pull-down list (the names in
+the menu) to replace it. A name already in the menu, built-in or saved,
 asks whether to replace that one; **No** goes back to the form to pick
 another. This goes for the looks saved from the other forms too, and for
 renaming in **Edit Saved…**; only Plain and Custom can't be used.
@@ -714,7 +718,8 @@ ones selected). **Plain**, first in each menu, draws with the color, width
 and style chosen on the bar. **Edit Saved…** at the end of each menu lists
 the ones saved there, to change (**Edit…** opens its form: the levels of
 a fib, or the color, style, label... of a rectangle, line, arrow or
-circle), rename (double click), remove or move them up and down. They are
+circle), rename (double click) or remove them. The ones saved are kept
+sorted by name, ignoring case and punctuation. They are
 shared by DayJournal and RoadBook. Lines keep **Extend** too. A fib set's
 form there also has its line **Width**, **Style** and **Color**, and so does
 the custom form; once a set has its own, the fibs drawn with it use them

@@ -333,6 +333,7 @@ class ImageView(QGraphicsView):
 		dlg = RectDialog(it, self) if isinstance(it, RectShape) else ShapeDialog(it, self)
 		if self.menunames is not None:
 			dlg.existing |= set(self.menunames(it.kind)) - dlg.fixed
+			dlg.namebox.setnames(dlg.existing)
 		self.shapedlg = dlg	# for the tests
 		dlg.changed.connect(lambda: it.setprops(dlg.props()))
 		ok = dlg.exec() == QDialog.DialogCode.Accepted
@@ -1655,13 +1656,52 @@ def openfile(p):
 def namerow(dlg, form, menu, taken):
 	"""the Save as field of the form for a shape: a name to keep its look
 	in the menu of its tool"""
-	dlg.namebox = QLineEdit()
-	dlg.namebox.setPlaceholderText(f"to keep this look in the {menu} menu")
-	dlg.namebox.setToolTip(f"a short name, like OB; how it looks (color, width, style, label...) is "
-		f"saved under it and shows up in the {menu} menu. The same name replaces it")
-	form.addRow("Save as:", dlg.namebox)
 	dlg.fixed = {"Plain"}	# can't be replaced
 	dlg.existing = set(taken) - dlg.fixed	# in the menu: replaced if the user says so
+	dlg.namebox = NameBox(dlg.existing)
+	dlg.namebox.setPlaceholderText(f"to keep this look in the {menu} menu")
+	dlg.namebox.setToolTip(f"a short name, like OB; how it looks (color, width, style, label...) is "
+		f"saved under it and shows up in the {menu} menu. Pick one in the list to replace it")
+	form.addRow("Save as:", dlg.namebox)
+
+def namekey(name):
+	"""the order of the names of looks saved: by their letters and digits,
+	case and punctuation ignored"""
+	return ("".join(c for c in name if c.isalnum()).casefold(), name.casefold(), name)
+
+def sortednames(d):
+	"""d, {name: look}, in the order of namekey"""
+	return {n: d[n] for n in sorted(d, key=namekey)}
+
+class NameBox(QComboBox):
+	"""the name to save a look under: typed, or picked from the list of
+	those in the menu, to replace one"""
+	def __init__(self, names=()):
+		super().__init__()
+		self.setEditable(True)
+		self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+		self.setnames(names)
+
+	def setnames(self, names):
+		"""the names in its list, keeping the text typed"""
+		t = self.text()
+		self.blockSignals(True)
+		self.clear()
+		self.addItems(sorted(set(names), key=namekey))
+		self.setEditText(t)
+		self.blockSignals(False)
+
+	def names(self):
+		return [self.itemText(i) for i in range(self.count())]
+
+	def text(self):
+		return self.currentText()
+
+	def setText(self, t):
+		self.setEditText(t)
+
+	def setPlaceholderText(self, t):
+		self.lineEdit().setPlaceholderText(t)
 
 def askreplace(parent, name, fixed, existing):
 	"""whether a look may be kept under name: never one of fixed (Plain,

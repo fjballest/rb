@@ -5,8 +5,8 @@
 import json
 import math
 
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtCore import QByteArray, QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
 	QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from util import phosphor
 from util.drawing import FIBALL, FIBROWS, FIBSETS, RECTSETS, FibShape, fmtlevels, parselevels
-from util.viewer import askreplace, pickcolor
+from util.viewer import NameBox, askreplace, namekey, pickcolor, sortednames
 
 COLORS = (("Red", "#e53935"), ("Green", "#2e7d32"), ("Blue", "#1e63d6"), ("Orange", "#f57c00"),
 	("Purple", "#8e24aa"), ("Black", "#000000"), ("White", "#ffffff"))
@@ -80,10 +80,10 @@ def customrows():
 # the sets saved by name from the custom forms, in the menus after the built-in ones
 def savedfibs():
 	"""{name: {"levels": [...], "diagonal": bool, "from2": bool}}, with
-	"width" and "dash" too when they were set"""
+	"width" and "dash" too when they were set, sorted by name (namekey)"""
 	try:
 		d = json.loads(str(fibsettings().value("savedfibs", "") or "{}"))
-		return {str(n): fibpreset(v) for n, v in d.items() if v.get("levels")}
+		return sortednames({str(n): fibpreset(v) for n, v in d.items() if v.get("levels")})
 	except (ValueError, KeyError, TypeError, AttributeError):
 		return {}
 
@@ -113,7 +113,7 @@ LABELSIDES = (("Right", "right"), ("Left", "left"))	# where a fib's levels go
 def savefib(name, levels, diagonal, from2=False, style=None):
 	d = savedfibs()
 	d[name] = fibpreset({"levels": list(levels), "diagonal": diagonal, "from2": from2, **(style or {})})
-	fibsettings().setValue("savedfibs", json.dumps(d))
+	setsaved("fib", d)
 
 # what is saved of each kind of shape: its look, not its size or place
 SHAPEKEYS = {
@@ -128,24 +128,25 @@ def savedkey(kind):
 	return "savedfibs" if kind == "fib" else f"saved{kind}s"
 
 def savedshapes(kind):
-	"""{name: the properties of the shape, as in RECTSETS}, in their order"""
+	"""{name: the properties of the shape, as in RECTSETS}, sorted by name
+	(namekey)"""
 	try:
 		d = json.loads(str(fibsettings().value(savedkey(kind), "") or "{}"))
-		return {str(n): {k: v[k] for k in SHAPEKEYS[kind] if k in v} for n, v in d.items() if "color" in v}
+		return sortednames({str(n): {k: v[k] for k in SHAPEKEYS[kind] if k in v} for n, v in d.items() if "color" in v})
 	except (ValueError, TypeError, AttributeError):
 		return {}
 
 def saveshape(kind, name, preset):
 	d = savedshapes(kind)
 	d[name] = {k: preset[k] for k in SHAPEKEYS[kind] if k in preset}
-	fibsettings().setValue(savedkey(kind), json.dumps(d))
+	setsaved(kind, d)
 
 def saved(kind):
 	return savedfibs() if kind == "fib" else savedshapes(kind)
 
 def setsaved(kind, d):
-	"""keep d, {name: what is saved}, as the sets saved of kind, in its order"""
-	fibsettings().setValue(savedkey(kind), json.dumps(d))
+	"""keep d, {name: what is saved}, as the sets saved of kind, sorted by name"""
+	fibsettings().setValue(savedkey(kind), json.dumps(sortednames(d)))
 
 # the built-in sets can be edited too: what was changed of them is kept apart
 def edited(kind):
@@ -180,7 +181,8 @@ BUILTIN = Qt.ItemDataRole.UserRole + 1	# list items of the built-in sets
 
 class SavedDialog(QDialog):
 	"""the sets in a menu: the built-in ones, to edit them (Remove puts one
-	back as it came), and the ones saved, to edit, rename, remove or move.
+	back as it came), and the ones saved, sorted by name, to edit, rename
+	or remove.
 	editor is called with the kind and one of them, to change it: it gives
 	the new one, or None"""
 	def __init__(self, kind, taken, parent=None, editor=None):
@@ -213,8 +215,7 @@ class SavedDialog(QDialog):
 		self.list.itemChanged.connect(self.renamed)
 		row.addWidget(self.list, 1)
 		col = QVBoxLayout()
-		for text, fn in (("Edit…", self.edit), ("Rename", self.rename), ("Remove", self.remove),
-				("Up", lambda: self.move(-1)), ("Down", lambda: self.move(1))):
+		for text, fn in (("Edit…", self.edit), ("Rename", self.rename), ("Remove", self.remove)):
 			if fn == self.edit and editor is None:
 				continue
 			b = QPushButton(text)
@@ -234,7 +235,7 @@ class SavedDialog(QDialog):
 			self.list.setCurrentRow(0)
 
 	def names(self):
-		"""the saved ones, in their order"""
+		"""the saved ones, as listed: sorted by name"""
 		return [self.list.item(i).text() for i in range(self.nbuiltin, self.list.count())]
 
 	def select(self, name):
@@ -291,6 +292,10 @@ class SavedDialog(QDialog):
 		self.list.blockSignals(True)
 		it.setText(new)
 		it.setData(Qt.ItemDataRole.UserRole, new)
+		self.list.takeItem(self.list.row(it))	# to its place by name
+		at = [n for n in self.names() if namekey(n) < namekey(new)]
+		self.list.insertItem(self.nbuiltin + len(at), it)
+		self.list.setCurrentItem(it)
 		self.list.blockSignals(False)
 		self.sets[new] = self.sets.pop(old)
 
@@ -304,17 +309,8 @@ class SavedDialog(QDialog):
 		it = self.list.takeItem(r)
 		self.sets.pop(it.text(), None)
 
-	def move(self, d):
-		r = self.list.currentRow()
-		if self.nbuiltin <= r + d < self.list.count() and r >= self.nbuiltin:
-			self.list.blockSignals(True)
-			it = self.list.takeItem(r)
-			self.list.insertItem(r + d, it)
-			self.list.setCurrentRow(r + d)
-			self.list.blockSignals(False)
-
 	def result_(self):
-		"""what is saved, in the order shown"""
+		"""what is saved, sorted by name"""
 		return {n: self.sets[n] for n in self.names()}
 
 	def edited_(self):
@@ -415,10 +411,10 @@ class FibDialog(QDialog):
 		self.namerow.setLayout(row)
 		row.setContentsMargins(0, 0, 0, 0)
 		row.addWidget(QLabel("Name:"))
-		self.namebox = QLineEdit()
+		self.namebox = NameBox(self.existing)
 		self.namebox.setPlaceholderText("to keep these levels in the Fib menu")
 		self.namebox.setToolTip("a short name, like OTE2; the levels are saved under it and show up "
-			"in the menu. The same name replaces them")
+			"in the menu. Pick one in the list to replace it")
 		row.addWidget(self.namebox, 1)
 		lay.addWidget(self.namerow)
 		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -566,6 +562,62 @@ class QuickBar(QWidget):
 	def keyPressEvent(self, ev):
 		if ev.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
 			self.close()
+			return
+		super().keyPressEvent(ev)
+
+WHEELSTEP = 120	# angleDelta of one notch of the wheel
+
+class WheelMenu(QMenu):
+	"""the tools of the drawing bar as a list, from the wheel on one of
+	them: it opens with the mouse on the tool in use; the wheel moves up
+	and down the list, taking the mouse along, and a click, Enter or space
+	picks the tool"""
+	def __init__(self, bar):
+		super().__init__(bar)
+		self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+		self.turned = 0	# what the wheel turned, short of a notch
+		self.acts = []
+		for tool, *_ in TOOLS:
+			a = bar.toolacts[tool]
+			x = self.addAction(a.icon(), a.text())
+			x.setCheckable(True)
+			x.setChecked(a.isChecked())
+			x.triggered.connect(lambda _=False, a=a: a.trigger())
+			self.acts.append(x)
+
+	def current(self):
+		return next((x for x in self.acts if x.isChecked()), self.acts[0])
+
+	def popupat(self, at):
+		"""show it with the mouse, at, on the tool in use"""
+		self.adjustSize()
+		x = self.current()
+		r = self.actionGeometry(x)
+		self.popup(at - QPoint(r.width() // 4, r.height() // 2), x)
+		self.setActiveAction(x)
+
+	def step(self, n):
+		"""move n tools down the list (up when n < 0), and the mouse with it"""
+		x = self.activeAction()
+		i = self.acts.index(x) if x in self.acts else self.acts.index(self.current())
+		x = self.acts[max(0, min(len(self.acts) - 1, i + n))]
+		self.setActiveAction(x)
+		r = self.actionGeometry(x)
+		QCursor.setPos(self.mapToGlobal(QPoint(r.left() + r.width() // 4, r.center().y())))
+
+	def wheelEvent(self, ev):
+		self.turned += ev.angleDelta().y()
+		n = int(self.turned / WHEELSTEP)
+		if n:
+			self.turned -= n * WHEELSTEP
+			self.step(-n)	# turned down, down the list
+		ev.accept()
+
+	def keyPressEvent(self, ev):
+		if ev.key() == Qt.Key.Key_Space and self.activeAction() is not None:
+			x = self.activeAction()
+			self.close()
+			x.trigger()
 			return
 		super().keyPressEvent(ev)
 
@@ -842,6 +894,8 @@ class DrawBar(QToolBar):
 			group.addAction(a)
 			self.addAction(a)
 			self.toolacts[tool] = a
+			self.widgetForAction(a).installEventFilter(self)	# the wheel shows the tools
+		self.wheelmenu = None	# the tools as a list, while shown (see eventFilter)
 		self.toolacts["select"].setChecked(True)
 		self.magnetact = QAction(glyph("magnet", self.palette().color(QPalette.ColorRole.ButtonText)), "Magnet", self)
 		self.magnetact.setCheckable(True)
@@ -1011,7 +1065,7 @@ class DrawBar(QToolBar):
 
 	def editsavedact(self, m, kind, on):
 		x = m.addAction("Edit Saved…")
-		x.setToolTip("edit the built-in ones, and edit, rename, remove or reorder the ones saved")
+		x.setToolTip("edit the built-in ones, and edit, rename or remove the ones saved (sorted by name)")
 		x.setEnabled(on)
 		x.triggered.connect(lambda _=False: self.editsaved(kind))
 
@@ -1395,6 +1449,17 @@ class DrawBar(QToolBar):
 			self.quickbar.close()
 		self.quickbar = QuickBar(self, at)
 		self.quickbar.show()
+
+	def eventFilter(self, obj, ev):
+		"""the wheel on a tool's button: the tools as a list (WheelMenu)"""
+		if ev.type() == QEvent.Type.Wheel and ev.angleDelta().y() and self.wheelmenu is None:
+			self.wheelmenu = WheelMenu(self)
+			self.wheelmenu.destroyed.connect(lambda *_: setattr(self, "wheelmenu", None))
+			self.wheelmenu.popupat(ev.globalPosition().toPoint())
+			return True
+		if ev.type() == QEvent.Type.Wheel:
+			return True	# not to the bar
+		return super().eventFilter(obj, ev)
 
 	def setmagnet(self, on):
 		"""the magnet button pressed: kept for the other charts too"""
