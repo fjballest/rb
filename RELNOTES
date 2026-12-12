@@ -1,3 +1,4 @@
+v4.2 2026-12-12
 	- util/: the drawing tools start black, with lines 2 px wide and text
 	  14 (were red, 3 and 16): drawing.DRAWCOLOR, DRAWWIDTH and
 	  TEXTSIZE. bigblue is 18 now, a bit larger than 14.
