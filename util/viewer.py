@@ -194,7 +194,7 @@ class ImageView(QGraphicsView):
 			self.scene().addItem(self.pixitem)
 			self.scene().setSceneRect(QRectF(p.rect()))
 			for d in (drawing or {}).get("shapes", []):
-				it = fromdict(d)
+				it = ownedshape(d)
 				if it is not None:
 					self.additem(it)
 		else:
@@ -223,7 +223,7 @@ class ImageView(QGraphicsView):
 		for it in self.shapes():
 			self.scene().removeItem(it)
 		for d in (data or {}).get("shapes", []):
-			it = fromdict(d)
+			it = ownedshape(d)
 			if it is not None:
 				self.additem(it)
 		self.viewport().update()
@@ -242,8 +242,9 @@ class ImageView(QGraphicsView):
 		return [it for it in self.scene().items(Qt.SortOrder.AscendingOrder) if it is not self.pixitem]
 
 	def drawingdata(self):
-		"""the drawings as saved, None when there are none"""
-		shapes = [it.todict() for it in self.shapes()]
+		"""the drawings as saved, None when there are none; those the
+		window put there from another image say so (see ownedshape)"""
+		shapes = [owneddict(it) for it in self.shapes()]
 		return {"version": DRAWVERSION, "shapes": shapes} if shapes else None
 
 	def additem(self, it):
@@ -405,9 +406,10 @@ class ImageView(QGraphicsView):
 		self.setselprops({"size": size}, "Change text size")
 
 	def clearall(self):
-		"""delete every drawing, as one step that can be undone"""
+		"""delete every drawing of the image, as one step that can be
+		undone; those of others shown on it stay (see ownedshape)"""
 		self.cancelfib()
-		shapes = self.shapes()
+		shapes = [it for it in self.shapes() if not getattr(it, "owner", None)]
 		if shapes:
 			self.undo.push(DeleteCmd(self.scene(), shapes))
 
@@ -1620,6 +1622,23 @@ def mapdrawing(data, side, split, base, a, b):
 				d["pos"] = mp(d["pos"])
 		out.append(d)
 	return dict(data, shapes=out)
+
+def ownedshape(d):
+	"""the item of shape d (see fromdict), keeping its owner, when it has
+	one: the name of the image it belongs to, when the window shows it on
+	another one (a data chart's drawings on those of lower time frames);
+	copies have none"""
+	it = fromdict(d)
+	if it is not None and d.get("owner"):
+		it.owner = str(d["owner"])
+	return it
+
+def owneddict(it):
+	"""shape item it as saved, with its owner if it has one (see ownedshape)"""
+	d = it.todict()
+	if getattr(it, "owner", None):
+		d["owner"] = it.owner
+	return d
 
 def renderfile(path, drawing=None):
 	"""the image at path with drawing (as saved) on it, at the image's

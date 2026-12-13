@@ -1,3 +1,7 @@
+	- util/ (shared with DayJournal): a drawing can carry an owner, the
+	  image it belongs to when shown on another one (DayJournal's data
+	  charts share theirs with the lower time frames); Clear leaves those.
+	  Nothing changes in RoadBook.
 v4.2 2026-12-12
 	- util/: the drawing tools start black, with lines 2 px wide and text
 	  14 (were red, 3 and 16): drawing.DRAWCOLOR, DRAWWIDTH and
