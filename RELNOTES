@@ -1,3 +1,6 @@
+	- util/: winlayout.spotof and putspot keep and restore where a window
+	  is (its screen by name, its frame there); used by DayJournal's
+	  window configurations, nothing changes in RoadBook.
 	- util/: the magnet (DayJournal's data charts) takes only prices within
 	  16 pixels of the mouse; nothing changes in RoadBook.
 	- util/: space with the mouse on the image shows the tools there even

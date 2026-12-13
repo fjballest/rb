@@ -119,6 +119,32 @@ ONE = (
 	("Ce&nter", center, None),
 )
 
+def spotof(w):
+	"""where window w is, to put it there again with putspot: the name of
+	its screen, its frame relative to that screen, and whether it is
+	maximized or full screen"""
+	s = w.screen() or QApplication.primaryScreen()
+	fg, sg = w.frameGeometry(), s.geometry()
+	if w.isMaximized() or w.isFullScreen():
+		fg = w.normalGeometry()
+	return {"screen": s.name(), "x": fg.left() - sg.left(), "y": fg.top() - sg.top(),
+		"w": fg.width(), "h": fg.height(), "max": w.isMaximized(), "full": w.isFullScreen()}
+
+def putspot(w, spot):
+	"""put window w where spot (see spotof) says: on the screen of that
+	name, else on the main one, kept inside it"""
+	screens = {s.name(): s for s in QApplication.screens()}
+	s = screens.get(spot.get("screen")) or QApplication.primaryScreen()
+	sg, avail = s.geometry(), s.availableGeometry()
+	r = QRect(sg.left() + int(spot["x"]), sg.top() + int(spot["y"]), int(spot["w"]), int(spot["h"]))
+	r.setWidth(min(r.width(), avail.width()))
+	r.setHeight(min(r.height(), avail.height()))
+	place(w, r, avail)
+	if spot.get("full"):
+		w.showFullScreen()
+	elif spot.get("max"):
+		w.showMaximized()
+
 def screenof(w):
 	s = w.screen() if w is not None else None
 	s = s or QApplication.primaryScreen()
