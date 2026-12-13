@@ -1290,11 +1290,15 @@ class ImageView(QGraphicsView):
 		self.magnetchanged.emit(self.magnet)
 
 	def snap(self, p):
-		"""p, moved to the price of a candle nearest by the magnet, when on"""
+		"""p, moved to the price of a candle nearest by the magnet, when on
+		and that price is within SNAPREACH pixels of the screen of p: one
+		far from it is not where the point was meant to go"""
 		if not self.magnet or self.snapfn is None:
 			return p
 		q = self.snapfn(p)
-		return QPointF(q) if q is not None else p
+		if q is None or QLineF(QPointF(self.mapFromScene(q)), QPointF(self.mapFromScene(p))).length() > SNAPREACH:
+			return p
+		return QPointF(q)
 
 	def clamp(self, p):
 		"""p, moved inside the image"""
@@ -1598,6 +1602,7 @@ class ImageView(QGraphicsView):
 			super().keyPressEvent(ev)
 
 ALIGNS = (("Center", "center"), ("Left", "left"), ("Right", "right"))
+SNAPREACH = 16	# pixels of the screen the magnet takes a point at most
 
 TYPING = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)	# where space is typed, and stays
 

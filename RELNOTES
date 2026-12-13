@@ -1,3 +1,5 @@
+	- util/: the magnet (DayJournal's data charts) takes only prices within
+	  16 pixels of the mouse; nothing changes in RoadBook.
 	- util/: space with the mouse on the image shows the tools there even
 	  when the focus is elsewhere (the list): no click on the image first.
 	  Not while typing, nor with a menu or dialog up.
