@@ -1,3 +1,5 @@
+	- util/: the Window menu keeps its layouts when items are put before
+	  its list of windows (it removed them by position).
 	- util/: winlayout.spotof and putspot keep and restore where a window
 	  is (its screen by name, its frame there); used by DayJournal's
 	  window configurations, nothing changes in RoadBook.

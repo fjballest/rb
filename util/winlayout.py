@@ -200,14 +200,16 @@ def windowmenu(win, main=None):
 	for text, fn, key in ONE:
 		act(text, lambda fn=fn: layoutone(fn, win), key, "this window alone")
 	m.addSeparator()
-	first = len(m.actions())
+	listed = []	# the windows' actions, at the end (items may be put before them)
 	def fill():
-		for a in m.actions()[first:]:
+		for a in listed:
 			m.removeAction(a)
+		listed.clear()
 		for w in windows(win):
 			a = m.addAction(w.windowTitle() or "untitled")
 			a.setCheckable(True)
 			a.setChecked(w is win)
 			a.triggered.connect(lambda _=False, w=w: (w.raise_(), w.activateWindow()))
+			listed.append(a)
 	m.aboutToShow.connect(fill)
 	return m
