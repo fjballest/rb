@@ -66,6 +66,12 @@ def inscene(it, r):
 		r.moveLeft(sr.left())
 	return r
 
+def tagfont():
+	"""the font of the tags on the axes of a data chart"""
+	f = QFont()
+	f.setPixelSize(13)
+	return f
+
 def paintlabel(it, painter, r):
 	painter.setFont(labelfont(it.size))
 	painter.setPen(QColor(it.labelcolor or it.color))
@@ -91,12 +97,16 @@ class LineShape(QGraphicsLineItem):
 	(dash), and a label above, across or below it (valign) at its left end,
 	its middle or past its right end (align). A line (not an arrow) can
 	extend across the image: a horizontal one to the left and right edges,
-	a vertical one to the top and bottom, any other to where it meets them.
+	a vertical one to the top and bottom, any other to where it meets them
+	(on a data chart, the edges of its plot: plotfn); then its label goes
+	by the edges: at the left or right one (align) for a horizontal line,
+	the top or bottom one (valign) for a vertical one; and with mark, its
+	price or time is shown on the axis (axesfn, pricefn, as a position's).
 	Double click calls edit(self)"""
-	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "extend")
+	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "extend", "mark")
 
 	def __init__(self, p1, p2, color, width, arrow=False, dash="solid", label="", labelcolor=None,
-			valign="above", align="center", size=LABELSIZE, extend=False):
+			valign="above", align="center", size=LABELSIZE, extend=False, mark=False):
 		super().__init__(QLineF(p1, p2))
 		self.kind = "arrow" if arrow else "line"
 		self.color = color
@@ -104,7 +114,11 @@ class LineShape(QGraphicsLineItem):
 		self.dash, self.label, self.labelcolor, self.valign, self.align, self.size = (
 			dash, label, labelcolor, valign, align, size)
 		self.extend = bool(extend)
+		self.mark = bool(mark)
 		self.edit = None
+		self.plotfn = None	# set by the view: () -> the plot of a data chart (scene), or None
+		self.axesfn = None	# and () -> (x of the price axis, y of the time axis, the time at x as text), or None
+		self.pricefn = None	# and (scene y) -> the price there, or None
 		self.setPen(mkpen(color, width, dash))
 		# extended, its ends depend on where it is on the image
 		self.setFlags(FLAGS | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges)
@@ -130,25 +144,25 @@ class LineShape(QGraphicsLineItem):
 		l = self.line()
 		return abs(l.dx()) < abs(l.dy())
 
+	def area(self):
+		"""where it goes extended, in its coordinates: the plot of a data
+		chart, else the image"""
+		r = self.plotfn() if self.plotfn is not None else None
+		return self.mapRectFromScene(r if r is not None else self.scene().sceneRect())
+
 	def endlabel(self):
-		"""whether its label goes at an end of it extended: at the left or
-		right end (align), the top or bottom one for a vertical line"""
-		return self.extended() and bool(self.label) and self.align in ("left", "right")
+		"""whether its label goes by an edge, extended: the left or right
+		one (align) for a horizontal line, the top or bottom one (valign)
+		for a vertical line"""
+		if not self.extended() or not self.label:
+			return False
+		return self.valign in ("above", "below") if self.vertical() else self.align in ("left", "right")
 
 	def drawn(self):
-		"""the line as drawn: extended to the edges of the image, if so,
-		stopping before a label at one of its ends"""
+		"""the line as drawn: extended to the edges of the image (or plot), if so"""
 		if not self.extended():
 			return self.line()
-		r = self.mapRectFromScene(self.scene().sceneRect())
-		if self.endlabel():
-			lr = self.labelrect()
-			gap = 3
-			if self.vertical():
-				r.setTop(lr.bottom() + gap) if self.align == "left" else r.setBottom(lr.top() - gap)
-			else:
-				r.setLeft(lr.right() + gap) if self.align == "left" else r.setRight(lr.left() - gap)
-		return self.clipped(r)
+		return self.clipped(self.area())
 
 	def clipped(self, r):
 		"""the line through its two points, between the sides of rectangle r"""
@@ -199,22 +213,55 @@ class LineShape(QGraphicsLineItem):
 		return inscene(self, QRectF(x, top, w, h))
 
 	def endlabelrect(self):
-		"""the label at an end of the line extended, across it"""
+		"""the label by an edge of the line extended (see endlabel): a
+		vertical one's left of it, right of it or across it (align), a
+		horizontal one's above, below or across it (valign)"""
 		fm = QFontMetricsF(labelfont(self.size))
 		w, h = fm.horizontalAdvance(self.label) + 4, fm.height()
-		l = self.clipped(self.mapRectFromScene(self.scene().sceneRect()))
+		l = self.drawn()
 		a, b = sorted((l.p1(), l.p2()), key=(lambda p: p.y()) if self.vertical() else (lambda p: p.x()))
-		first = self.align == "left"	# the left or top end
-		e = a if first else b
+		gap, edge = self.width / 2 + 3, 3
 		if self.vertical():
-			r = QRectF(e.x() - w / 2, e.y() if first else e.y() - h, w, h)
+			e = a if self.valign == "above" else b
+			y = e.y() + edge if self.valign == "above" else e.y() - edge - h
+			x = {"left": e.x() - gap - w, "right": e.x() + gap}.get(self.align, e.x() - w / 2)
 		else:
-			r = QRectF(e.x() if first else e.x() - w, e.y() - h / 2, w, h)
-		return inscene(self, r)
+			e = a if self.align == "left" else b
+			x = e.x() + edge if self.align == "left" else e.x() - edge - w
+			y = {"above": e.y() - gap - h, "below": e.y() + gap}.get(self.valign, e.y() - h / 2)
+		return inscene(self, QRectF(x, y, w, h))
+
+	def axistag(self):
+		"""(rect, text) in scene coordinates of its price on the price axis,
+		extended across, or its time on the time axis, extended up and
+		down, when marked on a data chart; else None"""
+		ax = self.axesfn() if self.axesfn is not None and self.mark and self.extended() else None
+		if ax is None:
+			return None
+		px, ty, timeat = ax
+		l = QLineF(self.mapToScene(self.line().p1()), self.mapToScene(self.line().p2()))
+		fm = QFontMetricsF(tagfont())
+		h = fm.height() + 4
+		if abs(l.dy()) < 0.5 and self.pricefn is not None:
+			price = self.pricefn(l.y1())
+			if price is None:
+				return None
+			text = f"{price:.2f}"
+			return QRectF(px + 1, l.y1() - h / 2, fm.horizontalAdvance(text) + 10, h), text
+		if abs(l.dx()) < 0.5:
+			text = timeat(l.x1())
+			if not text:
+				return None
+			w = fm.horizontalAdvance(text) + 10
+			return QRectF(l.x1() - w / 2, ty + 1, w, h), text
+		return None
 
 	def boundingRect(self):
 		d = self.drawn()
 		r = super().boundingRect().united(QRectF(d.p1(), d.p2()).normalized())
+		tag = self.axistag()
+		if tag is not None:
+			r = r.united(self.mapRectFromScene(tag[0]))
 		h = self.head()
 		if h is not None:
 			r = r.united(h.boundingRect())
@@ -260,6 +307,13 @@ class LineShape(QGraphicsLineItem):
 			painter.drawLine(self.drawn())
 		if lr is not None:
 			painter.restore()
+		tag = self.axistag()
+		if tag is not None:	# its price or time on the axis
+			r = self.mapRectFromScene(tag[0])
+			painter.fillRect(r, QColor(self.color))
+			painter.setFont(tagfont())
+			painter.setPen(QColor("white"))
+			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, tag[1])
 		if self.isSelected():
 			selpen(painter)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -277,6 +331,8 @@ class LineShape(QGraphicsLineItem):
 		d = labeldict(self, {"kind": self.kind, "p1": pt(p1), "p2": pt(p2), "color": self.color, "width": self.width})
 		if self.extend and self.kind == "line":
 			d["extend"] = True
+		if self.mark and self.kind == "line":
+			d["mark"] = True
 		return d
 
 	def setend(self, p):
@@ -1347,7 +1403,7 @@ def fromdict(d):
 			"size": float(d.get("size", LABELSIZE))}
 		if k in ("line", "arrow"):
 			return LineShape(QPointF(*d["p1"]), QPointF(*d["p2"]), color, float(d.get("width", 3)), k == "arrow",
-				dash, **label, extend=bool(d.get("extend")))
+				dash, **label, extend=bool(d.get("extend")), mark=bool(d.get("mark")))
 		if k == "circle":
 			return CircleShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), dash, **label)
 		if k == "rect":

@@ -135,6 +135,7 @@ class ImageView(QGraphicsView):
 		# across the image, to compare levels; cross is where, in the scene
 		self.crosshair = True
 		self.axesfn = None	# a data chart's: () -> (x of its price axis, y of its time axis, the time at x as text)
+		self.plotfn = None	# a data chart's: () -> the rect of its plot, where lines extended end
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
@@ -254,6 +255,10 @@ class ImageView(QGraphicsView):
 			it.edited = self.textedited
 		elif isinstance(it, (RectShape, LineShape, CircleShape)):
 			it.edit = self.editshape
+			if isinstance(it, LineShape):
+				it.plotfn = lambda: self.plotfn() if self.plotfn is not None else None
+				it.axesfn = lambda: self.axesfn() if self.axesfn is not None and self.pricefn is not None else None
+				it.pricefn = lambda y: self.pricefn(y) if self.pricefn is not None else None
 		elif isinstance(it, FibShape):
 			it.edit = self.editfib
 		elif isinstance(it, TradeShape):
@@ -1993,14 +1998,23 @@ class ShapeDialog(QDialog):
 				"to the top and bottom, any other to where it meets the edges")
 			form.addRow("", self.extend)
 			self.extend.toggled.connect(lambda *_: self.changed.emit())
-			# extended, Left and Right put the label at that end; Top and Bottom for a vertical line
+			self.mark = QCheckBox("Mark its price or time on the axis")
+			self.mark.setChecked(it.mark)
+			self.mark.setToolTip("on a data chart, a horizontal line extended shows its price on the price axis, "
+				"a vertical one its time on the time axis")
+			form.addRow("", self.mark)
+			self.mark.toggled.connect(lambda *_: self.changed.emit())
+			# extended: a vertical line's label goes by the top or the bottom (Above, Below),
+			# a horizontal one's by the left or right edge (Left, Right)
 			vertical = it.vertical()
 			def relabel(on):
-				names = ("Center", "Top", "Bottom") if on and vertical else [n for n, _ in ALIGNS]
-				for i, n in enumerate(names):
-					self.align.setItemText(i, n)
-				self.align.setToolTip("at the end of the line extended, the line stopping before it" if on else
-					"at its left, in its middle, or at its right, past its end")
+				vnames = ("Top", "Center", "Bottom") if on and vertical else [n for n, _ in VALIGNS]
+				for i, n in enumerate(vnames):
+					self.valign.setItemText(i, n)
+				self.valign.setToolTip("by the top or bottom of the chart, or across the line" if on and vertical else
+					"above, across or below it")
+				self.align.setToolTip("by the left or right edge of the chart, or in its middle" if on and not vertical else
+					"left of it, across it or right of it" if on else "at its left, in its middle, or at its right, past its end")
 			self.extend.toggled.connect(relabel)
 			relabel(it.extend)
 		namerow(self, form, {"line": "Line", "arrow": "Arrow", "circle": "Ellipse"}.get(it.kind, "Line"), {"Plain"})
@@ -2033,4 +2047,4 @@ class ShapeDialog(QDialog):
 			"label": self.label.text().strip(), "valign": self.valign.currentData(),
 			"align": self.align.currentData(), "size": self.size.currentData(),
 			"labelcolor": None if self.labelsame else self.labelcolor.color} | (
-			{"extend": self.extend.isChecked()} if self.extend is not None else {})
+			{"extend": self.extend.isChecked(), "mark": self.mark.isChecked()} if self.extend is not None else {})

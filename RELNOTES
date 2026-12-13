@@ -1,3 +1,8 @@
+	- util/: a line extended has its label by the edges of the image: a
+	  vertical line's by the top or bottom (Above, Below, shown as Top and
+	  Bottom), left of, across or right of it; a horizontal one's by the
+	  left or right edge, above, across or below it. Mark its price or time
+	  on the axis is for DayJournal's data charts (nothing in RoadBook).
 	- util/ (shared with DayJournal): DrawBar.frontfn lets an app put an
 	  action with a menu first in the tools at the mouse, the wheel turning
 	  its choices; RoadBook sets none, nothing changes in it.

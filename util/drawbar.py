@@ -119,7 +119,7 @@ def savefib(name, levels, diagonal, from2=False, style=None):
 # what is saved of each kind of shape: its look, not its size or place
 SHAPEKEYS = {
 	"rect": ("color", "width", "fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash"),
-	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "extend"),
+	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "extend", "mark"),
 	"text": ("color", "size", "style", "border", "bg"),
 	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
 	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
