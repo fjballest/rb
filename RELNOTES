@@ -1,3 +1,6 @@
+	- util/: space with the mouse on the image shows the tools there even
+	  when the focus is elsewhere (the list): no click on the image first.
+	  Not while typing, nor with a menu or dialog up.
 	- util/: a line extended has its label by the edges of the image: a
 	  vertical line's by the top or bottom (Above, Below, shown as Top and
 	  Bottom), left of, across or right of it; a horizontal one's by the

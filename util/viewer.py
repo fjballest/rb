@@ -10,11 +10,12 @@ import subprocess
 import sys
 import tempfile
 
-from PySide6.QtCore import QEvent, QLineF, QMimeData, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-	QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem, QGraphicsPixmapItem,
-	QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider
+	QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem,
+	QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit,
+	QPushButton, QSlider, QTextEdit
 )
 
 from util.drawing import (
@@ -65,6 +66,7 @@ class ImageView(QGraphicsView):
 		self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 		self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
 		self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+		spaceatmouse()
 		self.pixitem = None
 		self.path = None
 		self.mode = "fit"	# "fit", "real", or "zoom" to keep the scale
@@ -1596,6 +1598,43 @@ class ImageView(QGraphicsView):
 			super().keyPressEvent(ev)
 
 ALIGNS = (("Center", "center"), ("Left", "left"), ("Right", "right"))
+
+TYPING = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)	# where space is typed, and stays
+
+class SpaceAtMouse(QObject):
+	"""the space bar with the mouse on an image (ImageView) that hasn't the
+	focus: it takes it and shows the tools there (spacekey), as if it had
+	been clicked first; unless something is being typed, or a menu or a
+	dialog is up"""
+	def eventFilter(self, obj, ev):
+		if (ev.type() != QEvent.Type.KeyPress or ev.key() != Qt.Key.Key_Space
+				or ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier):
+			return False
+		app = QApplication.instance()
+		focus = app.focusWidget()
+		if isinstance(focus, TYPING) or (isinstance(focus, QComboBox) and focus.isEditable()):
+			return False
+		if isinstance(focus, ImageView) and focus.scene().focusItem() is not None:
+			return False	# a text box being written
+		if app.activePopupWidget() is not None or app.activeModalWidget() is not None:
+			return False
+		win = app.activeWindow()
+		at = QCursor.pos()
+		v = next((x for x in (win.findChildren(ImageView) if win is not None else [])
+			if x.isVisible() and x.viewport().rect().contains(x.viewport().mapFromGlobal(at))), None)
+		if v is None or v is focus or v.spacekey is None or v.drawing is not None:
+			return False
+		if not ev.isAutoRepeat():
+			v.setFocus(Qt.FocusReason.MouseFocusReason)
+			v.spacekey(QCursor.pos())
+		return True
+
+def spaceatmouse():
+	"""install SpaceAtMouse in the app, once"""
+	app = QApplication.instance()
+	if app is not None and getattr(app, "spaceatmouse", None) is None:
+		app.spaceatmouse = SpaceAtMouse(app)
+		app.installEventFilter(app.spaceatmouse)
 
 def mapdrawing(data, side, split, base, a, b):
 	"""data, the drawings as saved, with the shapes on the panel side
