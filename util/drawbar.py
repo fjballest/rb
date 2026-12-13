@@ -526,6 +526,18 @@ class QuickBar(QWidget):
 		tb.setIconSize(bar.iconSize())
 		tb.setToolButtonStyle(bar.toolButtonStyle())
 		self.menus = []
+		a = bar.frontfn(self) if bar.frontfn is not None else None
+		bar.frontact = a
+		if a is not None:
+			tb.addAction(a)
+			b = tb.widgetForAction(a)
+			b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+			b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+			b.installEventFilter(bar)	# the wheel turns its choices
+			a.menu().triggered.connect(self.picked)
+			a.menu().installEventFilter(self)
+			self.menus.append(a.menu())
+			tb.addSeparator()
 		for tool, *_ in TOOLS:
 			a = bar.toolacts[tool]
 			tb.addAction(a)
@@ -576,6 +588,7 @@ class QuickBar(QWidget):
 			pass
 		if self.bar.quickbar is self:
 			self.bar.quickbar = None
+			self.bar.frontact = None
 		super().closeEvent(ev)
 
 	def keyPressEvent(self, ev):
@@ -1057,6 +1070,12 @@ class DrawBar(QToolBar):
 		view.shapesaved.connect(self.shapesaved)
 		view.toolchanged.connect(self.toolchanged)
 		self.quickbar = None	# the tools at the mouse, while shown (see quick)
+		# set by the app: frontfn(parent) gives an action with a menu of
+		# checkable choices put first in the tools at the mouse (DayJournal:
+		# the time frame of the chart), or None; the wheel turns them as it
+		# does the looks of a tool
+		self.frontfn = None
+		self.frontact = None	# the one shown now
 		view.spacekey = self.quick
 		self.addSeparator()
 		self.colorbtn = QToolButton(self)
@@ -1629,7 +1648,8 @@ class DrawBar(QToolBar):
 	def looks(self, b):
 		"""pop up the menu of looks of tool button b, if it is one that has
 		them (WheelPick)"""
-		if not isinstance(b, QToolButton) or b.defaultAction() not in self.toolacts.values():
+		if not isinstance(b, QToolButton) or (b.defaultAction() not in self.toolacts.values()
+				and (self.frontact is None or b.defaultAction() is not self.frontact)):
 			return
 		m = b.defaultAction().menu()
 		if m is not None and self.wheelpick is None and any(x.isCheckable() for x in m.actions()):

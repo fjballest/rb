@@ -1,3 +1,6 @@
+	- util/ (shared with DayJournal): DrawBar.frontfn lets an app put an
+	  action with a menu first in the tools at the mouse, the wheel turning
+	  its choices; RoadBook sets none, nothing changes in it.
 	- util/ (shared with DayJournal): a drawing can carry an owner, the
 	  image it belongs to when shown on another one (DayJournal's data
 	  charts share theirs with the lower time frames); Clear leaves those.
