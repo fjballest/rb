@@ -214,6 +214,9 @@ tbl.hidecolumn("setup")
 check(tbl.view.isColumnHidden(tbl.model.field_pos["setup"]), "a column hidden")
 spec = prefs.get("columns", "trades")
 check(spec.split()[:4] == ["trade", "type", "instrument", "-setup"], "and remembered: " + spec)
+dw2 = DataWindow(app, [R])
+check(dw2.tradestbl.view.isColumnHidden(dw2.tradestbl.model.field_pos["setup"]), "the next run starts with it hidden")
+dw2.close()
 check(tbl.header.hiddenafter(tbl.model.field_pos["instrument"]) == [] and
 	tbl.header.hiddenbefore(tbl.model.field_pos["dir"]) == [tbl.model.field_pos["setup"]],
 	"the header knows where it is, for its triangle")

@@ -28,6 +28,7 @@ appconf.LIBDIR = os.path.join(D, "lib")
 
 import data
 from data import Dir, Feature, RoadBook, Setup, Trade
+import objtbl
 import query
 import stats
 from stats import Filter, StatTotals, StatUnit, TextFilter
@@ -234,6 +235,17 @@ rb.dirty = True
 check(any(c.startswith("added trade 999") for c in rb.changes()), "an added trade listed")
 rb.trades.pop()
 check(not rb.dirty, "and removed again, not dirty")
+
+# the type column on the color of its toggle, in white
+from PySide6.QtCore import Qt as Q
+from menus import TYPECOLORS
+m = dw.tradestbl.model
+col = [f.name for f in m.field_defs].index("type")
+row = next(i for i in range(m.rowCount()) if not isinstance(m.entry(i), objtbl.Group) and m.entry(i).type == "D")
+ix = m.index(row, col)
+check(m.data(ix, Q.ItemDataRole.BackgroundRole).name() == TYPECOLORS["D"]
+	and m.data(ix, Q.ItemDataRole.ForegroundRole).name() == "#ffffff", "the type cell is white on its toggle's color")
+check(m.data(m.index(row, 0), Q.ItemDataRole.BackgroundRole) is None, "other cells keep theirs")
 
 # the toolbar's trade type toggles
 dw.changedata(rb)

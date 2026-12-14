@@ -4,7 +4,7 @@
 import os
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QToolBar, QToolButton
 
 from util.drawbar import applystyle
@@ -92,6 +92,14 @@ def typestyle(letter):
 		f" padding: 1px 3px; margin: 2px 1px; border-radius: 4px;"
 		f" border: 1px solid {c}; color: {c}; background: transparent; }}"
 		f" QToolButton:checked {{ color: white; background: {c}; }}")
+
+def typecolors(obj, field):
+	"""the colors of a cell of the trades table: the type's letter in
+	white on the color of its toggle"""
+	if field != "type":
+		return None
+	c = TYPECOLORS.get(obj.type or "D", "#56606b")
+	return QColor(c), QColor("white")
 
 class MainMenus:
 	"""builds the menu bar and toolbar of the DataWindow dwin.

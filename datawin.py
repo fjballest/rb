@@ -25,7 +25,7 @@ from filterwin import FilterWindow, TextFilterEdit
 import imgwin
 from imgwin import ImageViewer
 from util.upath import showpath
-from menus import MainMenus, addrecent
+from menus import MainMenus, addrecent, typecolors
 from backup import BackupDialog
 from objtbl import ObjectTable
 import query
@@ -574,6 +574,7 @@ class DataWindow(QMainWindow):
 			drop=True, editor=self.edittrade, info=self.infofn,
 			extrabuttons=("Graphics", "Filter", "Stats"),
 			groupby=self.tradegroups, sortkey=tradeorder, groupinfo=self.groupinfo, name="trades")
+		tbl.model.cellcolors = typecolors	# the type on its toggle's color
 		tbl.added.connect(lambda _: self.todaywidget.raise_())
 		orig = tbl.view.drop	# a list of trades of TradingView dropped is imported (opswin)
 		tbl.view.drop = lambda paths: (lambda rest: orig(rest) if rest and orig else None)(self.droppedops(paths))

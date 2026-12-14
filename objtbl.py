@@ -85,6 +85,7 @@ class ObjectTableModel(QAbstractTableModel):
 		self.sortkey = sortkey
 		self.groupinfo = groupinfo
 		self.collapsed = set()	# keys of collapsed groups
+		self.cellcolors = None	# fn(obj, field name) -> (background, text) QColors of a cell, or None
 		self.rows = None	# shown rows when grouped: Group or object
 		self.order = None	# all objects in display order when grouped
 
@@ -302,6 +303,11 @@ class ObjectTableModel(QAbstractTableModel):
 		value = getattr(obj, field.name)
 		if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
 			return format_value(value)
+		colors = None
+		if self.cellcolors is not None and role in (Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ForegroundRole):
+			colors = self.cellcolors(obj, field.name)
+		if colors is not None:
+			return colors[0] if role == Qt.ItemDataRole.BackgroundRole else colors[1]
 		if role == Qt.ItemDataRole.ForegroundRole:
 			if hasattr(obj, "result") and callable(obj.result):
 				try:
