@@ -1,6 +1,12 @@
+	- All of RoadBook's own settings are now one plain text file,
+	  ~/lib/roadbook: a [section] line (settings, recent, columns, filters,
+	  tradetypes, stats) followed by its name = value lines. The folder
+	  ~/lib/roadbook of older versions is read into it the first time and
+	  removed only once the file holds everything it had (kept as
+	  ~/lib/roadbook.old otherwise; a start after a stop half way goes on).
 	- The B, D, R toggles of the toolbar are remembered: RoadBook starts,
 	  and opens a roadbook, with the same trade types hidden as last time
-	  (~/lib/roadbook/typetoggles, hidden = B R).
+	  (hiddentypes = B R in the [settings] of ~/lib/roadbook).
 	- util/: the Window menu keeps its layouts when items are put before
 	  its list of windows (it removed them by position).
 	- util/: winlayout.spotof and putspot keep and restore where a window

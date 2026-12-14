@@ -22,8 +22,8 @@ DRAWEXT = ".drw"
 def buttonstyle():
 	"""how the buttons show (View ▸ Toolbar): "both" their icons and text,
 	"icons" or "text" only"""
-	from menus import settings
-	st = settings().value("buttonstyle", "both")
+	from menus import setting
+	st = setting("buttonstyle", "both")
 	return st if st in ("both", "icons", "text") else "both"
 
 def drawpath(graph):

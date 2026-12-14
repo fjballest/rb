@@ -11,6 +11,7 @@ from util.drawbar import applystyle
 from imgwin import ImageViewer, buttonstyle
 
 from data import RoadBook
+import prefs
 from icons import icon
 from util.winlayout import windowmenu
 from version import VERSION
@@ -21,28 +22,31 @@ from util.upath import uniqpaths
 RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button
 
-def settings():
-	from util import appconf
-	return appconf.rbsettings()	# ~/lib/roadbook/settings
+def setting(key, default=None):
+	"""one of RoadBook's own settings (the [settings] of ~/lib/roadbook)"""
+	return prefs.get("settings", key, default)
+
+def setsetting(key, value):
+	prefs.put("settings", key, value)
 
 def trashdropped():
 	"""whether the captures dropped on a trade go to the Trash once copied
 	into the roadbook (File ▸ Move Dropped Captures to Trash)"""
-	return settings().value("trashdropped", True) not in (False, "false")
+	return setting("trashdropped", "true") != "false"
 
 def recentrbs():
 	"""recently used roadbook directories, newest first, each once"""
-	v = settings().value("recent", [])
-	if isinstance(v, str):
-		v = [v]
-	return uniqpaths(p for p in (v or []) if p)
+	return uniqpaths(p for p in prefs.load("recent").values() if p)
 
 def addrecent(path):
 	l = uniqpaths([path] + recentrbs())
-	settings().setValue("recent", l[:RECENTMAX])
+	saverecent(l[:RECENTMAX])
 
 def clearrecent():
-	settings().setValue("recent", [])
+	saverecent([])
+
+def saverecent(paths):
+	prefs.save("recent", {str(i + 1): p for i, p in enumerate(paths)})
 
 def rbname(path, paths):
 	"""a short name for path, with its parent when another one has the same name"""
@@ -107,8 +111,8 @@ class MainMenus:
 			"save the (filtered) roadbook in another directory")
 		self.backup = mkaction(d, "&Backups…", d.backups, "backup", "Ctrl+B",
 			"back up the roadbook, clean up old backups or restore one")
-		self.trash = mkaction(d, "&Move Dropped Captures to Trash", lambda: settings().setValue("trashdropped",
-			self.trash.isChecked()), tip="move the captures dropped on a trade to the Trash once they are copied "
+		self.trash = mkaction(d, "&Move Dropped Captures to Trash", lambda: setsetting("trashdropped",
+			str(self.trash.isChecked()).lower()), tip="move the captures dropped on a trade to the Trash once they are copied "
 			"into the roadbook's graphs")
 		self.trash.setCheckable(True)
 		self.trash.setChecked(trashdropped())
@@ -280,7 +284,7 @@ class MainMenus:
 		"""show the buttons of the toolbar and of the graph windows with
 		their icons and text, their icons only, or their text only"""
 		if save:
-			settings().setValue("buttonstyle", style)
+			setsetting("buttonstyle", style)
 		self.restyle(style)
 		for st, a in getattr(self, "styleacts", {}).items():
 			a.setChecked(st == style)

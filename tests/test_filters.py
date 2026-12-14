@@ -116,14 +116,50 @@ check(t3 == "a since:260102" and query.datestate(t3, "since") == date(2026, 1, 2
 # ---------------------------------------------------------------- preferences
 
 prefs.save("filters", {"good": "result:OK", "odd = name": "a"})
-text = open(prefs.path("filters"), encoding="utf-8").read()
-check("good = result:OK" in text and os.path.dirname(prefs.path("filters")).endswith(os.path.join("lib", "roadbook")),
-	"saved filters are name = value lines in ~/lib/roadbook/filters")
+text = open(prefs.path(), encoding="utf-8").read()
+check("[filters]\n" in text and "good = result:OK" in text and prefs.path().endswith(os.path.join("lib", "roadbook")),
+	"saved filters are name = value lines in the [filters] of ~/lib/roadbook")
 check(prefs.load("filters") == {"good": "result:OK", "odd name": "a"}, "and read back")
 check(query.tradetypes() == {"D": "demo", "R": "real", "B": "backtest"}, "the trade types by default")
 query.savetradetypes({"D": "demo", "R": "real", "B": "backtest", "P": "paper"})
-check(query.tradetypes()["P"] == "paper" and "P = paper" in open(prefs.path("tradetypes")).read(),
-	"trade types kept in ~/lib/roadbook/tradetypes")
+text = open(prefs.path(), encoding="utf-8").read()
+check(query.tradetypes()["P"] == "paper" and "[tradetypes]" in text and "P = paper" in text
+	and prefs.load("filters")["good"] == "result:OK", "trade types kept in the same file, the filters too")
+
+# the folder ~/lib/roadbook of older versions becomes the file
+from PySide6.QtCore import QSettings
+lib = appconf.LIBDIR
+def oldfolder():
+	appconf.LIBDIR = tempfile.mkdtemp()
+	old = os.path.join(appconf.LIBDIR, "roadbook")
+	os.makedirs(old)
+	with open(os.path.join(old, "filters"), "w", encoding="utf-8") as f:
+		f.write("# saved\nmine = type:R\n")
+	s = QSettings(os.path.join(old, "settings"), QSettings.Format.IniFormat)
+	s.setValue("recent", ["/u/a b", "/u/c"])
+	s.setValue("buttonstyle", "icons")
+	s.setValue("trashdropped", False)
+	s.sync()
+	del s
+	return old
+old = oldfolder()
+check(appconf.rbrecent() == ["/u/a b", "/u/c"], "the roadbooks opened last, read from the old folder")
+check(prefs.load("filters") == {"mine": "type:R"} and os.path.isfile(old) and not os.path.exists(old + ".old"),
+	"the old folder read into the file, and removed")
+check(prefs.get("settings", "buttonstyle") == "icons" and prefs.get("settings", "trashdropped") == "false"
+	and list(prefs.load("recent").values()) == ["/u/a b", "/u/c"], "its settings too")
+check(appconf.rbrecent() == ["/u/a b", "/u/c"], "and the roadbooks opened last, from the file")
+old = oldfolder()
+os.rename(old, old + ".old")	# as if RoadBook had stopped there
+check(prefs.load("filters") == {"mine": "type:R"} and not os.path.exists(old + ".old"),
+	"stopped half way, the next start goes on")
+old = oldfolder()
+os.rename(old, old + ".old")
+with open(old, "w", encoding="utf-8") as f:
+	f.write("[filters]\nother = x\n")	# a file that is not the folder's
+check(prefs.load("filters") == {"other": "x"} and os.path.isdir(old + ".old"),
+	"a file that lacks what the old folder had leaves the folder in place")
+appconf.LIBDIR = lib
 
 # old trades files have no type: they are demo
 rb.save()

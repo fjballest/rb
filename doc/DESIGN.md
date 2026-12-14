@@ -88,15 +88,15 @@ downward: the data layer knows nothing about Qt widgets.
 | | `settingswin.py` | `SettingsDialog` (File ▸ Settings): `AccountEdit`, the trade types and the saved filters (`PairsEdit`) |
 | | `tradeform.py` | `TradeEdit`, the trade form, with the charts dropped read by OCR in its process, and `FileDropLineEdit` |
 | | `opswin.py` | `OpsWindow`, File ▸ Import Operations: the trades of a list, shown in DayJournal as they are gone to and imported with its captures (`djlink.capture`) |
-| | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in `~/lib/roadbook/settings`, see `util/appconf.py`) |
+| | `menus.py` | `MainMenus`: menu bar, toolbar, recent roadbooks and the button style of View ▸ Toolbar (in the `[settings]` of `~/lib/roadbook`, see `prefs.py`) |
 | | `backup.py` | daily backups in `<roadbook>.dump/YYMMDD/`: `makebackup`, `cleanup`, `restore` and `BackupDialog` |
 | | `icons.py` | inline SVG icons rendered to `QIcon` |
-| Widgets | `objtbl.py` | `ObjectTable` and `ObjectTableModel`, a generic editable table over dataclasses, with grouping, find and replace, highlighting, and columns moved and hidden (`ColumnHeader`, kept by table name in `~/lib/roadbook/columns`) |
+| Widgets | `objtbl.py` | `ObjectTable` and `ObjectTableModel`, a generic editable table over dataclasses, with grouping, find and replace, highlighting, and columns moved and hidden (`ColumnHeader`, kept by table name in the `[columns]` of `~/lib/roadbook`) |
 | | `calwin.py` | `TradeCalendar`, `DayCalendar` and `YearView` |
 | | `imgwin.py` | `ImageViewer`, the graphics window, and where drawings are saved |
 | | `util/viewer.py`, `util/drawing.py`, `util/drawbar.py` | drawing on graphs: `ImageView`, the shapes and undo commands, `DrawBar` (shared with DayJournal), with `glyph` (the drawn icons) and `applystyle` (View ▸ Toolbar) |
 | | `filterwin.py` | `FilterWindow`, `TextFilterEdit`, and the lists picking ✓/✗ values (`ChoiceButton`, `ChoicePopup`) |
-| | `statswin.py` | `StatsWindow` (one page of statistics in groups, `GROUPS`; order, hidden ones and zoom in `~/lib/roadbook/stats`) and `TodayPanel` |
+| | `statswin.py` | `StatsWindow` (one page of statistics in groups, `GROUPS`; order, hidden ones and zoom in the `[stats]` of `~/lib/roadbook`) and `TodayPanel` |
 | | `checklist.py` | `CheckBoxGroup`, a list of check boxes |
 | | `find.py` | `FindReplaceDialog` |
 | | `charts.py` | the chart widgets of the statistics, on Qt Charts |
@@ -620,7 +620,7 @@ no)` replaces the terms of key that hold at the top (`conjuncts`,
 term per value, all needed), and `keystate` reads them back; `setdate`
 and `datestate` do the same for `since:` and `until:`. So the expression is
 the filter: it is what `FilterWindow` emits (as a `Query`), what is saved
-with a name (`savedfilters`, `~/lib/roadbook/filters`) and what the
+with a name (`savedfilters`, `[filters]` of `~/lib/roadbook`) and what the
 trades tab's box takes. `filterwin.TextFilterEdit` is the line edit for an
 expression: it shows errors and emits `edited` after a short pause.
 `DataWindow` keeps the window's filter (`winfilter`) and the trades tab's
@@ -631,7 +631,7 @@ shown uses `rb.listedtrades()`. `stats.Filter`, the dataclass of criteria
 the old window built, is still there for code using it.
 
 Trade types (`Trade.type`, a letter, `D` when a roadbook has none) are
-named in `~/lib/roadbook/tradetypes` (`tradetypes`); `type:` matches the
+named in the `[tradetypes]` of `~/lib/roadbook` (`tradetypes`); `type:` matches the
 letter or name and `tag:` the name too. `Trade.tags` (a set, the last column)
 holds tags; `Trade.alltags` adds the `#tags` of the notes, and `tag:`
 matches those, the features and the type's name (`Query.tagsof`).
@@ -667,8 +667,8 @@ and `DataWindow.reload` then reads the roadbook again from disk.
 created by `mkaction`, with platform-standard shortcuts (`QKeySequence.StandardKey`)
 and menu roles so Quit and About land in the macOS application menu.
 
-Recent roadbooks are stored in `~/lib/roadbook/settings` (`appconf.rbsettings`) under
-`recent` (newest first, at most 10). `addrecent` is called from
+Recent roadbooks are stored in the `[recent]` section of `~/lib/roadbook`
+(`prefs.py`; DayJournal reads it with `appconf.rbrecent`) (newest first, at most 10). `addrecent` is called from
 `DataWindow.changedata`; `updaterecent` rebuilds the toolbar's roadbook
 buttons, and the recent menu is filled each time it opens. `rb.py` opens the
 first recent roadbook that still exists. `uniqpaths` keeps each place once
@@ -679,12 +679,22 @@ keeps the directory and the graphs' paths that way.
 
 Settings live in plain text files in `~/lib`, never in Qt's native place
 (a binary plist on macOS) or in dot files. `appconf.py` (the same file in
-RoadBook and DayJournal) gives them: `~/lib/roadbook/settings`,
-`~/lib/dayjournal/settings` (QSettings' ini format, a `name = value` line
+RoadBook and DayJournal) gives them: `~/lib/roadbook` (a section file, see
+below), `~/lib/dayjournal/settings` (QSettings' ini format, a `name = value` line
 each), `~/lib/drawing` for the drawing tools of both, and `~/lib/dayjournal/`
 for DayJournal's own data (news fetched, indicators imported). The first
 time a settings file is used it takes what Qt had kept natively, so
 nothing is lost; old data folders are moved in the same way.
+
+RoadBook keeps all its own settings in the one file `~/lib/roadbook`
+(`prefs.py`): `[name]` lines, each followed by `key = value` lines, read
+and written by `appconf.readsections` and `writesections` (no quoting,
+unlike QSettings' ini). `prefs.load(section)`, `save`, `get` and `put`
+are all callers use; `HEADERS` has the comment of each section. The folder
+`~/lib/roadbook` of older versions is converted once (`prefs.convert`):
+renamed to `roadbook.old`, written into the file, and removed only when
+the file holds every entry (`holds`); a start after a stop half way goes
+on from `roadbook.old`.
 
 In the trades table a double click opens the graphics window and a long
 press (`DTableView.setholdedit`, the style's press and hold interval, at

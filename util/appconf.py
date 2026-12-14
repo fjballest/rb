@@ -4,7 +4,7 @@
 # Qt's native place (a binary plist in ~/Library/Preferences on macOS,
 # the registry on Windows) or dot files.
 #
-#	~/lib/roadbook/settings		RoadBook's settings
+#	~/lib/roadbook			RoadBook's settings (a section file)
 #	~/lib/dayjournal/settings	DayJournal's settings
 #	~/lib/dayjournal/news.txt	the news dates fetched
 #	~/lib/dayjournal/indicators/	the Pine indicators imported
@@ -12,6 +12,9 @@
 #
 # A settings file has a name = value line per setting (QSettings'
 # ini format; settings with a / in their name go under [section] lines).
+# RoadBook's is a section file of its own, read and written by
+# readsections and writesections: [name] lines, each followed by its
+# key = value lines, kept as they are (no quoting, one line each).
 # The first time one is used, what Qt kept in its native place for the
 # program is copied into it, so nothing is lost. The same file is in
 # RoadBook and DayJournal.
@@ -48,9 +51,66 @@ def settings(path, org, app):
 	s.sync()
 	return s
 
-def rbsettings():
-	"""RoadBook's settings"""
-	return settings(libpath("roadbook", "settings"), "pylg", "RoadBook")
+def parsesections(lines) -> dict:
+	"""the sections of lines: name -> {key: value}, in order; # lines
+	and blank ones are left out, the lines before the first [name] go to
+	section "" """
+	secs = {}
+	d = secs.setdefault("", {})
+	for ln in lines:
+		ln = ln.strip()
+		if not ln or ln.startswith("#"):
+			continue
+		if ln.startswith("[") and ln.endswith("]") and "=" not in ln:
+			d = secs.setdefault(ln[1:-1].strip(), {})
+		elif "=" in ln:
+			k, v = ln.split("=", 1)
+			if k.strip():
+				d[k.strip()] = v.strip()
+	return secs
+
+def readsections(path) -> dict:
+	"""the sections of the file path; {} if missing. Raises OSError"""
+	try:
+		with open(path, encoding="utf-8") as f:
+			return parsesections(f)
+	except FileNotFoundError:
+		return {}
+
+def oneline(s) -> str:
+	return " ".join(str(s).split())
+
+def writesections(path, secs: dict, title="", headers=None):
+	"""write secs (name -> {key: value}) as the file path, through a
+	temporary file: title and headers[name] go as # comments. Raises
+	OSError"""
+	headers = headers or {}
+	tmp = path + ".new"
+	with open(tmp, "w", encoding="utf-8") as f:
+		if title:
+			f.write(f"# {title}\n")
+		for name, d in secs.items():
+			if not d or not name:
+				continue
+			f.write(f"\n[{name}]\n")
+			if name in headers:
+				f.write(f"# {headers[name]}\n")
+			for k, v in d.items():
+				f.write(f"{oneline(str(k).replace('=', ' '))} = {oneline(v)}\n")
+	os.replace(tmp, path)
+
+def rbrecent() -> list:
+	"""the roadbooks RoadBook opened last, newest first: the [recent] of
+	~/lib/roadbook, or the recent of its settings in the folder that
+	older versions kept there"""
+	p = libpath("roadbook")
+	if os.path.isdir(p):
+		v = QSettings(os.path.join(p, "settings"), QSettings.Format.IniFormat).value("recent", [])
+		return [v] if isinstance(v, str) else list(v or [])
+	try:
+		return list(readsections(p).get("recent", {}).values())
+	except OSError:
+		return []
 
 def djsettings():
 	"""DayJournal's settings"""

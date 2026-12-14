@@ -208,7 +208,7 @@ you choose its columns:
   title next to them; click it to show them again (its tooltip names them).
 
 The order and the hidden columns of each table are remembered (in
-`~/lib/roadbook/columns`). When the trade number is hidden, the group
+the `[columns]` of `~/lib/roadbook`). When the trade number is hidden, the group
 titles go in the first column shown.
 
 ### Prices of a trade
@@ -505,8 +505,8 @@ empty. Something that is in use cannot be deleted; RoadBook tells you so.
   rename, edit or remove them.
 
 **Save** keeps the trade types and saved filters, after checking them, in
-`~/lib/roadbook/tradetypes` and `~/lib/roadbook/filters`: plain text files
-of `name = value` lines that can also be edited by hand.
+the `[tradetypes]` and `[filters]` sections of `~/lib/roadbook`, a plain
+text file of `name = value` lines that can also be edited by hand.
 
 ## Find and replace
 
@@ -856,7 +856,7 @@ features, tags, day and hour) and the dates.
   expression with a name, **Delete** removes the one picked (not while
   another uses it). A saved filter can be used in any expression as
   `@name`, and the **@** button next to the Trades tab's box lists them.
-  They are kept in `~/lib/roadbook/filters` and can be edited in
+  They are kept in the `[filters]` of `~/lib/roadbook` and can be edited in
   **Settings**.
 - **Clear** removes the filter.
 
@@ -889,7 +889,7 @@ not). It is one page of statistics in groups:
   which scrolls both ways when it doesn't fit.
 
 The order, what is hidden, the zoom, the unit and the kinds are remembered
-in `~/lib/roadbook/stats`.
+in the `[stats]` of `~/lib/roadbook`.
 
 Comparing these with filters on different features is the point of the
 program: it shows which features make trades more likely to fail or succeed.
@@ -954,19 +954,24 @@ when its directory is moved or renamed; graphs elsewhere keep their full path.
 Roadbooks written by older versions (with full paths) are converted when
 opened and saved.
 
-RoadBook's own settings, the same for every roadbook, are plain text files
-in `~/lib/roadbook`:
+RoadBook's own settings, the same for every roadbook, are kept in one
+plain text file, `~/lib/roadbook`: a `[section]` line, then its
+`name = value` lines, for each of these sections:
 
-| File | Contents |
-|------|----------|
-| `settings` | windows, recent roadbooks, toolbar style |
+| Section | Contents |
+|---------|----------|
+| `settings` | toolbar style, trade types hidden by the toolbar's toggles (`hiddentypes = B`), DayJournal folder, Move Dropped Captures to Trash |
+| `recent` | the roadbooks opened last, newest first |
 | `columns` | the order of each table's columns, `-` before those hidden |
 | `filters` | the filters saved, `name = expression` |
 | `tradetypes` | the trade types, `letter = name` |
-| `typetoggles` | the trade types hidden by the toolbar's toggles, `hidden = B` |
 | `stats` | the order of the statistics, those hidden, the zoom, unit and kinds |
 
-Errors reading or writing them are told on the standard error.
+Older versions kept these in files inside a folder `~/lib/roadbook`. The
+first time, RoadBook reads them all into the file and removes the folder,
+only once the file holds all it had; if that fails the folder stays as
+`~/lib/roadbook.old`. Errors reading or writing them are told on the
+standard error.
 
 ## Help
 

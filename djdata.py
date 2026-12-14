@@ -20,12 +20,12 @@ KEY = "dayjournaldir"
 
 def folder():
 	"""the DayJournal folder whose candles give the prices"""
-	from menus import settings
-	return str(settings().value(KEY, DEFAULTDIR) or DEFAULTDIR)
+	from menus import setting
+	return setting(KEY) or DEFAULTDIR
 
 def setfolder(path):
-	from menus import settings
-	settings().setValue(KEY, path)
+	from menus import setsetting
+	setsetting(KEY, path)
 
 FILE = re.compile(r"^(.*?)-(\d{6})\.m(\d+)\.csv\.gz$")
 

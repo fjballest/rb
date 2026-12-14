@@ -6,7 +6,7 @@
 # a statistic shows or hides it; dragging a title moves it before
 # another of its kind. Shift and the wheel (or the buttons) zoom the
 # page, which scrolls both ways. The order, what is hidden, the zoom,
-# the unit and the kinds are kept in ~/lib/roadbook/stats (prefs.py).
+# the unit and the kinds are kept in the [stats] of ~/lib/roadbook (prefs.py).
 #
 from dataclasses import dataclass
 from functools import partial
@@ -76,7 +76,6 @@ SMALL = ("weekcurve", "monthcurve")	# side by side when next to each other
 
 MIME = "application/x-roadbook-stat"
 PREFS = "stats"
-PREFSHEAD = "RoadBook's statistics window: the order of groups and statistics, those hidden, zoom"
 
 def loadprefs():
 	"""(group order, {group: stat order}, hidden ids, zoom, unit, kinds)"""
@@ -106,7 +105,7 @@ def saveprefs(order, stats, hidden, zoom, unit, kinds):
 	d["zoom"] = f"{zoom:.2f}"
 	d["unit"] = unit.name
 	d["kinds"] = " ".join(k.name for k in StatKind if k in kinds)
-	prefs.save(PREFS, d, PREFSHEAD)
+	prefs.save(PREFS, d)
 
 def moved(order, src, dst, after=False):
 	"""order with src moved before dst (after it if after)"""

@@ -415,25 +415,23 @@ def known(rb) -> dict:
 DEFTYPES = {"D": "demo", "R": "real", "B": "backtest"}
 
 def tradetypes() -> dict:
-	"""letter -> name of the trade types, from ~/lib/roadbook/tradetypes"""
+	"""letter -> name of the trade types, from ~/lib/roadbook"""
 	import prefs
 	d = prefs.load("tradetypes")
 	return d or dict(DEFTYPES)
 
 def savetradetypes(d):
 	import prefs
-	prefs.save("tradetypes", d, "trade types: letter = name (the name works as a tag in filters)")
+	prefs.save("tradetypes", d)
 
 def hiddentypes() -> set:
-	"""the trade types (letters) the toolbar's toggles hide, from
-	~/lib/roadbook/typetoggles"""
+	"""the trade types (letters) the toolbar's toggles hide"""
 	import prefs
-	return set(prefs.get("typetoggles", "hidden", "").split())
+	return set(prefs.get("settings", "hiddentypes", "").split())
 
 def savehiddentypes(hidden):
 	import prefs
-	prefs.save("typetoggles", {"hidden": " ".join(sorted(hidden))},
-		"trade types (letters) hidden by RoadBook's toolbar toggles")
+	prefs.put("settings", "hiddentypes", " ".join(sorted(hidden)))
 
 def savedfilters() -> dict:
 	import prefs
@@ -441,4 +439,4 @@ def savedfilters() -> dict:
 
 def savefilters(d):
 	import prefs
-	prefs.save("filters", d, "RoadBook's saved filters: name = expression (use as @name)")
+	prefs.save("filters", d)

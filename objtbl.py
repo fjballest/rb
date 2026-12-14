@@ -1057,8 +1057,7 @@ class ObjectTable(QWidget):
 		if not self.name:
 			return
 		spec = " ".join(("-" if n in self.hidden else "") + n for n in self.model.colnames())
-		prefs.put("columns", self.name, spec,
-			"the columns of RoadBook's tables, in order; - marks those hidden")
+		prefs.put("columns", self.name, spec)
 
 	def applyhidden(self):
 		for i, n in enumerate(self.model.colnames()):

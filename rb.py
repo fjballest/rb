@@ -77,9 +77,7 @@ def main():
 	# end at once (os._exit), with what is kept written: PySide's own clean
 	# up at exit deletes again widgets Qt had already deleted with their
 	# windows, and crashed on macOS when quitting
-	from menus import settings
 	from util.drawbar import fibsettings
-	settings().sync()
 	fibsettings().sync()
 	sys.stdout.flush()
 	sys.stderr.flush()

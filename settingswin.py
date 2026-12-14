@@ -1,7 +1,7 @@
 #
 # The settings dialog: the account of the roadbook (it was a tab of the
 # main window), the trade types and the saved filters (both kept as
-# plain name = value files in ~/lib/roadbook, see prefs.py).
+# name = value lines in sections of ~/lib/roadbook, see prefs.py).
 #
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (

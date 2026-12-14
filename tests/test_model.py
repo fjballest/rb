@@ -244,7 +244,7 @@ check(all(t.type != "B" for t in dw.statswindow.trades()), "and so do the stats"
 types["B"].setChecked(True)
 check(len(dw.today.trades) == n, "B on again counts them")
 types["B"].setChecked(False)
-check(query.hiddentypes() == {"B"}, "the types hidden are kept in ~/lib/roadbook/typetoggles")
+check(query.hiddentypes() == {"B"}, "the types hidden are kept in ~/lib/roadbook")
 dw.changedata(rb)
 check(not types["B"].isChecked() and all(t.type != "B" for t in rb.listedtrades()),
 	"a roadbook opened keeps B hidden")
