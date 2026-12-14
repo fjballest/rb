@@ -51,7 +51,7 @@ class DataWindow(QMainWindow):
 		self.filterwindow = None
 		self.winfilter = None	# the filter window's Filter, or None
 		self.quickfilter = None	# the TextFilter of the trades tab's text box, or None
-		self.hiddentypes = set()	# trade types (letters) the toolbar's toggles hide
+		self.hiddentypes = query.hiddentypes()	# trade types (letters) the toolbar's toggles hide
 		self.statswindow = None
 
 		self.tradestbl = self.mktradestbl()
@@ -447,6 +447,10 @@ class DataWindow(QMainWindow):
 		m.addSeparator()
 		m.addAction("Filter Window…", self.filter)
 
+	def shown(self, trades):
+		"""the trades whose type is not hidden by the toolbar's toggles"""
+		return [t for t in trades if (t.type or "D") not in self.hiddentypes]
+
 	def applyfilters(self):
 		"""list the trades that pass both the filter window's filter and
 		the trades tab's text filter"""
@@ -455,9 +459,7 @@ class DataWindow(QMainWindow):
 		if self.winfilter is None and self.quickfilter is None and not self.hiddentypes:
 			self.rb.filteredtrades = None
 		else:
-			trades = self.rb.trades
-			if self.hiddentypes:
-				trades = [t for t in trades if (t.type or "D") not in self.hiddentypes]
+			trades = self.shown(self.rb.trades)
 			for flt in (self.winfilter, self.quickfilter):
 				if flt is not None:
 					trades = flt.apply(trades)
@@ -490,6 +492,7 @@ class DataWindow(QMainWindow):
 		"""show only the trades whose type is not in hidden (the toolbar's
 		B, D, R... toggles)"""
 		self.hiddentypes = set(hidden)
+		query.savehiddentypes(self.hiddentypes)
 		self.applyfilters()
 
 	def settingschanged(self):
@@ -911,12 +914,9 @@ class DataWindow(QMainWindow):
 
 	def changedata(self, r):
 		self.rb = r
-		# a new roadbook starts unfiltered
+		# a new roadbook starts unfiltered, but for the types hidden
 		self.winfilter = self.quickfilter = None
-		self.hiddentypes = set()
-		if hasattr(self, "menus"):
-			self.menus.alltypes()
-		r.filteredtrades = None
+		r.filteredtrades = self.shown(r.trades) if self.hiddentypes else None
 		if self.filterwindow is not None:
 			self.filterwindow.rb = r
 			fw = self.filterwindow
@@ -935,7 +935,7 @@ class DataWindow(QMainWindow):
 		self.quicktext.blockSignals(False)
 		try:
 			self.updateinfo()
-			self.tradestbl.changedata(r.trades)
+			self.tradestbl.changedata(r.listedtrades())
 			self.initialgroups()
 			self.setupstbl.changedata(r.setups)
 			self.featurestbl.changedata(r.features)

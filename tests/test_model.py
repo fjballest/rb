@@ -28,6 +28,7 @@ appconf.LIBDIR = os.path.join(D, "lib")
 
 import data
 from data import Dir, Feature, RoadBook, Setup, Trade
+import query
 import stats
 from stats import Filter, StatTotals, StatUnit, TextFilter
 
@@ -242,6 +243,19 @@ check(dw.today.trades and all(t.type != "B" for t in dw.today.trades),
 check(all(t.type != "B" for t in dw.statswindow.trades()), "and so do the stats")
 types["B"].setChecked(True)
 check(len(dw.today.trades) == n, "B on again counts them")
+types["B"].setChecked(False)
+check(query.hiddentypes() == {"B"}, "the types hidden are kept in ~/lib/roadbook/typetoggles")
+dw.changedata(rb)
+check(not types["B"].isChecked() and all(t.type != "B" for t in rb.listedtrades()),
+	"a roadbook opened keeps B hidden")
+dw2 = DataWindow(app, [R])
+dw2.changedata(rb)
+b2 = [a for a in dw2.menus.typeacts if a.text() == "B"][0]
+check(not b2.isChecked() and all(t.type != "B" for t in dw2.tradestbl.model.objects),
+	"the next run starts with B hidden")
+dw2.close()
+types["B"].setChecked(True)
+check(query.hiddentypes() == set(), "B on again, nothing hidden kept")
 dw.changedata(rb)
 check(dw.statswindow.rb is rb, "the stats window counts the roadbook opened")
 

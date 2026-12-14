@@ -244,7 +244,7 @@ class MainMenus:
 
 	def mktypes(self):
 		"""a toggle on the toolbar for each trade type (B, D, R...), on
-		to show its trades; all on when they are made"""
+		to show its trades; those hidden last time stay off"""
 		from query import tradetypes
 		tb = self.toolbar
 		for a in self.typeacts:
@@ -269,13 +269,6 @@ class MainMenus:
 		self.restyle(buttonstyle())
 		if hidden != getattr(self.dwin, "hiddentypes", set()):
 			self.dwin.showtypes(hidden)
-
-	def alltypes(self):
-		"""all the type toggles on, without filtering again"""
-		self.quiettypes = True
-		for a in self.typeacts:
-			a.setChecked(True)
-		self.quiettypes = False
 
 	def typestoggled(self):
 		if getattr(self, "quiettypes", False):

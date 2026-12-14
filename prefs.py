@@ -7,6 +7,7 @@
 #	~/lib/roadbook/filters	the filters saved with a name (name = expression)
 #	~/lib/roadbook/columns	the columns of each table (table = order, -hidden)
 #	~/lib/roadbook/stats	the order and expansion of the statistics
+#	~/lib/roadbook/typetoggles	the trade types hidden (hidden = B R)
 #
 import os
 import sys

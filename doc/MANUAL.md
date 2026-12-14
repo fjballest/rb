@@ -55,9 +55,10 @@ example trade once you add your own.
 
 - **Toolbar**: New, Open (its ▾ lists recent roadbooks), Save, Save As and
   Backup, then a toggle for each trade type, **B** (backtest), **D** (demo)
-  and **R** (real), all on when RoadBook starts or opens a roadbook. Turn one
-  off to hide its trades from the list, the calendar, Today and the
-  statistics; it works together with the filters. Then comes
+  and **R** (real). Turn one off to hide its trades from the list, the
+  calendar, Today and the statistics; it works together with the filters.
+  RoadBook remembers them: it starts, and opens any roadbook, with the
+  same types hidden as last time. Then comes
   a button for each of your most recent roadbooks. The one that
   is open is highlighted. Click another one to switch. A roadbook reached
   through a symbolic link is listed once. Everywhere RoadBook shows a path
@@ -962,6 +963,7 @@ in `~/lib/roadbook`:
 | `columns` | the order of each table's columns, `-` before those hidden |
 | `filters` | the filters saved, `name = expression` |
 | `tradetypes` | the trade types, `letter = name` |
+| `typetoggles` | the trade types hidden by the toolbar's toggles, `hidden = B` |
 | `stats` | the order of the statistics, those hidden, the zoom, unit and kinds |
 
 Errors reading or writing them are told on the standard error.

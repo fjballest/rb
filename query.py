@@ -424,6 +424,17 @@ def savetradetypes(d):
 	import prefs
 	prefs.save("tradetypes", d, "trade types: letter = name (the name works as a tag in filters)")
 
+def hiddentypes() -> set:
+	"""the trade types (letters) the toolbar's toggles hide, from
+	~/lib/roadbook/typetoggles"""
+	import prefs
+	return set(prefs.get("typetoggles", "hidden", "").split())
+
+def savehiddentypes(hidden):
+	import prefs
+	prefs.save("typetoggles", {"hidden": " ".join(sorted(hidden))},
+		"trade types (letters) hidden by RoadBook's toolbar toggles")
+
 def savedfilters() -> dict:
 	import prefs
 	return prefs.load("filters")

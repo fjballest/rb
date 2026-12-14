@@ -1,3 +1,6 @@
+	- The B, D, R toggles of the toolbar are remembered: RoadBook starts,
+	  and opens a roadbook, with the same trade types hidden as last time
+	  (~/lib/roadbook/typetoggles, hidden = B R).
 	- util/: the Window menu keeps its layouts when items are put before
 	  its list of windows (it removed them by position).
 	- util/: winlayout.spotof and putspot keep and restore where a window
