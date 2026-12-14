@@ -178,8 +178,8 @@ its day, and refreshes the graphics window if it is open.
 ### Trade types
 
 The **type** column, after the trade number, says what kind of trade it
-is by a letter, in white on the color of its toolbar toggle: **D** demo, **R** real, **B** backtest. Trades of roadbooks
-made before there were types are D. The types, their letters and names,
+is by a letter, in white on the color of its toolbar toggle: **D** demo,
+**R** real, **B** backtest. Trades of roadbooks made before there were types are D. The types, their letters and names,
 are defined in **File ▸ Settings ▸ Trade Types**. A new trade takes the
 type of the last one, or backtest when its capture says BACKTEST, and the
 trade form can change it. In filters,
