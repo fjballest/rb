@@ -3,6 +3,7 @@ import os
 import sys
 import datetime
 import time
+import difflib
 from dataclasses import dataclass
 
 import functools
@@ -161,6 +162,25 @@ def timelabels(img, results):
 		labels.append((datetime.datetime.combine(d, tm), labelcolor(img, box)))
 	return labels
 
+# the words in a chart that tell the trade's type: letter -> words. A
+# word read counts when it is as close as TYPECLOSE to one of them (OCR
+# misreads letters: BACKTES7), and spaces and dashes are ignored
+TYPEWORDS = {"B": ("backtest",)}
+TYPECLOSE = 0.8
+
+def typein(texts):
+	"""the letter of the trade type that a word of texts names, or None"""
+	for t in texts:
+		s = re.sub(r"[\s_-]+", "", t.lower())	# Back-test, BACK TEST
+		for letter, words in TYPEWORDS.items():
+			for w in words:
+				if w in s:
+					return letter
+				for x in re.findall(r"\w+", t.lower()):
+					if difflib.SequenceMatcher(None, x, w).ratio() >= TYPECLOSE:
+						return letter
+	return None
+
 def findsetup(s, ss):
 	"""the setup named in s: the longest name found, so ICTIFVG is not
 	taken for IFVG. Blank names are skipped: "" is in any text, and a
@@ -182,6 +202,7 @@ class TradeOCR:
 	tin: time = None
 	tout: time = None
 	texts: list = None	# all the text read, to suggest tags
+	type: str = None	# the trade type named in it (B for BACKTEST), see typein
 
 	def OCR(path, setups=None, instrs=None, results=None):
 		"""the trade data in the chart at path; instrs: (name, regex) to tell
@@ -394,8 +415,9 @@ class TradeOCR:
 		if when is not None:
 			at = when
 
+		texts = [t for _, t, _ in results]
 		to = TradeOCR(setup, instr, ptstp, ptsstop, success, long, at, size, tin, tout,
-			[t for _, t, _ in results])
+			texts, typein(texts))
 		dprint(to)
 		return to
 

@@ -1,3 +1,5 @@
+	- A capture that says BACKTEST, or a word read like it (Backtesting,
+	  Back-test, BACKTES7), makes the trade in the form a backtest (B).
 	- All of RoadBook's own settings are now one plain text file,
 	  ~/lib/roadbook: a [section] line (settings, recent, columns, filters,
 	  tradetypes, stats) followed by its name = value lines. The folder

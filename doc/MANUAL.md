@@ -181,7 +181,8 @@ The **type** column, after the trade number, says what kind of trade it
 is by a letter: **D** demo, **R** real, **B** backtest. Trades of roadbooks
 made before there were types are D. The types, their letters and names,
 are defined in **File ▸ Settings ▸ Trade Types**. A new trade takes the
-type of the last one, and the trade form can change it. In filters,
+type of the last one, or backtest when its capture says BACKTEST, and the
+trade form can change it. In filters,
 `type:R` or `type:real` asks for a type, and its name works as a tag too
 (`#real`, see [Filters](#filters)).
 
@@ -297,6 +298,8 @@ What the OCR looks for, in TradingView captures:
   or E-mini Nasdaq, NASDAX, US100 or USTEC are the NASDAQ; FDAX, FDXM, GER40,
   DE40 or Alemania 40 are the DAX; ES1!, ESZ2025, MESH26 or E-mini S&P 500
   are the SP500.
+- **Type:** BACKTEST, or a word read like it (Backtesting, Back-test,
+  BACKTES7), anywhere in the capture makes the trade a backtest (**B**).
 - **Long or short:** where the position's labels are. A stop below the
   target (or below the entry, the label in the middle) is a long; a stop
   above it is a short.

@@ -370,6 +370,8 @@ class TradeEdit(QDialog):
 		if self.tOCR.setup and len(self.setupbox.lineEdit().text()) == 0:
 			self.setupbox.setCurrentText(self.tOCR.setup)
 			self.setupchanged(self.tOCR.setup)	# its features
+		if self.tOCR.type in self.types:	# BACKTEST in the chart
+			self.typebox.setCurrentIndex(self.typebox.findData(self.tOCR.type))
 		if self.tOCR.instr and len(self.instrbox.lineEdit().text()) == 0:
 			self.instrbox.setCurrentText(self.rb.instrumentname(self.tOCR.instr))
 

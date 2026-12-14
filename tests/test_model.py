@@ -143,6 +143,11 @@ pats = [(i.instrument, rx) for i, rx in rb.instrumentpatterns()]
 o = graphocr.TradeOCR.OCR(CH, rb.setupNames(), pats, read)
 check(o is not None and o.instr == "NASDAQ" and o.ptstp == 40 and o.ptsstop == 20 and o.long and o.size == 2 and o.setup == "ICT",
 	"the trade's instrument, target, stop, side, size and setup: " + str(o))
+check(o.type is None, "no type read in it")
+tw = graphocr.typein
+check(tw(["BACKTEST"]) == "B" and tw(["a Back-test of ICT"]) == "B" and tw(["BACKTES7"]) == "B"
+	and tw(["backtesting"]) == "B" and tw(["Target: 40", "ICT"]) is None and tw([]) is None
+	and tw(["backstep"]) is None, "BACKTEST, or a word like it, names the backtest type")
 check(graphocr.boxof([[0, 0], [10, 0], [10, 5], [0, 5]]) == (0, 0, 10, 5) and graphocr.boxof((1, 2, 3, 4)) == (1, 2, 3, 4),
 	"boxes as corners or as two points")
 
@@ -196,6 +201,12 @@ w.reject()
 w2 = tradeform.TradeEdit(rb, None, [CH])
 w2.reject()
 check(w2.ocrworker is None, "closed while reading, the reading stops")
+w3 = tradeform.TradeEdit(rb, None, [])
+w3.typebox.setCurrentIndex(w3.typebox.findData("D"))
+w3.tOCR = graphocr.TradeOCR(type="B")
+w3.pnginfo()
+check(w3.typebox.currentData() == "B", "a chart that says BACKTEST makes the trade a backtest")
+w3.reject()
 
 # the main window, with the roadbook
 from datawin import DataWindow
