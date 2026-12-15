@@ -5,6 +5,7 @@
 # header line for the release on top of RELNOTES, commit and push them, run
 # the release workflow, wait for it, check its downloads, and set the release
 # notes, adding the paragraph about the downloads when it is not there.
+# A build GitHub finds no machine for (macOS, often) is run again, up to 4 times.
 # The notes are notes.md when given, else those of RELNOTES since the last
 # release.
 #
@@ -225,10 +226,21 @@ for i in $(seq 30); do
 done
 [ -n "$run" ] || fail "the workflow run did not show up"
 echo "building $tag: https://github.com/$repo/actions/runs/$run"
+# a job GitHub found no runner for (often macOS) ends cancelled with no
+# runner: it is run again, up to $retries times
+retries=4
 while :; do
 	sleep 30
 	state=$(gh api "repos/$repo/actions/runs/$run" -q '.status + " " + (.conclusion // "")')
-	case $state in completed*) break ;; esac
+	case $state in completed*) ;; *) continue ;; esac
+	[ "$state" != "completed success" ] && [ "$retries" -gt 0 ] || break
+	lost=$(gh api "repos/$repo/actions/runs/$run/jobs" \
+		-q '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "") | .name] | join(", ")')
+	[ -n "$lost" ] || break
+	retries=$((retries - 1))
+	echo "no runner for $lost: run again"
+	gh api -X POST "repos/$repo/actions/runs/$run/rerun-failed-jobs" >/dev/null
+	sleep 10	# the run is queued again
 done
 [ "$state" = "completed success" ] ||
 	fail "the build ended ${state#completed }: https://github.com/$repo/actions/runs/$run"

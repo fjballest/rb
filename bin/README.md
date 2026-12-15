@@ -35,7 +35,9 @@ write the version to `version.py` and the release's header line on top
 of `RELNOTES`, commit and push them, run the release workflow, wait for
 it, check its downloads, and set the release notes (adding a paragraph on
 what each download holds). The notes are `notes.md` when given, else
-those of `RELNOTES` since the last release.
+those of `RELNOTES` since the last release. A build that GitHub finds no
+machine for (it ends cancelled, often the macOS one) is run again, up to
+4 times.
 
 - `-n` dry run: only check, and say what it would do
 - `-i` then install it here with mkprj
