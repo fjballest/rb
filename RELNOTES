@@ -1,3 +1,4 @@
+v4.3.1 2026-12-17
 	- The captures dropped take the name they have in the roadbook when the
 	  trade is added, in the folder they are in, to tell them from those
 	  still to add; once saved they go to the Trash. They get their old name
