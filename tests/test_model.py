@@ -164,6 +164,7 @@ for line in sys.stdin:
 	print(json.dumps({{"path": p, "raw": [[t, c] for _, t, c in read], "boxes": [b for b, _, _ in read]}}), flush=True)
 """)
 ocrworker.ocrcommand = lambda: (sys.executable, [FAKE])
+import addedtrades
 import tradeform
 blank = os.path.join(D, "blank.png")
 img.save(blank)
@@ -198,6 +199,7 @@ w.outbox.setText("40")
 n0 = len(rb.trades)
 t = w.edited()
 check(t is not None and t.tp == 40 and t.instrument == "NASDAQ" and t.graf and t.has >= {"London"}, "the trade made from it: " + str(t))
+addedtrades.drop(rb)	# accepted here, but not added to the roadbook: it would be missed
 w.reject()
 w2 = tradeform.TradeEdit(rb, None, [CH])
 w2.reject()

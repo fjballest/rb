@@ -106,6 +106,7 @@ downward: the data layer knows nothing about Qt widgets.
 | | `util/tvops.py` | TradingView's lists of trades and histories of orders (the same file is in DayJournal): `read` (an `Op` of each entry and exit row, by the columns of `COLUMNS` in Spanish or English, or of the orders, `fromorders`, by `ORDERCOLUMNS`, with the stop and target), `kind`, `todict` and `fromdict`, `root` (the instrument of a symbol), `guesszone` (the time zone where the prices are in DayJournal's candles), `totrade` and `known`; `python3 util/tvops.py file.csv` lists them |
 | | `graphocr.py` | `TradeOCR`: the trade data in the text read from a chart screenshot |
 | Data | `data.py` | the dataclasses, `RoadBook`, the `TABLES` description, graph file naming |
+| | `addedtrades.py` | the trades added and not yet known to be saved (`note`, `lost`, `putback`, `settle`, `drop`) |
 | | `csv_mapper.py` | generic dataclass ↔ CSV mapping with atomic writes |
 | | `newdata.py` | the CSV contents of a new roadbook |
 
@@ -207,6 +208,14 @@ When quitting, `DataWindow.closeEvent` quits the app on a timer, and
 `rb.py` ends with `os._exit` after `exec`, writing the settings first:
 quitting from inside the close event while macOS terminated the app ran
 PySide's teardown twice and crashed.
+
+`addedtrades.py` keeps `added.txt` in the roadbook's folder, there only
+while some trade is in it: a copy of each trade accepted in the form (or
+imported), written apart from the roadbook in memory, with the captures
+dropped on it. `DataWindow.offerlost` asks about those the roadbook lacks
+(before saving, on leaving it in `mayleave`, and after loading one), and
+`settle` loads the roadbook from the disk again after a save: only then do
+the captures go to the Trash and the trades leave the list.
 
 Format migration happens in `RoadBook.loadtable`: when `account.csv` has a
 `version` older than `VERSION`, the trades are read as `Trade1` and

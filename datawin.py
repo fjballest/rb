@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 	QMessageBox, QTableView, QWidget
 )
 
+import addedtrades
 from checklist import CheckBoxGroup
 from data import (
 	RoadBook, Trade, Setup, Feature, Instrument, Currency, TRADEVIEWORDER,
@@ -186,12 +187,9 @@ class DataWindow(QMainWindow):
 		self.todaywidget.setWidget(self.today)
 
 	def newroadbook(self):
-		if self.rb and self.rb.dirty:
-			if not self.keepchanges("Create"):
-				return
 		file_path, _ = QFileDialog.getSaveFileName(
 			self, "New Roadbook", tradedir(), "")
-		if not file_path:
+		if not file_path or not self.mayleave("Create"):
 			return
 		try:
 			RoadBook.mknew(file_path)
@@ -205,6 +203,51 @@ class DataWindow(QMainWindow):
 			return
 		self.changedata(rb)
 		self.updateTitle()
+
+	def offerlost(self):
+		"""ask what to do with the trades added that the roadbook does not
+		have (see addedtrades): put them back, drop them, or cancel; False on cancel"""
+		lost = addedtrades.lost(self.rb)
+		if not lost:
+			return True
+		qm = QMessageBox
+		box = qm(qm.Icon.Warning, "Trades added are missing", "These trades were added, but the roadbook does not have them:\n\n"
+			+ "\n".join(RoadBook.tradename(a) for a in lost), qm.StandardButton.Cancel, self)
+		back = box.addButton("Put Them Back", qm.ButtonRole.AcceptRole)
+		forget = box.addButton("Forget Them", qm.ButtonRole.DestructiveRole)
+		box.setDefaultButton(back)
+		box.exec()
+		if box.clickedButton() is back:
+			addedtrades.putback(self.rb, lost)
+			self.refreshnames()
+			self.applyfilters()
+			self.dirtiedTrades()
+		elif box.clickedButton() is forget:
+			addedtrades.drop(self.rb, {a.trade for a in lost})
+		else:
+			return False
+		return True
+
+	def settleadded(self):
+		"""check that the trades added are on disk, and say what is wrong"""
+		try:
+			wrong = addedtrades.settle(self.rb)
+		except (OSError, ValueError) as e:	# the list stays, to check it later
+			wrong = [f"Can't check that they are saved: {e}"]
+		if wrong:
+			QMessageBox.warning(self, "Trades added", "\n".join(wrong))
+
+	def mayleave(self, verb):
+		"""whether the roadbook can be left to verb (Quit, Open, Create):
+		nothing added is lost, and its changes are saved or dropped"""
+		if self.rb is None:
+			return True
+		if not self.offerlost():
+			return False
+		if self.rb.dirty:
+			return self.keepchanges(verb)
+		self.settleadded()
+		return True
 
 	def keepchanges(self, verb):
 		"""ask what to do with the roadbook's unsaved changes before verb
@@ -223,6 +266,7 @@ class DataWindow(QMainWindow):
 				QMessageBox.warning(self, "Failed to save", f"Failed to save: {e}")
 				return False
 			return not self.rb.dirty
+		addedtrades.drop(self.rb)	# left unsaved on purpose
 		return True
 
 	def askuser(self, msg):
@@ -231,14 +275,13 @@ class DataWindow(QMainWindow):
 		return r == qm.StandardButton.Yes
 
 	def openroadbook1(self, s):
-		if self.rb and self.rb.dirty:
-			if not self.keepchanges("Open"):
-				return
 		if not RoadBook.isRoadBook(s):
 			QMessageBox.warning(
             	self,
             	"Not a roadBook",
             	"The selected directory does not contain a roadbook.")
+			return
+		if not self.mayleave("Open"):
 			return
 		rb = RoadBook()
 		rb.load(s)
@@ -246,23 +289,10 @@ class DataWindow(QMainWindow):
 		self.updateTitle()
 
 	def openroadbook(self):
-		if self.rb and self.rb.dirty:
-			if not self.keepchanges("Open"):
-				return
 		file_path = QFileDialog.getExistingDirectory(
 			self, "Open Roadbook", tradedir(), QFileDialog.Option.ShowDirsOnly)
-		if not file_path:
-			return
-		if not RoadBook.isRoadBook(file_path):
-			QMessageBox.warning(
-            	self,
-            	"Not a roadBook",
-            	"The selected directory does not contain a roadbook.")
-			return
-		rb = RoadBook()
-		rb.load(file_path)
-		self.changedata(rb)
-		self.updateTitle()
+		if file_path:
+			self.openroadbook1(file_path)
 
 	def saveroadbook(self):
 		if not self.rb or not self.rb.dir:
@@ -271,7 +301,9 @@ class DataWindow(QMainWindow):
             	"No roadBook",
             	"Do not have a roadbook to save")
 			return
+		self.offerlost()
 		self.rb.save()
+		self.settleadded()
 		self.updateTitle()
 
 	def backups(self):
@@ -576,6 +608,7 @@ class DataWindow(QMainWindow):
 			groupby=self.tradegroups, sortkey=tradeorder, groupinfo=self.groupinfo, name="trades")
 		tbl.model.cellcolors = typecolors	# the type on its toggle's color
 		tbl.added.connect(lambda _: self.todaywidget.raise_())
+		tbl.removed.connect(lambda t: addedtrades.drop(self.rb, {t.trade}))
 		orig = tbl.view.drop	# a list of trades of TradingView dropped is imported (opswin)
 		tbl.view.drop = lambda paths: (lambda rest: orig(rest) if rest and orig else None)(self.droppedops(paths))
 		tbl.selected.connect(self.selectedtrade)
@@ -958,16 +991,16 @@ class DataWindow(QMainWindow):
 			print("failed: ", e, file=sys.stderr)
 			traceback.print_exc()
 		self.updateinfo()
+		QTimer.singleShot(0, self.offerlost)	# left by a crash, once the window is up
 
 	def closeEvent(self, ev):
 		for g in [self.graphwindow] + list(imgwin.views):	# and its clones
 			if g is not None and not g.keepdrawings("quitting"):
 				ev.ignore()
 				return
-		if self.rb and self.rb.dirty:
-			if not self.keepchanges("Quit"):
-				ev.ignore()
-				return
+		if not self.mayleave("Quit"):
+			ev.ignore()
+			return
 		ev.accept()
 		# quit once this close is over: quitting inside it, while macOS is
 		# ending the app, made it exit with PySide still tearing down

@@ -619,8 +619,12 @@ class RoadBook:
 		"""how a row of tbl is called in the list of changes"""
 		if tbl.attr != "trades":
 			return f"{tbl.cls.__name__.lower()} {tbl.name(o)}"
-		d = o.datein.isoformat() if isinstance(o.datein, date) else o.datein
-		return f"trade {o.trade} ({d} {o.instrument})"
+		return RoadBook.tradename(o)
+
+	@staticmethod
+	def tradename(t) -> str:
+		d = t.datein.isoformat() if isinstance(t.datein, date) else t.datein
+		return f"trade {t.trade} ({d} {t.instrument})"
 
 	def snapshot(self) -> dict[str, dict[str, dict]]:
 		"""the roadbook as saved: for each table (and the account),

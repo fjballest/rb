@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 	QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout
 )
 
+import addedtrades
 import djdata
 import djlink
 import query
@@ -444,6 +445,7 @@ def add(dwin, t):
 	into the roadbook when it is saved (RoadBook.save), not before"""
 	rb = dwin.rb
 	rb.defaultsfortrade(t)
+	addedtrades.note(rb, t, [])
 	dwin.tradestbl.model.insertRows(dwin.tradestbl.model.rowCount(), trade=t)
 	rb.dirty = True
 
@@ -492,16 +494,17 @@ def importops(dwin, items, setup=None, roadbook=None):
 			t.graf = [g]
 		add(dwin, t)
 		added.append([o.number, t.trade])
-	saved = False
+	saved, wrong = False, []
 	if added:
 		dwin.refreshnames()
 		dwin.dirtiedTrades()
 		if clean and rb.dir:
 			rb.save()
+			wrong = addedtrades.settle(rb)	# no dialog here: DayJournal waits
 			saved = True
 		dwin.updateTitle()
 		dwin.statusBar().showMessage(f"{len(added)} trades imported from DayJournal"
-			+ ("" if saved else ": Save to keep them"), 10000)
+			+ ("" if saved else ": Save to keep them") + "".join(". " + w for w in wrong), 10000)
 	return {"added": added, "known": known, "saved": saved}
 
 def stopsinfo(ops):

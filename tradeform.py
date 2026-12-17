@@ -13,12 +13,13 @@ from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import (
 	QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
-	QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QTimeEdit,
+	QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTimeEdit,
 	QSizePolicy, QVBoxLayout, QWidget
 )
 
 from checklist import CheckBoxGroup
-from data import Dir, Trade, safecopy, totrash
+import addedtrades
+from data import Dir, Trade
 from graphocr import TradeOCR
 from menus import trashdropped
 from util.upath import showpath
@@ -542,11 +543,13 @@ class TradeEdit(QDialog):
 				t = self.t
 			if t.rb is None:
 				t.rb = self.rb
-			if t.graf is not None and len(t.graf) > 0:
-				self.maycopygraphs(t)
+			captures = self.copygraphs(t) if t.graf else []
 			self.rb.defaultsfortrade(t)
 			self.rb.dirty = True
 			self.changed.emit()
+			if captures or addedtrades.find(self.rb.trades, t.trade) is None or \
+					addedtrades.find(addedtrades.pending(self.rb), t.trade) is not None:
+				addedtrades.note(self.rb, t, captures)
 		except Exception as e:
 			print(f"failed to add: {e}", file=sys.stderr)
 		return t
@@ -558,20 +561,13 @@ class TradeEdit(QDialog):
 			return
 		super(TradeEdit, self).accept()
 
-	def maycopygraphs(self, t):
+	def copygraphs(self, t):
+		"""copy the graphs of t into the roadbook; returns the files dropped
+		that may go to the Trash once the trade is saved (see addedtrades)"""
 		before = list(t.graf)
 		for e in self.rb.storegraphs(t):
 			print(e, file=sys.stderr)
 		if not trashdropped():
-			return
-		kept = []
-		for src, dst in zip(before, t.graf):	# storegraphs keeps the order
-			if src not in self.dropped or src == dst:
-				continue
-			if safecopy(src, dst) and totrash(src):
-				self.dropped.discard(src)
-			else:
-				kept.append(os.path.basename(src))
-		if kept:
-			QMessageBox.warning(self, "Trade", "Added, but not moved to the Trash (the copy couldn't be "
-				"checked, or the file couldn't be moved): " + ", ".join(kept))
+			return []
+		# storegraphs keeps the order
+		return [src for src, dst in zip(before, t.graf) if src in self.dropped and src != dst]

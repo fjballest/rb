@@ -1,3 +1,10 @@
+	- Trades added are also kept in a list of their own (added.txt in the
+	  roadbook) until a save is read back from the disk and has them. If the
+	  roadbook lacks one when saving, quitting or starting after a crash,
+	  RoadBook says which and puts it back, with its captures.
+	- The captures dropped go to the Trash once the trade is saved and
+	  checked, not when the form is accepted: until then, or when quitting
+	  without saving, they stay where they were.
 v4.3 2026-12-17
 	- Trades added while some are hidden (the B, D, R toggles or a filter)
 	  are kept in the roadbook: they went only into the list shown, so they
