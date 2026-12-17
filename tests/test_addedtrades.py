@@ -6,11 +6,7 @@
 #
 import os
 import sys
-import tempfile
 from datetime import date, time
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 ok = True
 def check(c, what):
@@ -18,71 +14,11 @@ def check(c, what):
 	print(("ok " if c else "FAIL ") + what)
 	ok = ok and bool(c)
 
-D = tempfile.mkdtemp()
-from util import appconf
-appconf.LIBDIR = os.path.join(D, "lib")
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
-app = QApplication(sys.argv)
-
+from fakeuser import app, answers, capture, ondisk, opened, said, trashed, LIST
 import addedtrades
-import datawin
 import imgwin
 import tradeform
-from data import RoadBook
-
-trashed = []
-def faketrash(path):	# never the user's real Trash
-	os.remove(path)
-	trashed.append(path)
-	return True
-addedtrades.totrash = faketrash
-tradeform.TradeEdit.readcharts = lambda self, paths: None	# no OCR
-
-R = os.path.join(D, "rb")
-RoadBook.mknew(R)
-LIST = os.path.join(R, addedtrades.ADDEDFILE)
-
-def capture(name):
-	p = os.path.join(D, name)
-	with open(p, "wb") as f:
-		f.write(b"capture " + name.encode())
-	return p
-
-def fill(form):
-	"""the form filled in and accepted"""
-	form.instrbox.setCurrentText("NASDAQ")
-	form.setupbox.setCurrentText("ICT")
-	form.datebox.setDate(date(2026, 12, 17))
-	form.timeinbox.setTime(time(9, 0))
-	form.timeoutbox.setTime(time(9, 30))
-	for box, v in ((form.tpbox, "40"), (form.stopbox, "20"), (form.outbox, "40"), (form.sizebox, "2")):
-		box.setText(v)
-	form.accept()
-	return QDialog.DialogCode.Accepted if form.result() else QDialog.DialogCode.Rejected
-tradeform.TradeEdit.exec = fill
-
-said = []	# the messages shown
-datawin.QMessageBox.warning = staticmethod(lambda parent, title, text, *_: said.append(text))
-answer = "Put Them Back"	# the button pressed when trades are missing
-def fakeexec(box):
-	said.append(box.text())
-	box.pressed_ = next((b for b in box.buttons() if b.text() == answer), None)
-datawin.QMessageBox.exec = fakeexec
-datawin.QMessageBox.clickedButton = lambda box: box.pressed_
-
-def opened():
-	"""RoadBook started again: a window with the roadbook on disk"""
-	rb = RoadBook()
-	rb.load(R)
-	w = datawin.DataWindow(app, [R])
-	w.changedata(rb)
-	for _ in range(5):
-		app.processEvents()
-	return w
-def ondisk():
-	rb = RoadBook()
-	rb.load(R)
-	return [t.trade for t in rb.trades]
+from PySide6.QtWidgets import QMessageBox
 
 w = opened()
 first = len(w.rb.trades)
@@ -112,9 +48,9 @@ check(n2 in ondisk() and not os.path.exists(shot) and not os.path.exists(LIST), 
 shot = capture("three.png")
 w.tradestbl.add_row([shot])
 lost = w.rb.trades.pop()
-answer = "Cancel"
+answers["lost"] = "Cancel"
 check(not w.mayleave("Quit") and os.path.exists(LIST), "cancelled: RoadBook stays open, the trade still in the list")
-answer = "Forget Them"
+answers["lost"] = "Forget Them"
 check(w.mayleave("Quit") and os.path.exists(shot) and not os.path.exists(LIST) and lost.trade not in ondisk(),
 	"forgotten: its capture where it was")
 said.clear()
@@ -128,7 +64,7 @@ check(w.mayleave("Quit") and os.path.exists(shot) and not os.path.exists(LIST), 
 w = opened()
 w.tradestbl.add_row([shot])
 n4 = w.rb.trades[-1].trade
-answer = "Put Them Back"
+answers["lost"] = "Put Them Back"
 w = opened()
 check(n4 not in ondisk() and n4 in [t.trade for t in w.rb.trades] and w.rb.dirty, "after a crash, the next start puts it back")
 t = addedtrades.find(w.rb.trades, n4)
