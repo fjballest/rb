@@ -28,10 +28,14 @@ check(not os.path.exists(LIST) and said == [], "nothing added: no list, nothing 
 shot = capture("one.png")
 w.tradestbl.add_row([shot])
 n1 = w.rb.trades[-1].trade
-check(len(w.rb.trades) == first + 1 and os.path.exists(shot) and [a.trade for a in addedtrades.pending(w.rb)] == [n1],
-	"added: in the list, its capture still where it was")
+def renamed(shot, t):
+	"""what the capture shot of trade t is called until saved"""
+	return os.path.join(os.path.dirname(shot), os.path.basename(t.graf[-1]))
+new = renamed(shot, w.rb.trades[-1])
+check(len(w.rb.trades) == first + 1 and not os.path.exists(shot) and os.path.exists(new)
+	and [a.trade for a in addedtrades.pending(w.rb)] == [n1], "added: in the list, its capture in its folder, named as in the roadbook")
 w.saveroadbook()
-check(n1 in ondisk() and trashed == [shot] and not os.path.exists(LIST) and said == [], "saved: the capture in the Trash, the list gone")
+check(n1 in ondisk() and trashed == [new] and not os.path.exists(LIST) and said == [], "saved: the capture in the Trash, the list gone")
 check(os.path.exists(w.rb.trades[-1].graf[0]), "and its copy in the roadbook")
 
 # the roadbook loses it (as with the filtered list)
@@ -42,7 +46,7 @@ check(not w.rb.dirty, "a trade lost: the roadbook sees no change")
 check(w.offerlost() and n2 in [t.trade for t in w.rb.trades] and w.rb.dirty and f"trade {n2}" in said.pop(),
 	"asked about it when leaving, and put back, unsaved")
 w.saveroadbook()
-check(n2 in ondisk() and not os.path.exists(shot) and not os.path.exists(LIST), "saved then")
+check(n2 in ondisk() and not os.path.exists(shot) and not os.path.exists(renamed(shot, w.rb.trades[-1])) and not os.path.exists(LIST), "saved then")
 
 # forgotten, or cancelled
 shot = capture("three.png")
@@ -58,7 +62,7 @@ said.clear()
 # left unsaved on purpose: the capture stays
 w.tradestbl.add_row([shot])
 imgwin.asksave = lambda *_, **k: QMessageBox.StandardButton.Discard
-check(w.mayleave("Quit") and os.path.exists(shot) and not os.path.exists(LIST), "quit without saving: the capture stays, the list goes")
+check(w.mayleave("Quit") and os.path.exists(shot) and not os.path.exists(LIST), "quit without saving: the capture stays, with the name it had, the list goes")
 
 # a crash before saving
 w = opened()
@@ -88,10 +92,19 @@ check(os.path.exists(shot) and said and "no good copy" in said.pop(), "with a ba
 shot = capture("five.png")
 form = tradeform.TradeEdit(w.rb, w.rb.trades[0], [shot])
 form.accept()
-check(os.path.exists(shot), "a capture added to an old trade stays until saved")
+new = renamed(shot, w.rb.trades[0])
+check(os.path.exists(new), "a capture added to an old trade stays until saved")
 w.rb.dirty = True
 w.saveroadbook()
-check(not os.path.exists(shot) and not os.path.exists(LIST), "and then goes")
+check(not os.path.exists(shot) and not os.path.exists(new) and not os.path.exists(LIST), "and then goes")
+
+# a file already called as the capture would be: neither is touched
+shot = capture("six.png")
+taken = capture(f"trade{w.rb.nextId()}nasdaq.png")
+w.tradestbl.add_row([shot])
+check(os.path.exists(shot) and os.path.exists(taken), "the name taken by another file: the capture keeps its own")
+w.saveroadbook()
+check(not os.path.exists(shot) and os.path.exists(taken) and trashed[-1] == shot, "and it is the one that goes to the Trash")
 
 print("ALL OK" if ok else "FAILED", flush=True)
 os._exit(0 if ok else 1)	# as the app ends: PySide's clean up at exit can hang

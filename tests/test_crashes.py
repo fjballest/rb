@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRASHED = 9	# the exit status of a run killed
 SHOT = "shot.png"
+NEWNAME = "trade3nasdaq.png"	# what it is called once its trade is added
 
 # ---------------------------------------------------------------- a run: RUN what filter bug crashat
 
@@ -50,7 +51,7 @@ def crashes(at):
 			step()
 			return r
 		setattr(mod, name, wrapped)
-	for name in ("replace", "remove", "fsync"):
+	for name in ("replace", "remove", "rename", "fsync"):
 		wrap(os, name)
 	wrap(shutil, "copyfile", halfcopy)
 	wrap(addedtrades, "totrash")
@@ -106,7 +107,8 @@ def prepare():
 		f.write(b"the first capture")
 	r = start(d, "add", "none", "ok", 0)
 	assert r.returncode == 0, r.stderr
-	os.rename(os.path.join(d, "trash", SHOT), os.path.join(d, "first.png"))
+	for n in os.listdir(os.path.join(d, "trash")):	# the first trade's
+		os.remove(os.path.join(d, "trash", n))
 	with open(os.path.join(d, SHOT), "wb") as f:
 		f.write(CAPTURE)
 	return d
@@ -140,13 +142,17 @@ def wrong(d, mayneverbe):
 	if os.path.exists(os.path.join(d, "rb", "added.txt")):
 		return "the list is still there"
 	numbers = [t.trade for t in rb.trades]
-	shot, trash = os.path.join(d, SHOT), os.path.join(d, "trash", SHOT)
-	if not os.path.exists(shot) and not os.path.exists(trash):
-		return "the capture is gone"
+	shot = os.path.join(d, SHOT)
+	infolder = [n for n in (SHOT, NEWNAME) if os.path.exists(os.path.join(d, n))]
+	intrash = os.listdir(os.path.join(d, "trash"))
+	if len(infolder) + len(intrash) != 1:
+		return f"the capture is gone, or twice: {infolder} {intrash}"
 	if numbers not in (OLD, OLD + [ADDED]):
 		return f"trades {numbers}"
 	if numbers == OLD:
 		return None if mayneverbe and os.path.exists(shot) and same(shot) else "the trade was lost"
+	if infolder:
+		return f"the trade was saved and its capture left as {infolder}"
 	t = rb.trades[-1]
 	if not any(os.path.exists(g) and same(g) for g in t.graf):
 		return f"no good copy of the capture: {t.graf}"

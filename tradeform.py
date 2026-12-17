@@ -563,11 +563,12 @@ class TradeEdit(QDialog):
 
 	def copygraphs(self, t):
 		"""copy the graphs of t into the roadbook; returns the files dropped
-		that may go to the Trash once the trade is saved (see addedtrades)"""
+		that may go to the Trash once the trade is saved, each with its copy
+		(see addedtrades)"""
 		before = list(t.graf)
 		for e in self.rb.storegraphs(t):
 			print(e, file=sys.stderr)
 		if not trashdropped():
 			return []
 		# storegraphs keeps the order
-		return [src for src, dst in zip(before, t.graf) if src in self.dropped and src != dst]
+		return [(src, dst) for src, dst in zip(before, t.graf) if src in self.dropped and src != dst]

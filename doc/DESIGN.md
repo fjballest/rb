@@ -212,7 +212,9 @@ PySide's teardown twice and crashed.
 `addedtrades.py` keeps `added.txt` in the roadbook's folder, there only
 while some trade is in it: a copy of each trade accepted in the form (or
 imported), written apart from the roadbook in memory, with the captures
-dropped on it. `DataWindow.offerlost` asks about those the roadbook lacks
+dropped on it and the names they take (`captures`, `renamed`): it is written
+before renaming them, and `whereis` finds them under either name.
+`DataWindow.offerlost` asks about those the roadbook lacks
 (before saving, on leaving it in `mayleave`, and after loading one), and
 `settle` loads the roadbook from the disk again after a save: only then do
 the captures go to the Trash and the trades leave the list.

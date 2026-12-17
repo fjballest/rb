@@ -317,8 +317,10 @@ roadbook are kept as they are, and existing files are never overwritten.
 Because the names carry the trade number, other tools can match graphs to
 trades.
 
-The files you dropped stay where they were until the trade is saved. After
-saving, RoadBook reads the roadbook on the disk again, and when it has the
+When you accept, each file you dropped takes the name of its copy in the
+roadbook (`trade320nasdaq.png`), in the folder it is in, so you can tell
+the captures already added from those still to do. If there is a file with
+that name there, it keeps its own. After saving, RoadBook reads the roadbook on the disk again, and when it has the
 trade and a copy of the capture with the same bytes, the file you dropped
 is moved to the Trash (the Recycle Bin on Windows), so the Desktop doesn't
 fill with captures already kept. If the copy can't be checked or the file
@@ -330,8 +332,9 @@ Until then each trade added is also in a list of its own, the file
 `added.txt` of the roadbook. If the roadbook doesn't have one of them when
 you save, quit or open another, or when RoadBook starts again after a
 crash, it shows which ones and you can **Put Them Back**, with their
-captures, or **Forget Them**. Quitting without saving forgets them too;
-the captures stay where they were.
+captures, or **Forget Them**. Quitting without saving forgets them too.
+The captures of a trade forgotten or deleted before saving stay where they
+were, with the names they had.
 
 ## Importing operations from TradingView or Tradovate
 
