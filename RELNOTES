@@ -1,3 +1,4 @@
+v4.3 2026-12-17
 	- Trades added while some are hidden (the B, D, R toggles or a filter)
 	  are kept in the roadbook: they went only into the list shown, so they
 	  were lost on quit, without asking to save. Those deleted then are
