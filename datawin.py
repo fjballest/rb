@@ -465,7 +465,7 @@ class DataWindow(QMainWindow):
 					trades = flt.apply(trades)
 			self.rb.filteredtrades = trades
 		self.updateinfo()
-		self.tradestbl.changedata(self.rb.listedtrades())
+		self.tradestbl.changedata(self.rb.listedtrades(), self.rb.trades)
 		self.refreshcalendar()
 		self.updatetoday()	# Today's figures count the listed trades too
 		if self.statswindow:
@@ -936,7 +936,7 @@ class DataWindow(QMainWindow):
 		self.quicktext.blockSignals(False)
 		try:
 			self.updateinfo()
-			self.tradestbl.changedata(r.listedtrades())
+			self.tradestbl.changedata(r.listedtrades(), r.trades)
 			self.initialgroups()
 			self.setupstbl.changedata(r.setups)
 			self.featurestbl.changedata(r.features)

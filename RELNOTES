@@ -1,3 +1,7 @@
+	- Trades added while some are hidden (the B, D, R toggles or a filter)
+	  are kept in the roadbook: they went only into the list shown, so they
+	  were lost on quit, without asking to save. Those deleted then are
+	  now deleted for good too, instead of coming back.
 	- bin/releaseprj runs again a build GitHub found no machine for (the
 	  macOS one, cancelled after 15 minutes), up to 4 times.
 	- The type column of the trades shows its letter in white on the color

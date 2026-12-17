@@ -274,6 +274,35 @@ dw.quicktext.settext("@oks")
 check([t.trade for t in rb.listedtrades()] == [1, 4], "the trades tab's box takes saved filters")
 dw.quicktext.settext("")
 
+# trades added or deleted while some are hidden: into and out of the roadbook,
+# not just its filtered list (they were lost on quit, without a word)
+def addtrade(n, type):
+	"""add a trade as the + button does, the form accepted"""
+	tbl.model.editor = lambda t, filepath: t.copy_from(trade(n, date(2026, 11, 12), 11, Dir.Long, 40, type=type)) or True
+	tbl.add_row()
+	tbl.model.editor = dw.edittrade
+before = list(rb.trades)
+for hide, how in ((lambda: dw.showtypes({"B", "R"}), "types hidden"),
+		(lambda: dw.quicktext.settext("setup:Rebote"), "a text filter"), (lambda: None, "no filter")):
+	rb.save()
+	hide()
+	for n, type in ((91, "B"), (92, "D")):
+		addtrade(n, type)
+	check([t.trade for t in rb.trades if t.trade > 90] == [91, 92] and rb.dirty, f"with {how}, trades added are in the roadbook, unsaved")
+	check([t.trade for t in rb.listedtrades() if t.trade > 90] == [91, 92], "and listed, whatever their type")
+	for n in (91, 92):
+		tbl.selectobj(next(t for t in rb.trades if t.trade == n))
+		tbl.delete_row()
+	check(rb.trades == before and not any(t.trade > 90 for t in rb.listedtrades()), f"with {how}, trades deleted leave the roadbook")
+	dw.showtypes(set())
+	dw.quicktext.settext("")
+import opswin
+dw.showtypes({"D"})
+opswin.add(dw, trade(93, date(2026, 11, 12), 11, Dir.Long, 40))
+check(rb.trades[-1].trade == 93 and rb.dirty, "trades imported with types hidden are in the roadbook too")
+rb.trades[:] = before
+dw.showtypes(set())
+
 dw.stats()
 sw = dw.statswindow
 sw.toggle("equity")

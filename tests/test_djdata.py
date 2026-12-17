@@ -35,8 +35,9 @@ ren = {"datein": "date", "has": "with"}
 old = data.Trade(1, "DAX", "x", date(2026, 5, 4), data.Dir.Long, 1, time(9, 0), time(9, 30), 40, 20, 40, 80)
 write_objects_to_csv(p, [old, t], data.Trade, ren)
 head = open(p).readline().strip().split(";")
-check(head[-4:] == ["PRICEIN", "PRICESTOP", "PRICETP", "PRICEOUT"] or [h.strip('"').lower() for h in head[-4:]] == ["pricein", "pricestop", "pricetp", "priceout"],
-	"the prices are written after the other columns: " + str(head[-5:]))
+names = [h.strip('"').lower() for h in head]
+check(names[-6:] == ["pricein", "pricestop", "pricetp", "priceout", "type", "tags"],
+	"the prices are written after the older columns, then type and tags: " + str(names[-6:]))
 ts2, errs = load_objects_from_csv(p, data.Trade, ren)
 check(not errs and ts2[-1].pricein == t.pricein and ts2[0].pricein is None, "and load back")
 import djlink

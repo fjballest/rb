@@ -94,7 +94,8 @@ class ObjectTableModel(QAbstractTableModel):
 		if not is_dataclass(obj0):
 			raise TypeError("Object must be dataclass instances")
 
-		self.objects = objects
+		self.objects = objects	# those listed
+		self.source = objects	# the list they come from (see changedata)
 		self.obj0 = obj0
 		self.object_factory = object_factory  # creates a new blank object
 		self.field_defs = fields(obj0)
@@ -416,6 +417,10 @@ class ObjectTableModel(QAbstractTableModel):
 
 	# ----- Row insertion -----
 
+	def filtered(self):
+		"""whether objects is a filtered copy of source, not source itself"""
+		return self.source is not self.objects
+
 	def insertRows(self, row, count=1, parent=QModelIndex(), trade=None):
 		if self.grouped():
 			# rows go where their group is, so just add the objects
@@ -423,6 +428,8 @@ class ObjectTableModel(QAbstractTableModel):
 				if trade is None or count > 1:
 					trade = self.object_factory()
 				self.objects.append(trade)
+				if self.filtered():
+					self.source.append(trade)
 			self.regroup()
 			return True
 		self.beginInsertRows(parent, row, row + count - 1)
@@ -431,6 +438,8 @@ class ObjectTableModel(QAbstractTableModel):
 			if trade is None or count > 1:
 				trade = self.object_factory()
 			self.objects.insert(row, trade)
+			if self.filtered():
+				self.source.append(trade)
 
 		self.endInsertRows()
 		return True
@@ -445,8 +454,10 @@ class ObjectTableModel(QAbstractTableModel):
 				return False
 			if self.canremove is not None and not self.canremove(o):
 				return False
+		gone = [x for x in (self.objat(r) for r in range(row, row + count)) if x is not None]
+		if self.filtered():
+			self.source[:] = [x for x in self.source if not any(x is g for g in gone)]
 		if self.grouped():
-			gone = [x for x in (self.objat(r) for r in range(row, row + count)) if x is not None]
 			self.objects[:] = [x for x in self.objects if not any(x is g for g in gone)]
 			self.regroup()
 		else:
@@ -493,10 +504,12 @@ class ObjectTableModel(QAbstractTableModel):
 		if obj is not None:
 			self.selected.emit(obj)
 
-	def changedata(self, objects):
-		"""replace all data with a new set"""
+	def changedata(self, objects, source=None):
+		"""replace all data with a new set. source is the list objects was
+		filtered from, if it was: rows added or deleted are so in both"""
 		self.beginResetModel()
 		self.objects = objects
+		self.source = source if source is not None else objects
 		self.build()
 		self.endResetModel()
 
@@ -1244,9 +1257,9 @@ class ObjectTable(QWidget):
 		row = indexes[0].row()
 		self.model.editRow(row)
 
-	def changedata(self, objects):
-		"""replace all data with a new set"""
-		self.model.changedata(objects)
+	def changedata(self, objects, source=None):
+		"""replace all data with a new set (source as for the model's)"""
+		self.model.changedata(objects, source)
 		self.view.resizeColumnsToContents()
 		if self.infolabel is not None:
 			self.infolabel.setText(self.info())
