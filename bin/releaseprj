@@ -94,7 +94,8 @@ if [ -z "$spec" ]; then
 	spec=${specs[0]}
 fi
 [ -n "$prog" ] || prog=$(basename "$spec" .spec)
-[ -n "$app" ] || app=$(sed -n "/BUNDLE(/,/^)/s/.*name *= *['\"]\([^'\"]*\.app\)['\"].*/\1/p" "$spec" | head -1)
+[ -n "$app" ] || app=$(sed -n "/BUNDLE(/,/^ *)/s/.*name *= *['\"]\([^'\"]*\.app\)['\"].*/\1/p" "$spec" | tr '\n' ' ')
+app=$(echo $app)	# the BUNDLEs, one or more
 if [ -z "$workflow" ]; then
 	wfs=($(grep -l 'workflow_dispatch' .github/workflows/*.y*ml 2>/dev/null | xargs grep -l 'version' 2>/dev/null || true))
 	[ ${#wfs[@]} -eq 1 ] || fail "no single release workflow in .github/workflows: set workflow= in .prj"
@@ -253,7 +254,7 @@ if ! grep -q -- "-macos.zip" "$tmp" &&
 	release "$tag" -q '.assets[].name' | grep -q -- "^$prog-$tag-macos.zip$"; then
 	cat >> "$tmp" <<EOF
 
-\`$prog-$tag-macos.zip\` holds the app ($app), \`$prog-$tag-linux.tar.gz\` and \`$prog-$tag-windows.zip\` a \`$prog\` folder with the program inside. On macOS the app is not signed: the first time, right click it and pick Open.
+\`$prog-$tag-macos.zip\` holds $app, \`$prog-$tag-linux.tar.gz\` and \`$prog-$tag-windows.zip\` a \`$prog\` folder with the program inside. On macOS the app is not signed: the first time, right click it and pick Open.
 EOF
 fi
 gh api -X PATCH "repos/$repo/releases/$(release "$tag" -q .id)" -F "body=@$tmp" >/dev/null

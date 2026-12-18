@@ -16,7 +16,7 @@ BUNDLE name), the workflow in `.github/workflows` run by hand
 (workflow_dispatch, input "version"), and the default branch. A file
 `.prj` at the top of the project may set, in sh, any of:
 
-	spec=x.spec app=X.app build='cmd leaving dist/X.app' prog= workflow=
+	spec=x.spec app='X.app [Y.app]' build='cmd leaving dist/X.app' prog= workflow=
 	branch= assets=N (downloads in a release, 3)
 	versionfile= (version.py, "-" none)
 
@@ -25,7 +25,9 @@ BUNDLE name), the workflow in `.github/workflows` run by hand
 Build the app and install it in /Applications in place of the old one
 (quitting it if running), and make its Dock icons open that one; its
 tiles among the recent apps of the Dock go (they looked like a second copy
-running).
+running). A spec with more than one BUNDLE installs them all (DayJournal's
+builds TradeBar, the app in its menu bar, too); one in the menu bar only
+(LSUIElement) that was running is started again.
 `-b` only builds it (in `dist/`).
 
 ## releaseprj [-n] [-i] [-s vOLD] [version] [notes.md] [dir]

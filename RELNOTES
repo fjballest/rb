@@ -1,3 +1,7 @@
+	- bin/mkprj installs every app of the spec (BUNDLEs), and starts
+	  again one that lives in the menu bar if it was running;
+	  bin/releaseprj names them all in the notes (same scripts as
+	  DayJournal, which builds TradeBar too).
 v4.3.1 2026-12-17
 	- The captures dropped take the name they have in the roadbook when the
 	  trade is added, in the folder they are in, to tell them from those

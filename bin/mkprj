@@ -3,14 +3,16 @@
 #
 # build a project's app and install it here: on macOS it goes to /Applications
 # in place of the old one, and the Dock icons of it (any copy: dist/, an old
-# one) open that one; its tiles among the Dock's recent apps go.
+# one) open that one; its tiles among the Dock's recent apps go. One that
+# lives in the menu bar only (LSUIElement) and was running is started again.
 #	-b	only build it
 #
 # The project is dir, else the git repo holding this script (a copy of it in
 # the project), else the git repo of the current directory.
-# What to build comes from the project's one *.spec (PyInstaller); the app is
-# the name its BUNDLE has. A file .prj in the project may set, as sh:
-#	spec=x.spec	app=X.app	build='command that leaves dist/X.app'
+# What to build comes from the project's one *.spec (PyInstaller); the apps
+# are the names of its BUNDLEs (one, or more), all installed. A file .prj in
+# the project may set, as sh:
+#	spec=x.spec	app='X.app [Y.app]'	build='command that leaves dist/X.app'
 #
 # The canonical copy is ~/bin/mkprj; projects keep a copy of it in their bin/
 # (or tools/) dir, described by the README.md there: cp ~/bin/mkprj bin/
@@ -46,9 +48,8 @@ if [ -z "$spec" ]; then
 	[ $# -eq 1 ] && [ -f "$1" ] || fail "no single .spec in $(pwd): set spec= in .prj"
 	spec=$1
 fi
-[ -n "$app" ] || app=$(sed -n "/BUNDLE(/,/^)/s/.*name *= *['\"]\([^'\"]*\.app\)['\"].*/\1/p" "$spec" | head -1)
+[ -n "$app" ] || app=$(sed -n "/BUNDLE(/,/^ *)/s/.*name *= *['\"]\([^'\"]*\.app\)['\"].*/\1/p" "$spec" | tr '\n' ' ')
 [ -n "$app" ] || fail "no BUNDLE name in $spec: set app= in .prj"
-name=${app%.app}
 if [ -z "$build" ]; then
 	build="python3 -m PyInstaller --noconfirm $spec"
 fi
@@ -56,13 +57,22 @@ echo "building $app in $(pwd): $build"
 eval "$build"
 
 if [ -n "$buildonly" ] || [ "$(uname)" != Darwin ]; then
-	echo "built dist/$app"
+	echo "built $app in dist/"
 	exit 0
 fi
-[ -d "dist/$app" ] || fail "no dist/$app after the build"
+apps=$app
+for app in $apps; do
+	[ -d "dist/$app" ] || fail "no dist/$app after the build"
+done
+
+# each app (the loop's body is not indented: it holds a here document)
+for app in $apps; do
+name=${app%.app}
 
 # quit it if it is running, so the old one is not in use while replaced
+running=
 if pgrep -qf "/$app/Contents/MacOS/"; then
+	running=y
 	osascript -e "quit app \"$name\"" || true
 	sleep 2
 fi
@@ -114,5 +124,10 @@ then
 	defaults import com.apple.dock "$tmp"
 fi
 rm -f "$tmp"
-killall Dock	# it shows the new icon
 echo "installed /Applications/$app"
+# one in the menu bar only (LSUIElement), with no windows to lose, runs again
+if [ -n "$running" ] && [ "$(defaults read "/Applications/$app/Contents/Info" LSUIElement 2>/dev/null)" = 1 ]; then
+	open -g -a "/Applications/$app"
+fi
+done
+killall Dock	# it shows the new icons
