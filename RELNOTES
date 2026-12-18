@@ -1,3 +1,5 @@
+	- bin/mkprj waits for the app it quits to be gone (up to 10 s), and no
+	  longer prints the "User cancelled (-128)" Qt apps answer to the quit.
 	- bin/mkprj installs every app of the spec (BUNDLEs), and starts
 	  again one that lives in the menu bar if it was running;
 	  bin/releaseprj names them all in the notes (same scripts as

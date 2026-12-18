@@ -73,8 +73,14 @@ name=${app%.app}
 running=
 if pgrep -qf "/$app/Contents/MacOS/"; then
 	running=y
-	osascript -e "quit app \"$name\"" || true
-	sleep 2
+	# Qt apps answer "User cancelled" (-128) to the quit and then quit by
+	# themselves: wait for it to be gone, not for the answer
+	osascript -e "quit app \"$name\"" >/dev/null 2>&1 || true
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		pgrep -qf "/$app/Contents/MacOS/" || break
+		sleep 1
+	done
+	pgrep -qf "/$app/Contents/MacOS/" && echo "mkprj: $app is still running (a question to save?); replacing it anyway" >&2
 fi
 # copy next to the old one, then swap, so a failed copy leaves the old app
 rm -rf "/Applications/.$app.new"
