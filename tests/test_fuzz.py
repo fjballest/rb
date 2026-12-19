@@ -1,10 +1,12 @@
 #
 # headless tests: QT_QPA_PLATFORM=offscreen python3 tests/test_fuzz.py [seed [steps]]
 # Random operations on the trades, as a user does them: add (with or
-# without a capture dropped), edit (form, cell, replace all), delete, the B/D/R toggles, text
-# filters, grouping, save, save as, reload, a trade imported. After each one the
-# roadbook must hold the trades a simple model says it holds, the table
-# must list only trades of the roadbook, saved means on disk, and
+# without a capture dropped), edit (form, cell, Replace All), delete, the
+# B/D/R toggles, filters (text box and window), groups, save, save as,
+# reload, a trade imported, trades sent by DayJournal, a crash and a start
+# again, Recompute Euros, the stats. After each one the roadbook must hold
+# the trades a simple model says it holds, the table and the stats must
+# list only trades of the roadbook, saved means on disk, and
 # changed means dirty. With no seed, a few seeds are run, briefly.
 #
 import os
@@ -12,13 +14,14 @@ import random
 import re
 import shutil
 import sys
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fakeuser
 from fakeuser import app
 import addedtrades
 import datawin
+from util import tvops
 import opswin
 import tradeform
 from data import Dir, RoadBook, Trade
@@ -50,6 +53,9 @@ class Fuzz:
 		self.ondisk = dict(self.want)
 		self.form = {}	# what the next form gets
 		tradeform.TradeEdit.exec = lambda form: self.fill(form)
+		datawin.QMessageBox.information = staticmethod(lambda *_: None)
+		datawin.DataWindow.askuser = lambda *_: True
+		opswin.djlink.capture = lambda *_, **__: None	# no DayJournal here
 
 	def fill(self, form):
 		f = self.form
@@ -189,7 +195,50 @@ class Fuzz:
 		self.want[t.trade] = t.type
 		return f"import {n} {t.type}"
 
-	OPS = [(add, 6), (edit, 3), (cell, 2), (replace, 1), (delete, 3), (toggles, 3), (text, 3), (groups, 1), (save, 2), (saveas, 1), (reload, 1), (imported, 1)]
+	def winfilter(self):
+		"""the filter window's filter, with the text box's"""
+		f = self.r.choice(FILTERS[:-2])
+		try:
+			q = self.w.mkquery(f) if f else None
+		except ValueError as e:	# the window says so, and filters nothing new
+			return f"window filter {f!r}: {e}"
+		self.w.setfilter(q)
+		return f"window filter {f!r}"
+
+	def djimport(self):
+		"""trades sent by DayJournal (opswin.importops): new ones added,
+		known ones not; saved at once when nothing else was unsaved"""
+		at = datetime(2026, 11, self.r.randint(1, 30), self.r.randint(9, 15), self.r.choice([0, 30]))
+		d = tvops.todict(tvops.Op(self.r.randrange(1, 10**6), "CME_MINI:MNQZ2026", self.r.choice([1, -1]), at,
+			20000, 1, at + timedelta(minutes=5), 20010, 20, type=self.r.choice(TYPES)))
+		got = opswin.importops(self.w, [d])
+		for _, n in got.get("added", []):
+			t = addedtrades.find(self.w.rb.trades, n)
+			self.want[n] = t.type if t is not None else "lost"
+		if got.get("saved"):
+			self.ondisk = dict(self.want)
+		return f"from DayJournal {d['at']}: {got}"
+
+	def crash(self):
+		"""RoadBook killed and started again: what was not saved is gone,
+		but the trades added are put back (the user is asked)"""
+		added = {a.trade: a.type or "D" for a in addedtrades.pending(self.w.rb)}
+		self.w.hide()
+		self.w.rb.marksaved()	# so it never asks to save
+		self.w = fakeuser.opened()
+		self.want = self.ondisk | {n: t for n, t in added.items() if n in self.want and n not in self.ondisk}
+		return f"crash, {sorted(added)} added"
+
+	def recompute(self):
+		self.w.recomputelisted()
+		return "recompute euros listed"
+
+	def stats(self):
+		self.w.stats()
+		return "stats"
+
+	OPS = [(add, 6), (edit, 3), (cell, 2), (replace, 1), (delete, 3), (toggles, 3), (text, 3), (groups, 1), (save, 2), (saveas, 1), (reload, 1), (imported, 1),
+		(winfilter, 2), (djimport, 2), (crash, 1), (recompute, 1), (stats, 1)]
 
 	def step(self):
 		fns, weights = zip(*self.OPS)
@@ -211,8 +260,12 @@ class Fuzz:
 		good &= check(all(id(t) in ids for t in self.listed()), f"{where}: the table lists trades not in the roadbook")
 		good &= check(all(id(t) in ids for t in rb.listedtrades()), f"{where}: listedtrades has trades not in the roadbook")
 		M = self.w.tradestbl.model
-		good &= check(M.objects is rb.listedtrades(), f"{where}: the table does not show listedtrades")
+		good &= check([id(t) for t in M.objects] == [id(t) for t in rb.listedtrades()], f"{where}: the table does not show listedtrades")
 		good &= check(M.source is rb.trades, f"{where}: the table's source is not the roadbook's trades")
+		sw = self.w.statswindow
+		if sw is not None:
+			good &= check([id(t) for t in sw.trades()] == [id(t) for t in rb.listedtrades()],
+				f"{where}: the stats count other trades than those listed")
 		disk = {t.trade: t.type or "D" for t in self.diskrb().trades}
 		good &= check(disk == self.ondisk, f"{where}: on disk {disk}, not {self.ondisk}")
 		good &= check(has == disk or rb.dirty, f"{where}: not dirty with {has} in memory and {disk} on disk")

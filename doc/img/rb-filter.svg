@@ -10,7 +10,7 @@
 <text x="300" y="89" font-weight="600" font-size="13.5" fill="#1f2933">DataWindow.applyfilters</text>
 <text x="300" y="108" font-size="12.5" fill="#52606d">winfilter, quickfilter</text>
 <text x="300" y="124" font-size="12.5" fill="#52606d">Filter.apply(trades)</text>
-<text x="300" y="140" font-size="12.5" fill="#52606d">→ rb.filteredtrades</text>
+<text x="300" y="140" font-size="12.5" fill="#52606d">→ rb.setfilter(fn)</text>
 <text x="300" y="156" font-size="12.5" fill="#52606d">(None: no filter)</text>
 <rect x="560" y="20" width="200" height="60" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.4"/>
 <text x="570" y="39" font-weight="600" font-size="13.5" fill="#1f2933">trades table</text>
@@ -23,7 +23,7 @@
 <text x="570" y="208" font-size="12.5" fill="#52606d">stats.py aggregations</text>
 <rect x="800" y="70" width="180" height="110" rx="6" fill="#fdf0e7" stroke="#f47230" stroke-width="1.4"/>
 <text x="810" y="89" font-weight="600" font-size="13.5" fill="#1f2933">rb.listedtrades()</text>
-<text x="810" y="108" font-size="12.5" fill="#52606d">filteredtrades or all:</text>
+<text x="810" y="108" font-size="12.5" fill="#52606d">those fn listed + added:</text>
 <text x="810" y="124" font-size="12.5" fill="#52606d">what code that wants</text>
 <text x="810" y="140" font-size="12.5" fill="#52606d">the trades shown uses</text>
 <path d="M240,65 L288,100" fill="none" stroke="#9aa5b1" stroke-width="1.5" marker-end="url(#a)"/>

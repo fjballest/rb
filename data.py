@@ -581,7 +581,8 @@ class RoadBook:
 		if currencies is None:
 			currencies = []
 		self.trades = trades
-		self.filteredtrades = None
+		self.listfilter = None	# fn(trades) -> those listed; None lists them all (see listedtrades)
+		self.listed = None	# the ids of the trades listed, with a filter (see setfilter)
 		self.instruments = instrs
 		self.setups = setups
 		self.features = features
@@ -736,8 +737,37 @@ class RoadBook:
 				return f
 		return None
 	def listedtrades(self):
-		"""the trades shown: the filtered ones when there is a filter"""
-		return self.filteredtrades if self.filteredtrades is not None else self.trades
+		"""the trades shown, in the order of trades: those the filter
+		listed when set, and those added since. A trade edited stays
+		listed (or not) until the filter is set again, so it does not
+		vanish under the mouse; one deleted is gone"""
+		if self.listed is None:
+			return self.trades
+		return [t for t in self.trades if id(t) in self.listed]
+
+	def setfilter(self, fn):
+		"""list only the trades fn(trades) returns (None: all of them)"""
+		self.listfilter = fn
+		self.listed = None if fn is None else {id(t) for t in fn(self.trades)}
+
+	def addtrade(self, t):
+		"""t into the roadbook, numbered if it has no number yet, and
+		listed whatever the filter says. Every trade added comes in here"""
+		if not t.trade or t.trade <= 0:
+			t.trade = self.nextId()
+		self.defaultsfortrade(t)
+		self.trades.append(t)
+		if self.listed is not None:
+			self.listed.add(id(t))
+		self.dirty = True
+		return t
+
+	def deltrade(self, t):
+		"""t out of the roadbook. Every trade deleted goes out here"""
+		self.trades[:] = [x for x in self.trades if x is not t]
+		if self.listed is not None:
+			self.listed.discard(id(t))	# its id may be another's later
+		self.dirty = True
 
 	@staticmethod
 	def clearfeatures(trades) -> int:
@@ -1211,8 +1241,8 @@ class RoadBook:
 		copyfile(fname, fname+BCK)
 		objs = self.named(tbl, getattr(self, tbl.attr))
 		if tbl.attr == "trades":
-			if filtered and self.filteredtrades is not None:	# none listed: none saved
-				objs = self.filteredtrades
+			if filtered:	# none listed: none saved
+				objs = self.listedtrades()
 			self.findgraphs(objs)
 			kept = [t.graf for t in objs]
 			try:
@@ -1278,8 +1308,8 @@ class RoadBook:
 
 	def savegraphs(self, filtered=False) -> None:
 		trades = self.trades
-		if filtered and self.filteredtrades is not None:
-			trades = self.filteredtrades
+		if filtered:
+			trades = self.listedtrades()
 		for t in trades:
 			if t.graf is None or len(t.graf) == 0:
 				continue

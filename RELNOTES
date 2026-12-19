@@ -1,3 +1,15 @@
+	- Trades come into a roadbook and leave it in one place only
+	  (RoadBook.addtrade and deltrade): the trades table, Import
+	  Operations, the trades DayJournal sends and those put back after
+	  a crash. The trades listed are no longer a filtered copy that
+	  changes had to be copied back from (the cause of the trades lost
+	  in 4.3): the roadbook keeps which ones its filter lists, and the
+	  table shows those of its trades. A trade edited so the filter no
+	  longer takes it (its type, its result after Recompute Euros)
+	  stays listed until the filter changes, as before.
+	- tests/test_fuzz.py also sends trades as DayJournal does, crashes
+	  and starts again, filters in the filter window, recomputes the
+	  euros and checks the stats count the trades listed.
 	- Save (Filtered) Roadbook As… onto the roadbook's own folder wrote
 	  only the trades listed there and took them as saved, so the
 	  trades hidden were lost on quit: there it is a plain Save now.

@@ -23,7 +23,7 @@
 <text x="400" y="154" font-size="12.5" fill="#52606d">  calendar, stats</text>
 <text x="400" y="170" font-size="12.5" fill="#52606d"></text>
 <text x="400" y="186" font-size="12.5" fill="#52606d">applyfilters(): winfilter +</text>
-<text x="400" y="202" font-size="12.5" fill="#52606d">  quickfilter → filteredtrades</text>
+<text x="400" y="202" font-size="12.5" fill="#52606d">  quickfilter → rb.setfilter</text>
 <rect x="680" y="200" width="300" height="80" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.4"/>
 <text x="690" y="219" font-weight="600" font-size="13.5" fill="#1f2933">windows</text>
 <text x="690" y="238" font-size="12.5" fill="#52606d">ImageViewer (graphics), FilterWindow,</text>

@@ -146,11 +146,21 @@ to find their instrument and currency:
 - `Trade.checkOut()` validates a trade and returns an error text or `None`.
 
 `RoadBook` holds the lists (`trades`, `setups`, `features`, `instruments`,
-`currencies`), the `account`, `dir`, `dirty`, `filteredtrades` (the result
-of the current filter, or `None`) and the next trade number. It also has the
+`currencies`), the `account`, `dir`, `dirty`, the filter of the trades
+(`listfilter`, a function of the trades, or `None`) and the next trade
+number. Trades come in only through `addtrade(t)` (numbered with `nextId`
+when it has no number, given its defaults, dirty) and go out only through
+`deltrade(t)`: the trades table, Import Operations, the trades sent by
+DayJournal and those put back after a crash all use them. It also has the
 lookups (`findInstrument`, `setupNames`, `featureNames(setup)`...), the
 "is this name used" checks for deletes, and the rename and defaults helpers
-described below. `listedtrades()` is the filtered list or all trades;
+described below. `setfilter(fn)` keeps which trades `fn` lists (`listed`,
+their ids) and `listedtrades()` is those of `trades`, in its order, plus
+those added since (`addtrade` lists them); a trade edited stays listed or
+not until the filter is set again, so none vanishes under the mouse. With
+no filter it is `trades` itself. Nothing keeps a filtered copy of the
+trades, so no change can go to a copy and miss the roadbook (the bug of
+4.3);
 `clearfeatures` and `autofeatures` (the Features tab's ClearAll and
 AutoFeatures buttons) work on it, the latter matching feature names and aka
 names in the notes with one case-insensitive whole-word regex per feature
@@ -240,8 +250,8 @@ with `nextId`, asks DayJournal for its capture with `djlink.capture`
 (`request(..., multitf=True, capture=path)` sent with `ask`, which waits
 for DayJournal's answer: it saves its multi-TF view at the path and
 answers `ok` once it is saved), and adds it through `defaultsfortrade`,
-`storegraphs` (the PNG copied to `diarygraphs/`) and the trades model's
-`insertRows`; `refreshnames` and `dirtiedTrades` follow. The first
+`storegraphs` (the PNG copied to `diarygraphs/`) and `opswin.add`
+(`rb.addtrade`, then the table listed again); `refreshnames` and `dirtiedTrades` follow. The first
 capture that fails stops the import.
 
 `tvops.ispositions` tells a list of trades or a history of orders by its
@@ -340,6 +350,11 @@ Rules to keep in mind when touching the model:
   `None` for a header), `entry(row)`, `rowof(obj)`, `isgroup(row)`.
 - Structural changes (`insertRows`, `removeRows`, `toggle`, `collapseexcept`,
   `changedata`) rebuild through `regroup()`, which is a model reset.
+- The trades table doesn't own its rows: `changedata(rb.trades,
+  rb.listedtrades, rb.addtrade, rb.deltrade)` gives it the list, how to
+  list its rows, and how to add and delete one. `insertRows` and
+  `removeRows` call those and list the rows again (`relist`); the other
+  tables add to and delete from their lists themselves.
   `ObjectTable` saves the current object and scroll position in
   `modelAboutToBeReset` and restores them, plus the header spans and the
   corner triangle, in `modelReset`.
@@ -635,9 +650,10 @@ with a name (`savedfilters`, `[filters]` of `~/lib/roadbook`) and what the
 trades tab's box takes. `filterwin.TextFilterEdit` is the line edit for an
 expression: it shows errors and emits `edited` after a short pause.
 `DataWindow` keeps the window's filter (`winfilter`) and the trades tab's
-one (`quickfilter`); `applyfilters` runs both, stores the result in
-`rb.filteredtrades` (`None` when neither is set), shows it in the trades
-table and refreshes the calendar and statistics. Code that wants the trades
+one (`quickfilter`); `applyfilters` hands the roadbook a function that
+runs both and the type toggles (`listfilter`; `rb.setfilter`, `None` when
+nothing is filtered), lists the trades table again (`relist`) and
+refreshes the calendar and statistics. Code that wants the trades
 shown uses `rb.listedtrades()`. `stats.Filter`, the dataclass of criteria
 the old window built, is still there for code using it.
 

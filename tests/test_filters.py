@@ -268,7 +268,7 @@ check(fw.buttons["instrument"].no == ["DAX"] and fw.since.isChecked() and [t.tra
 fw.until.setChecked(True)
 check("until:" in fw.text.text(), "a date checked writes its term")
 fw.clear()
-check(rb.filteredtrades is None, "cleared: no filter")
+check(rb.listfilter is None and rb.listedtrades() is rb.trades, "cleared: no filter")
 query.savefilters({"oks": "result:OK"})
 dw.quicktext.settext("@oks")
 check([t.trade for t in rb.listedtrades()] == [1, 4], "the trades tab's box takes saved filters")

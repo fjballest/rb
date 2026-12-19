@@ -390,8 +390,7 @@ class DataWindow(QMainWindow):
 	def refreshcalendar(self):
 		if self.rb is None:
 			return
-		trades = self.rb.filteredtrades if self.rb.filteredtrades is not None else self.rb.trades
-		self.calendar.settrades(trades, self.rb.account.neutral if self.rb.account else 0)
+		self.calendar.settrades(self.rb.listedtrades(), self.rb.account.neutral if self.rb.account else 0)
 
 	def tradegroups(self, t):
 		"""year, month and week of a trade, for the trades table"""
@@ -486,21 +485,27 @@ class DataWindow(QMainWindow):
 		"""the trades whose type is not hidden by the toolbar's toggles"""
 		return [t for t in trades if (t.type or "D") not in self.hiddentypes]
 
+	def listfilter(self):
+		"""fn(trades) -> those that pass the type toggles and both filters;
+		None when nothing is filtered"""
+		flts = [f for f in (self.winfilter, self.quickfilter) if f is not None]
+		if not flts and not self.hiddentypes:
+			return None
+		def fn(trades):
+			trades = self.shown(trades)
+			for f in flts:
+				trades = f.apply(trades)
+			return trades
+		return fn
+
 	def applyfilters(self):
 		"""list the trades that pass both the filter window's filter and
 		the trades tab's text filter"""
 		if self.rb is None:
 			return
-		if self.winfilter is None and self.quickfilter is None and not self.hiddentypes:
-			self.rb.filteredtrades = None
-		else:
-			trades = self.shown(self.rb.trades)
-			for flt in (self.winfilter, self.quickfilter):
-				if flt is not None:
-					trades = flt.apply(trades)
-			self.rb.filteredtrades = trades
+		self.rb.setfilter(self.listfilter())
 		self.updateinfo()
-		self.tradestbl.changedata(self.rb.listedtrades(), self.rb.trades)
+		self.tradestbl.relist()
 		self.refreshcalendar()
 		self.updatetoday()	# Today's figures count the listed trades too
 		if self.statswindow:
@@ -953,7 +958,7 @@ class DataWindow(QMainWindow):
 		self.rb = r
 		# a new roadbook starts unfiltered, but for the types hidden
 		self.winfilter = self.quickfilter = None
-		r.filteredtrades = self.shown(r.trades) if self.hiddentypes else None
+		r.setfilter(self.listfilter())
 		if self.filterwindow is not None:
 			self.filterwindow.rb = r
 			fw = self.filterwindow
@@ -972,7 +977,7 @@ class DataWindow(QMainWindow):
 		self.quicktext.blockSignals(False)
 		try:
 			self.updateinfo()
-			self.tradestbl.changedata(r.listedtrades(), r.trades)
+			self.tradestbl.changedata(r.trades, r.listedtrades, r.addtrade, r.deltrade)
 			self.initialgroups()
 			self.setupstbl.changedata(r.setups)
 			self.featurestbl.changedata(r.features)

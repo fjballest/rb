@@ -444,10 +444,8 @@ def add(dwin, t):
 	"""trade t into the roadbook of dwin and its table; its graphs are copied
 	into the roadbook when it is saved (RoadBook.save), not before"""
 	rb = dwin.rb
-	rb.defaultsfortrade(t)
-	addedtrades.note(rb, t, [])
-	dwin.tradestbl.model.insertRows(dwin.tradestbl.model.rowCount(), trade=t)
-	rb.dirty = True
+	addedtrades.note(rb, rb.addtrade(t), [])
+	dwin.tradestbl.relist()
 
 def knownof(dwin, items):
 	"""for each operation of items (dicts, see tvops.todict, times local),

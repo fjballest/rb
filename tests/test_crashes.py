@@ -71,10 +71,15 @@ def run(what, flt, bug, at):
 	sys.path.insert(0, HERE)
 	import fakeuser
 	import objtbl
-	if bug == "bug":	# the table forgets the list its rows come from
-		def forget(self, objects, source=None, changedata=objtbl.ObjectTableModel.changedata):
-			changedata(self, objects)
-		objtbl.ObjectTableModel.changedata = forget
+	if bug == "bug":	# the roadbook loses the trades added, still listed (as in v4.2)
+		import data
+		lost = []
+		def lose(self, t, addtrade=data.RoadBook.addtrade):
+			addtrade(self, t)
+			if not lost:	# the first only: put back, it stays
+				lost.append(t)
+				self.trades.remove(t)
+		data.RoadBook.addtrade = lose
 	w = None
 	if what == "add":
 		w = fakeuser.opened()

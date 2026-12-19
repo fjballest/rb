@@ -109,10 +109,7 @@ def putback(rb, added) -> None:
 		t = copyas(Trade, a)
 		# its copies in the roadbook, else the captures dropped
 		t.graf = [g for g in a.graf or [] if os.path.exists(g)] or [p for p in (whereis(*f) for f in files(a)) if p]
-		rb.defaultsfortrade(t)
-		rb.trades.append(t)
-	if added:
-		rb.dirty = True
+		rb.addtrade(t)
 
 def settle(rb) -> list[str]:
 	"""check the list against the roadbook on disk, read again: the trades
