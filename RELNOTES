@@ -10,6 +10,7 @@
 	- tests/test_fuzz.py also sends trades as DayJournal does, crashes
 	  and starts again, filters in the filter window, recomputes the
 	  euros and checks the stats count the trades listed.
+v4.3.2 2026-12-19
 	- Save (Filtered) Roadbook As… onto the roadbook's own folder wrote
 	  only the trades listed there and took them as saved, so the
 	  trades hidden were lost on quit: there it is a plain Save now.
