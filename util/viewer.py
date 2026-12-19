@@ -42,6 +42,8 @@ VIEWKEYS = (
 	("H", "hide or show the drawings"),
 	("M", "the magnet, on charts drawn from data"),
 	("⇧", "while drawing: lines horizontal or vertical, ellipses round"),
+	("Space held", "while placing or dragging a point: as ⇧, no tools"),
+	("⌘-drag", "a copy of the drawing, left where let go"),
 	((QKeySequence.StandardKey.Copy, QKeySequence.StandardKey.Paste), "copy and paste the drawings selected"),
 )
 
@@ -103,6 +105,9 @@ class ImageView(QGraphicsView):
 		self.viewport().setMouseTracking(True)	# fib steps follow the mouse with no button down
 		self.pressed = {}		# selected item -> its position when the mouse was pressed
 		self.reshaping = None	# (item, handle, its geometry before) while dragging a handle
+		self.spaceheld = False	# space held while placing a point: kept level or plumb (see holdspace)
+		self.copying = None		# (copy, scene point pressed, its position) while a cmd-click drags a copy
+		self.mouseat = None		# the viewport point of the last mouse move
 		self.scene().selectionChanged.connect(self.viewport().update)	# the handles
 		# Del deletes the drawings selected, unless delkey, set by the window,
 		# takes it first (to delete the image when the mouse is on a list of
@@ -185,6 +190,7 @@ class ImageView(QGraphicsView):
 		self.fibdone.stop()
 		self.shapedone.stop()
 		self.reshaping = None
+		self.copying = None
 		self.pressed = {}
 		self.scene().clear()
 		self.pixitem = None
@@ -222,6 +228,7 @@ class ImageView(QGraphicsView):
 		self.commitedit()
 		self.scene().clearSelection()
 		self.reshaping = None
+		self.copying = None
 		self.pressed = {}
 		for it in self.shapes():
 			self.scene().removeItem(it)
@@ -710,7 +717,7 @@ class ImageView(QGraphicsView):
 			self.fibpress(self.clamp(p))
 			return
 		if self.drawstep == "p2":	# the second point: done, unless this is the first click of a double one
-			self.drawto(ev)
+			self.drawto(ev.position().toPoint(), ev.modifiers())
 			self.drawstep = "done"
 			self.shapedone.start()
 			return
@@ -735,6 +742,9 @@ class ImageView(QGraphicsView):
 			return	# drawings go on the image
 		if self.tool != "select" and self.hidden:
 			self.setdrawingsshown(True)	# drawing shows them again
+		if self.tool == "select" and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+			if self.startcopy(ev.position().toPoint()):
+				return
 		if self.tool == "select":
 			h = self.handleat(ev.position().toPoint(), grab=True)
 			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
@@ -790,21 +800,19 @@ class ImageView(QGraphicsView):
 		self.additem(self.drawing)
 
 	def mouseMoveEvent(self, ev):
+		self.mouseat = ev.position().toPoint()
 		if self.scaler is not None:
 			self.scalemove(ev)
 			return
+		if self.copying is not None:
+			it, at, pos = self.copying
+			it.setPos(pos + self.mapToScene(ev.position().toPoint()) - at)
+			self.viewport().update()
+			return
 		if self.drawing is not None:
 			self.setcross(None)
-			self.drawto(ev)
-			return
-		if self.reshaping is not None:
-			it, i, start = self.reshaping
-			q = self.snap(self.clamp(self.mapToScene(ev.position().toPoint())))
-			if getattr(self, "reshapex", None) is not None:	# a level taken by its line: only up or down
-				q.setX(self.reshapex)
-			it.movehandle(i, q, start,
-				bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
-			self.viewport().update()
+		if self.placing():
+			self.pointto(ev.position().toPoint(), ev.modifiers())
 			return
 		super().mouseMoveEvent(ev)
 		if ev.buttons() != Qt.MouseButton.NoButton and self.scene().selectedItems():
@@ -1307,10 +1315,48 @@ class ImageView(QGraphicsView):
 		p.setY(min(max(p.y(), r.top()), r.bottom()))
 		return p
 
-	def drawto(self, ev):
-		"""move the end of what is being drawn to the mouse, inside the image.
-		With shift, lines and arrows are kept horizontal or vertical."""
-		p = self.clamp(self.mapToScene(ev.position().toPoint()))
+	def placing(self):
+		"""a point is being placed: of what is being drawn, or a handle dragged"""
+		return self.drawing is not None or self.reshaping is not None
+
+	def straight(self, mods):
+		"""the point placed is kept level or plumb with the other one: shift
+		(modifiers mods) or space held"""
+		return self.spaceheld or bool(mods & Qt.KeyboardModifier.ShiftModifier)
+
+	def pointto(self, at, mods):
+		"""the point being placed (see placing) goes to viewport point at"""
+		if self.drawing is not None:
+			self.drawto(at, mods)
+			return
+		it, i, start = self.reshaping
+		q = self.snap(self.clamp(self.mapToScene(at)))
+		if getattr(self, "reshapex", None) is not None:	# a level taken by its line: only up or down
+			q.setX(self.reshapex)
+		it.movehandle(i, q, start, self.straight(mods))
+		self.viewport().update()
+
+	def holdspace(self, on):
+		"""space pressed (on) or let go while placing a point: held, it
+		keeps the point level or plumb with the other one, as shift does,
+		instead of showing the tools"""
+		if on == self.spaceheld:
+			return
+		self.spaceheld = on
+		if on:
+			self.setFocus(Qt.FocusReason.OtherFocusReason)	# to see it let go
+		if self.placing() and self.mouseat is not None:
+			self.pointto(self.mouseat, QApplication.keyboardModifiers())
+
+	def focusOutEvent(self, ev):
+		self.spaceheld = False	# its release goes elsewhere
+		super().focusOutEvent(ev)
+
+	def drawto(self, at, mods):
+		"""move the end of what is being drawn to viewport point at, inside
+		the image. Kept straight (see straight), lines and arrows are
+		horizontal or vertical and circles round."""
+		p = self.clamp(self.mapToScene(at))
 		if not isinstance(self.drawing, PencilShape):
 			p = self.snap(p)
 		if isinstance(self.drawing, TradeShape):
@@ -1325,9 +1371,9 @@ class ImageView(QGraphicsView):
 			return
 		if self.drawstep == "done":
 			return	# clicked at its end
-		shift = bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+		shift = self.straight(mods)
 		if isinstance(self.drawing, CircleShape):
-			self.drawing.setend(p, shift)	# shift: a circle
+			self.drawing.setend(p, shift)	# straight: a circle
 			return
 		if isinstance(self.drawing, LineShape) and shift:
 			a = self.drawing.mapToScene(self.drawing.line().p1())
@@ -1341,6 +1387,9 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None:
 			self.scalerelease(ev)
 			return
+		if self.copying is not None:
+			self.endcopy()
+			return
 		if isinstance(self.drawing, TradeShape):
 			return	# drawn with clicks
 		if isinstance(self.drawing, FibShape):
@@ -1350,7 +1399,7 @@ class ImageView(QGraphicsView):
 			return
 		if self.drawstep is not None:
 			if self.drawstep == "drag":
-				self.drawto(ev)
+				self.drawto(ev.position().toPoint(), ev.modifiers())
 				if self.drawing.small():
 					self.drawstep = "p2"	# a click at the first point: then click the second one
 				else:
@@ -1472,6 +1521,42 @@ class ImageView(QGraphicsView):
 		return super().viewportEvent(ev)
 
 	# ---- copying and pasting drawings ----
+	def shapeat(self, at):
+		"""the drawing at viewport point at, or near one of its points, or None"""
+		h = self.handleat(at, grab=True)
+		if h is not None:
+			return h[0]
+		it = self.itemAt(at)
+		return it if it is not None and it in self.shapes() else None
+
+	def startcopy(self, at):
+		"""a cmd-click at viewport point at: a copy of the drawing there,
+		selected, follows the mouse till let go (see endcopy); whether
+		there was one. The copy is this image's own (no owner)"""
+		it = self.shapeat(at)
+		c = fromdict(it.todict()) if it is not None else None
+		if c is None:
+			return False
+		if self.hidden:
+			self.setdrawingsshown(True)
+		self.scene().clearSelection()
+		self.additem(c)
+		c.setSelected(True)
+		self.copying = (c, self.mapToScene(at), c.pos())
+		return True
+
+	def endcopy(self):
+		"""the copy of startcopy let go: kept where it was taken, one undo
+		step; dropped if it wasn't moved"""
+		it, _, pos = self.copying
+		self.copying = None
+		if it.pos() == pos:
+			self.scene().removeItem(it)
+			self.viewport().update()
+			return
+		self.undo.push(AddCmd(self.scene(), it, "Copy"))
+		self.viewport().update()
+
 	def copydrawings(self):
 		"""put the drawings selected on the clipboard; whether there were any"""
 		sel = [it for it in self.shapes() if it.isSelected()]
@@ -1587,7 +1672,9 @@ class ImageView(QGraphicsView):
 			self.settool("select")
 		elif k == Qt.Key.Key_Tab and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.tabkey()
-		elif k == Qt.Key.Key_Space and plain and self.spacekey is not None and self.drawing is None:
+		elif k == Qt.Key.Key_Space and self.placing():
+			self.holdspace(True)
+		elif k == Qt.Key.Key_Space and plain and self.spacekey is not None:
 			if not ev.isAutoRepeat():
 				self.spacekey(QCursor.pos())
 		elif k == Qt.Key.Key_H and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
@@ -1601,6 +1688,12 @@ class ImageView(QGraphicsView):
 		else:
 			super().keyPressEvent(ev)
 
+	def keyReleaseEvent(self, ev):
+		if ev.key() == Qt.Key.Key_Space and not ev.isAutoRepeat() and self.spaceheld:
+			self.holdspace(False)
+			return
+		super().keyReleaseEvent(ev)
+
 ALIGNS = (("Center", "center"), ("Left", "left"), ("Right", "right"))
 SNAPREACH = 16	# pixels of the screen the magnet takes a point at most
 
@@ -1610,12 +1703,23 @@ class SpaceAtMouse(QObject):
 	"""the space bar with the mouse on an image (ImageView) that hasn't the
 	focus: it takes it and shows the tools there (spacekey), as if it had
 	been clicked first; unless something is being typed, or a menu or a
-	dialog is up"""
+	dialog is up. While a point is being placed there, space keeps it
+	level or plumb instead (ImageView.holdspace), till let go"""
 	def eventFilter(self, obj, ev):
-		if (ev.type() != QEvent.Type.KeyPress or ev.key() != Qt.Key.Key_Space
-				or ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier):
+		t = ev.type()
+		if t not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) or ev.key() != Qt.Key.Key_Space:
 			return False
 		app = QApplication.instance()
+		win = app.activeWindow()
+		views = win.findChildren(ImageView) if win is not None else []
+		if t == QEvent.Type.KeyRelease:
+			held = [x for x in views if x.spaceheld]
+			for x in held:
+				if not ev.isAutoRepeat():
+					x.holdspace(False)
+			return bool(held)
+		if ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier:
+			return False
 		focus = app.focusWidget()
 		if isinstance(focus, TYPING) or (isinstance(focus, QComboBox) and focus.isEditable()):
 			return False
@@ -1623,11 +1727,14 @@ class SpaceAtMouse(QObject):
 			return False	# a text box being written
 		if app.activePopupWidget() is not None or app.activeModalWidget() is not None:
 			return False
-		win = app.activeWindow()
 		at = QCursor.pos()
-		v = next((x for x in (win.findChildren(ImageView) if win is not None else [])
+		v = next((x for x in views if x.placing()), None)	# its point may be dragged off it
+		if v is not None:
+			v.holdspace(True)
+			return True
+		v = next((x for x in views
 			if x.isVisible() and x.viewport().rect().contains(x.viewport().mapFromGlobal(at))), None)
-		if v is None or v is focus or v.spacekey is None or v.drawing is not None:
+		if v is None or v is focus or v.spacekey is None:
 			return False
 		if not ev.isAutoRepeat():
 			v.setFocus(Qt.FocusReason.MouseFocusReason)

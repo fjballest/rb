@@ -1,3 +1,9 @@
+	- Drawing: Space held while a point is placed or dragged (the
+	  second end of a line, a t-mark line say, or a handle) keeps it
+	  level or plumb with the other point, as shift does, and no
+	  longer shows the drawing tools. A drag with Cmd held on a
+	  drawing leaves a copy of it where let go (one Undo takes it
+	  away); a Cmd-click without moving copies nothing.
 	- Trades come into a roadbook and leave it in one place only
 	  (RoadBook.addtrade and deltrade): the trades table, Import
 	  Operations, the trades DayJournal sends and those put back after

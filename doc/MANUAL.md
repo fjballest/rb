@@ -615,7 +615,7 @@ The toolbar at the top of the graphics window draws on the graph:
 
 | Tool | Key | What it does |
 |------|-----|--------------|
-| Select | S | click a drawing to select it, shift-click to add more, drag to move them; drag a handle (the small squares on the one selected: a line's ends, a box's corners and sides, a fib's points and right end) to reshape it, a side moving only that side, and shift keeping a line's end or a corner level or plumb; drag the graph itself to move around |
+| Select | S | click a drawing to select it, shift-click to add more, drag to move them; drag a handle (the small squares on the one selected: a line's ends, a box's corners and sides, a fib's points and right end) to reshape it, a side moving only that side, and shift (or Space held) keeping a line's end or a corner level or plumb; ⌘-drag a drawing to leave a copy of it where you let go; drag the graph itself to move around |
 | Pencil | P | draws free hand |
 | Line, Arrow | L, A | click one end, then the other (the line follows the mouse), or drag from one to the other; double click the second end to take a line across the graph, or an arrow on to its edge; shift keeps it horizontal or vertical, and the right button drops it |
 | Ellipse | C | click its center, then any point of its edge (or drag); shift makes it a circle. Selected, drag its center or the end of a radius (across or up). Double click a line, arrow or ellipse for its color, width, style and label |
@@ -627,7 +627,9 @@ The toolbar at the top of the graphics window draws on the graph:
 After each drawing the tool is Select again, so the next clicks don't draw
 another one: **Tab** takes the tool you drew with again (Tab in a tool goes
 back to Select). **Space** shows the tools at the mouse, with their menus;
-picking one takes it and hides them, and the toolbar stays as it was. The
+picking one takes it and hides them, and the toolbar stays as it was.
+While a point is being placed or dragged, Space held keeps it level or
+plumb with the other one, as shift does, and shows no tools. The
 wheel on a tool's button pops up its menu of looks (fib sets, rectangles,
 lines saved...) centered on the button, with the one in use on it: the
 wheel turns the looks through that row, round and round, one at a time,
