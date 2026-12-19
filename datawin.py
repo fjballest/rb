@@ -25,7 +25,7 @@ from calwin import TradeCalendar, daysign, tradeorder
 from filterwin import FilterWindow, TextFilterEdit
 import imgwin
 from imgwin import ImageViewer
-from util.upath import showpath
+from util.upath import samepath, showpath
 from menus import MainMenus, addrecent, typecolors
 from backup import BackupDialog
 from objtbl import ObjectTable
@@ -331,6 +331,9 @@ class DataWindow(QMainWindow):
 		file_path, _ = QFileDialog.getSaveFileName(
 			self, "Save (Filtered) Roadbook as", tradedir(), "")
 		if not file_path:
+			return
+		if samepath(file_path, self.rb.dir):	# its own folder: all of it, as Save
+			self.saveroadbook()
 			return
 		self.rb.save(file_path, filtered=True)
 

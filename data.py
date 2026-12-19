@@ -13,7 +13,7 @@ import sys
 import shutil
 from csv_mapper import load_objects_from_csv, write_objects_to_csv, object_rows
 
-from util.upath import showpath
+from util.upath import samepath, showpath
 from newdata import NEWACCOUNT, NEWCURRENCIES, NEWFEATURES, NEWINSTRUMENTS, NEWSETUPS, NEWTRADES
 
 UDIRS = ("/u", "~/u")	# where the trade directory is, when there is one
@@ -1083,9 +1083,11 @@ class RoadBook:
 
 
 	def save(self, dirpath: str = None, filtered=False) -> None:
-		"""save files at dir, create it when it does not exist.
-		"""
-		savingas = (dirpath is not None and self.dir is not None and dirpath != self.dir)
+		"""save files at dir, create it when it does not exist. filtered
+		saves only the trades listed, and only as another roadbook: over
+		its own folder it would lose the rest"""
+		savingas = dirpath is not None and self.dir is not None and not samepath(dirpath, self.dir)
+		filtered = filtered and savingas
 		if dirpath is None:
 			dirpath = self.dir
 		if dirpath is None:
@@ -1209,7 +1211,7 @@ class RoadBook:
 		copyfile(fname, fname+BCK)
 		objs = self.named(tbl, getattr(self, tbl.attr))
 		if tbl.attr == "trades":
-			if filtered and self.filteredtrades:
+			if filtered and self.filteredtrades is not None:	# none listed: none saved
 				objs = self.filteredtrades
 			self.findgraphs(objs)
 			kept = [t.graf for t in objs]
@@ -1276,7 +1278,7 @@ class RoadBook:
 
 	def savegraphs(self, filtered=False) -> None:
 		trades = self.trades
-		if filtered and self.filteredtrades:
+		if filtered and self.filteredtrades is not None:
 			trades = self.filteredtrades
 		for t in trades:
 			if t.graf is None or len(t.graf) == 0:

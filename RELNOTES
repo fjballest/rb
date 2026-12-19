@@ -1,3 +1,13 @@
+	- Save (Filtered) Roadbook As… onto the roadbook's own folder wrote
+	  only the trades listed there and took them as saved, so the
+	  trades hidden were lost on quit: there it is a plain Save now.
+	  With a filter that lists no trade, it saved all of them instead
+	  of none.
+	- tests/test_fuzz.py: random adds, edits (form, cell, Replace All),
+	  deletes, B/D/R toggles, filters, groups, saves, Save As, reloads
+	  and imports, checking after each one that the roadbook, the
+	  table and the disk agree (python3 tests/test_fuzz.py [seed
+	  [steps]]).
 	- bin/mkprj waits for the app it quits to be gone (up to 10 s), and no
 	  longer prints the "User cancelled (-128)" Qt apps answer to the quit.
 	- bin/mkprj installs every app of the spec (BUNDLEs), and starts
