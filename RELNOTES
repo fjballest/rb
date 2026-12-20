@@ -1,3 +1,5 @@
+	- doc/coderules.md: design documents link the files and names they
+	  mention to the source, as relative acme addresses.
 	- The PDFs in doc link the code spans naming a file, def, class or
 	  global of the source to it, as an acme address relative to the PDF
 	  (../journal.py:/^def monthdir[(]/), so B3 on one in apdf opens the
