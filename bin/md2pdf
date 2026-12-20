@@ -11,7 +11,8 @@
 # added to the style.
 # Code spans naming a file of the project (`util/ocr.py`, `pine/`) or a
 # Python def, class or global in it (`parse`, `Journal.monthdir`) link to
-# it as an acme address, relative to the PDF (../journal.py:/^def parse[(]/),
+# it as an acme address, relative to the PDF (../journal.py:/^def.parse[(]/,
+# with . for a space, where apdf would cut it),
 # so B3 in apdf opens the source there; a name defined in several files
 # goes to the one named last in its paragraph or table row, else gets no
 # link. All relative links stay relative in the PDF.
@@ -176,40 +177,31 @@ def definitions(top):
 		for fn in sorted(f for f in fns if f.endswith('.py')):
 			f = os.path.relpath(os.path.join(dp, fn), top)
 			with open(os.path.join(dp, fn), encoding='utf-8') as fd:
-				text = fd.read()
 				try:
-					tree = ast.parse(text)
+					tree = ast.parse(fd.read())
 				except (SyntaxError, ValueError) as e:
 					print('md2pdf: %s: %s, no links to it' % (f, e), file=sys.stderr)
 					continue
 			for d in tree.body:
 				if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)):
-					add(d.name, f, '/^def %s[(]/' % d.name)
+					add(d.name, f, '/^def.%s[(]/' % d.name)
 				elif isinstance(d, ast.ClassDef):
-					add(d.name, f, '/^class %s[(:]/' % d.name)
+					add(d.name, f, '/^class.%s[(:]/' % d.name)
 					bases[d.name] = [b.id for b in d.bases if isinstance(b, ast.Name)]
 					for m in d.body:
 						if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
-							addr = methodaddr(text, d.name, m.name)
+							addr = '/^class.%s[(:]/+/def.%s[(]/' % (d.name, m.name)
 							add(d.name + '.' + m.name, f, addr)
 							add(m.name, f, addr)
 				elif isinstance(d, ast.Assign):
 					for t in d.targets:
 						if isinstance(t, ast.Name):
-							add(t.id, f, '/^%s =/' % t.id)
+							add(t.id, f, '/^%s.=/' % t.id)
 	return defs, bases
 
 def dirsof(ctx):
 	"""The directories of the files of a context, the last named first."""
 	return [p if os.path.isdir(p) else os.path.dirname(p) for k, p in reversed(ctx) if k == 'file']
-
-def methodaddr(text, cls, name):
-	"""The acme address of method name of class cls in the source text:
-	its def alone when no other def has its name, else from the class on
-	(acme shows a range from its start, and a2 of a1+a2 does not plumb)."""
-	if len(re.findall(r'def %s\(' % name, text)) == 1:
-		return '/def %s[(]/' % name
-	return '/^class %s[(:]/;/def %s[(]/' % (cls, name)
 
 class Sources:
 	"""Where the code spans of a document point to in its project."""
@@ -226,7 +218,7 @@ class Sources:
 		if '/' not in t:
 			t = './' + t
 		if addr:
-			t += ':' + addr
+			t += ':' + addr.replace(' ', '.')	# apdf cuts a link at a space
 		return t
 
 	def file(self, s, dirs):
@@ -250,7 +242,7 @@ class Sources:
 			cls = s.split('.')[0]
 			if f:
 				ctx.append(('file', f[0]))
-			elif '/^class %s[(:]/' % cls in [a for _, a in self.defs.get(cls, [])]:
+			elif '/^class.%s[(:]/' % cls in [a for _, a in self.defs.get(cls, [])]:
 				ctx.append(('class', cls))
 		return ctx
 
@@ -297,8 +289,7 @@ class Sources:
 		# taken for a name only when written as a call: name()
 		if ctx or (s.islower() and not s.endswith('()')):
 			return None
-		# not methods, whose addresses are /def m[(]/ or /^class C[(:]/;/def m[(]/
-		ds = [(f, a) for f, a in ds if a.startswith('/^') and ';' not in a]
+		ds = [(f, addr) for f, addr in ds if '+' not in addr]	# no methods
 		if ds and len({f for f, _ in ds}) == 1:
 			return ds[0]
 		return None

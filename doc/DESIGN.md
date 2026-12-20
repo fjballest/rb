@@ -77,9 +77,10 @@ each document in `doc`, next to it.
 
 In the PDFs, a code span naming a file or a def, class or global of the
 source links to it as an acme address relative to the PDF
-(`../data.py:/^def relto[(]/`): B3 on it in apdf opens the source
-there. A name defined in several files needs its file named in the same
-paragraph or table row, or written as `module.name` or `Class.name`.
+(`../data.py:/^def.relto[(]/`, with `.` for each space, as apdf cuts a
+link at a space): B3 on it in apdf opens the source there. A name
+defined in several files needs its file named in the same paragraph or
+table row, or written as `module.name` or `Class.name`.
 
 ## Source map
 

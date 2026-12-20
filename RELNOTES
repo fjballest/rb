@@ -1,3 +1,5 @@
+	- PDF source links write . for a space, as apdf cuts a link at a
+	  space, and go to a method as /^class.C[(:]/+/def.m[(]/ again.
 	- PDF links to a method plumb: /def m[(]/ when its name is unique in
 	  the file, else /^class C[(:]/;/def m[(]/ (acme took no a1+a2).
 	- doc/coderules.md: design documents link the files and names they

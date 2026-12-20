@@ -99,8 +99,8 @@ its idioms. Simplicity, clarity and generality win over cleverness.
 - Design documents link the files and identifiers they mention to the
   source, so B3 on them in apdf (macme) opens it there. A link target
   is an acme address relative to the PDF's directory, as in the repo:
-  `../src/journal.py`, `../src/journal.py:/^def parse/` (prefer a
-  regexp to a line number, which goes stale). No http: or absolute
-  paths. md2pdf makes these links from the code spans by itself;
+  `../src/journal.py`, `../src/journal.py:/^def.parse[(]/` (prefer a
+  regexp to a line number, which goes stale; `.` for a space, as apdf
+  cuts a link at a space). No http: or absolute paths. md2pdf makes these links from the code spans by itself;
   other tools (pandoc, LaTeX, Typst) write them by hand. Check them
   with `mutool run $PLAN9/lib/apdflinks.js doc/DESIGN.pdf page`.
