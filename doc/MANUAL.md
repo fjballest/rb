@@ -849,6 +849,41 @@ The keys, with their short names, are:
 
 Names ignore case, and `*` in one matches any letters (`instrument:NAS*`).
 A name the roadbook doesn't have, or a key it doesn't know, is an error.
+[Grammar](#grammar) below says it all in a few lines.
+
+### Grammar
+
+The grammar of filters, as `query.py` reads them. `'x'` is the text x,
+`[a]` is a or nothing, `a*` none or more of a, `a+` one or more, `a | b`
+either, `( )` group and `#` starts a comment. Case is ignored.
+
+```
+filter := [or]
+or     := and ('|' and)*
+and    := not+                # terms one after another: all of them
+not    := '!' not | '(' or ')' | term
+term   := '@' name            # the filter saved as name
+        | '#' word            # short for tag:word
+        | key ':' values
+        | word                # a whole word of the notes, features, tags
+values := '[' value (',' value)* ']' | '"' text '"' | value
+key    := 'instrument' | 'instr' | 'i' | 'setup' | 's'
+        | 'feature' | 'feat' | 'has' | 'f' | 'tag' | 't' | 'type'
+        | 'dir' | 'direction' | 'result' | 'res' | 'day' | 'wday'
+        | 'hour' | 'h' | 'since' | 'until' | 'filter'
+value  := name                # of instrument, setup, feature, tag, type, filter
+        | dir | result | wday | hours | date
+dir    := 'long' | 'l' | 'buy' | 'short' | 'sh' | 'sell'
+result := 'ok' | 'win' | 'ko' | 'loss' | 'neutral' | 'neut' | 'be'
+wday   := 'mon' | 'monday' | 'tue' | 'tuesday' | 'wed' | 'wednesday'
+        | 'thu' | 'thursday' | 'fri' | 'fry' | 'friday'
+        | 'sat' | 'saturday' | 'sun' | 'sunday'
+hours  := hour ['-' hour]     # hour 0 to 23
+date   := yymmdd | yyyymmdd | yyyy '-' mm '-' dd
+word   := char+               # char: any but blanks and ! | ( ); * any letters
+name   := word
+text   := any characters but "
+```
 
 ### The filter window
 

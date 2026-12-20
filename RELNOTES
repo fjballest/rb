@@ -1,3 +1,6 @@
+	- The grammar of filters is written in query.py (GRAMMAR) and shown
+	  as it is in the manual (Filters ▸ Grammar) and DESIGN.md;
+	  tests/test_grammars.py checks they agree.
 	- Drawing: Space held while a point is placed or dragged (the
 	  second end of a line, a t-mark line say, or a handle) keeps it
 	  level or plumb with the other point, as shift does, and no

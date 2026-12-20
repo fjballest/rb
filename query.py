@@ -18,12 +18,45 @@
 # Long, Short), result (res: OK, KO, Neutral), day (wday: Mon...Fri),
 # hour (h: 9 or 9-11), since and until (a date: yymmdd, yyyymmdd or
 # yyyy-mm-dd). Names ignore case and * matches any letters in them.
+# GRAMMAR below is its grammar.
 #
 import fnmatch
 import re
 from datetime import date
 
 from data import Dir, Result, RoadBook, Trade, WDay
+
+# the grammar of the language, in the notation of all the grammars: 'x'
+# is the text x, [a] is a or nothing, a* none or more of a, a+ one or
+# more, a | b either, ( ) group and # starts a comment. Case is ignored.
+# The manual and doc/DESIGN.md show it as it is here (tests/test_grammars.py).
+GRAMMAR = """
+filter := [or]
+or     := and ('|' and)*
+and    := not+                # terms one after another: all of them
+not    := '!' not | '(' or ')' | term
+term   := '@' name            # the filter saved as name
+        | '#' word            # short for tag:word
+        | key ':' values
+        | word                # a whole word of the notes, features, tags
+values := '[' value (',' value)* ']' | '"' text '"' | value
+key    := 'instrument' | 'instr' | 'i' | 'setup' | 's'
+        | 'feature' | 'feat' | 'has' | 'f' | 'tag' | 't' | 'type'
+        | 'dir' | 'direction' | 'result' | 'res' | 'day' | 'wday'
+        | 'hour' | 'h' | 'since' | 'until' | 'filter'
+value  := name                # of instrument, setup, feature, tag, type, filter
+        | dir | result | wday | hours | date
+dir    := 'long' | 'l' | 'buy' | 'short' | 'sh' | 'sell'
+result := 'ok' | 'win' | 'ko' | 'loss' | 'neutral' | 'neut' | 'be'
+wday   := 'mon' | 'monday' | 'tue' | 'tuesday' | 'wed' | 'wednesday'
+        | 'thu' | 'thursday' | 'fri' | 'fry' | 'friday'
+        | 'sat' | 'saturday' | 'sun' | 'sunday'
+hours  := hour ['-' hour]     # hour 0 to 23
+date   := yymmdd | yyyymmdd | yyyy '-' mm '-' dd
+word   := char+               # char: any but blanks and ! | ( ); * any letters
+name   := word
+text   := any characters but "
+"""
 
 KEYS = {
 	"instrument": "instrument", "instr": "instrument", "i": "instrument",

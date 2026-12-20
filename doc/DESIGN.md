@@ -69,7 +69,8 @@ its roadbooks, and sets `appconf.LIBDIR` so nothing of the user's is
 touched. `test_ops.py` checks Import Operations and the socket, with a fake
 DayJournal; `test_djdata.py` the prices from DayJournal's candles (it needs
 a journal with data, `DJDIR`, else it skips); `test_util.py` that `util/`
-is the same as in DayJournal.
+is the same as in DayJournal; `test_grammars.py` that the documents show
+the grammars of the code (`GRAMMAR`).
 
 `bin/md2pdf` (a copy of the generic one in `~/bin`) makes the PDF of
 each document in `doc`, next to it.
@@ -639,6 +640,39 @@ tree)`, `("not", e)`, `("and", [..])`, `("or", [..])`). A bad expression,
 an unknown key, or a name the roadbook doesn't have (`known(rb)`) raises
 `ValueError`. `render` writes a tree back as text with the parentheses it
 needs. `stats.TextFilter` is its old name.
+
+`GRAMMAR` in `query.py` is the grammar, shown here as it is there
+(`tests/test_grammars.py` checks this and the manual, and that it names
+every key and value of the tables `KEYS`, `DIRS`, `RESULTS` and `DAYS`;
+change it with the parser):
+
+```
+filter := [or]
+or     := and ('|' and)*
+and    := not+                # terms one after another: all of them
+not    := '!' not | '(' or ')' | term
+term   := '@' name            # the filter saved as name
+        | '#' word            # short for tag:word
+        | key ':' values
+        | word                # a whole word of the notes, features, tags
+values := '[' value (',' value)* ']' | '"' text '"' | value
+key    := 'instrument' | 'instr' | 'i' | 'setup' | 's'
+        | 'feature' | 'feat' | 'has' | 'f' | 'tag' | 't' | 'type'
+        | 'dir' | 'direction' | 'result' | 'res' | 'day' | 'wday'
+        | 'hour' | 'h' | 'since' | 'until' | 'filter'
+value  := name                # of instrument, setup, feature, tag, type, filter
+        | dir | result | wday | hours | date
+dir    := 'long' | 'l' | 'buy' | 'short' | 'sh' | 'sell'
+result := 'ok' | 'win' | 'ko' | 'loss' | 'neutral' | 'neut' | 'be'
+wday   := 'mon' | 'monday' | 'tue' | 'tuesday' | 'wed' | 'wednesday'
+        | 'thu' | 'thursday' | 'fri' | 'fry' | 'friday'
+        | 'sat' | 'saturday' | 'sun' | 'sunday'
+hours  := hour ['-' hour]     # hour 0 to 23
+date   := yymmdd | yyyymmdd | yyyy '-' mm '-' dd
+word   := char+               # char: any but blanks and ! | ( ); * any letters
+name   := word
+text   := any characters but "
+```
 
 The filter window's lists edit the expression: `setkey(text, key, yes,
 no)` replaces the terms of key that hold at the top (`conjuncts`,
