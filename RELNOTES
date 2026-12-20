@@ -1,3 +1,5 @@
+	- PDF links to a method plumb: /def m[(]/ when its name is unique in
+	  the file, else /^class C[(:]/;/def m[(]/ (acme took no a1+a2).
 	- doc/coderules.md: design documents link the files and names they
 	  mention to the source, as relative acme addresses.
 	- The PDFs in doc link the code spans naming a file, def, class or

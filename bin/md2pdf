@@ -176,8 +176,9 @@ def definitions(top):
 		for fn in sorted(f for f in fns if f.endswith('.py')):
 			f = os.path.relpath(os.path.join(dp, fn), top)
 			with open(os.path.join(dp, fn), encoding='utf-8') as fd:
+				text = fd.read()
 				try:
-					tree = ast.parse(fd.read())
+					tree = ast.parse(text)
 				except (SyntaxError, ValueError) as e:
 					print('md2pdf: %s: %s, no links to it' % (f, e), file=sys.stderr)
 					continue
@@ -189,7 +190,7 @@ def definitions(top):
 					bases[d.name] = [b.id for b in d.bases if isinstance(b, ast.Name)]
 					for m in d.body:
 						if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
-							addr = '/^class %s[(:]/+/def %s[(]/' % (d.name, m.name)
+							addr = methodaddr(text, d.name, m.name)
 							add(d.name + '.' + m.name, f, addr)
 							add(m.name, f, addr)
 				elif isinstance(d, ast.Assign):
@@ -201,6 +202,14 @@ def definitions(top):
 def dirsof(ctx):
 	"""The directories of the files of a context, the last named first."""
 	return [p if os.path.isdir(p) else os.path.dirname(p) for k, p in reversed(ctx) if k == 'file']
+
+def methodaddr(text, cls, name):
+	"""The acme address of method name of class cls in the source text:
+	its def alone when no other def has its name, else from the class on
+	(acme shows a range from its start, and a2 of a1+a2 does not plumb)."""
+	if len(re.findall(r'def %s\(' % name, text)) == 1:
+		return '/def %s[(]/' % name
+	return '/^class %s[(:]/;/def %s[(]/' % (cls, name)
 
 class Sources:
 	"""Where the code spans of a document point to in its project."""
@@ -288,7 +297,8 @@ class Sources:
 		# taken for a name only when written as a call: name()
 		if ctx or (s.islower() and not s.endswith('()')):
 			return None
-		ds = [(f, addr) for f, addr in ds if '+' not in addr]	# no methods
+		# not methods, whose addresses are /def m[(]/ or /^class C[(:]/;/def m[(]/
+		ds = [(f, a) for f, a in ds if a.startswith('/^') and ';' not in a]
 		if ds and len({f for f, _ in ds}) == 1:
 			return ds[0]
 		return None
