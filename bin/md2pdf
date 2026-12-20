@@ -10,9 +10,11 @@
 # links are relative to the .md. A file md2pdf.css next to the .md files is
 # added to the style.
 # Code spans naming a file of the project (`util/ocr.py`, `pine/`) or a
-# Python def, class or global in it (`parse`, `Journal.monthdir`) link to
-# it as an acme address, relative to the PDF (../journal.py:/^def.parse[(]/,
-# with . for a space, where apdf would cut it),
+# Python def, class or global in it, or a member of a class: a method or
+# attribute, set in the class or as self.x in its methods (`parse`,
+# `Journal.monthdir`, `Journal.days`, or `days` or `self.days` near
+# `Journal`), link to it as an acme address, relative to the PDF
+# (../journal.py:/^def.parse[(]/, with . for a space),
 # so B3 in apdf opens the source there; a name defined in several files
 # goes to the one named last in its paragraph or table row, else gets no
 # link. All relative links stay relative in the PDF.
@@ -165,9 +167,10 @@ def gittop(d):
 	return p.stdout.strip() if p.returncode == 0 else d
 
 def definitions(top):
-	"""The defs, classes, methods (Class.name) and globals of the *.py under
-	top, as name -> [(file relative to top, acme address)], in file order,
-	and the bases of each class, as name -> [names]."""
+	"""The defs, classes, members (Class.name: methods, class attributes,
+	and self.name set in methods, __init__ first) and globals of the *.py
+	under top, as name -> [(file relative to top, acme address)], in file
+	order, and the bases of each class, as name -> [names]."""
 	defs = {}
 	bases = {}
 	def add(name, f, addr):
@@ -186,18 +189,51 @@ def definitions(top):
 				if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)):
 					add(d.name, f, '/^def.%s[(]/' % d.name)
 				elif isinstance(d, ast.ClassDef):
-					add(d.name, f, '/^class.%s[(:]/' % d.name)
+					cls = '/^class.%s[(:]/' % d.name
+					add(d.name, f, cls)
 					bases[d.name] = [b.id for b in d.bases if isinstance(b, ast.Name)]
-					for m in d.body:
-						if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
-							addr = '/^class.%s[(:]/+/def.%s[(]/' % (d.name, m.name)
-							add(d.name + '.' + m.name, f, addr)
-							add(m.name, f, addr)
-				elif isinstance(d, ast.Assign):
-					for t in d.targets:
-						if isinstance(t, ast.Name):
-							add(t.id, f, '/^%s.=/' % t.id)
+					for name, addr in members(d):
+						add(d.name + '.' + name, f, cls + '+' + addr)
+						add(name, f, cls + '+' + addr)
+				else:
+					for name in assigned(d):
+						add(name, f, '/^%s.?.?[:=]/' % name)
 	return defs, bases
+
+def assigned(d):
+	"""The names assignment d sets (x = ..., x: T = ..., x: T)."""
+	if isinstance(d, ast.Assign):
+		return [t.id for t in d.targets if isinstance(t, ast.Name)]
+	if isinstance(d, ast.AnnAssign) and isinstance(d.target, ast.Name):
+		return [d.target.id]
+	return []
+
+def members(c):
+	"""The methods and attributes of class c, as (name, acme address
+	after the class line): methods, then attributes of the class body,
+	then self.x set in its methods, __init__ first, each name once."""
+	ms = []
+	seen = set()
+	def add(name, addr):
+		if name not in seen:
+			seen.add(name)
+			ms.append((name, addr))
+	fns = [m for m in c.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))]
+	for m in fns:
+		add(m.name, '/def.%s[(]/' % m.name)
+	for m in c.body:
+		for name in assigned(m):
+			add(name, '/%s.?.?[:=]/' % name)
+	fns.sort(key=lambda m: m.name != '__init__')
+	for m in fns:
+		for n in ast.walk(m):
+			ts = n.targets if isinstance(n, ast.Assign) else [n.target] \
+				if isinstance(n, (ast.AnnAssign, ast.AugAssign)) else []
+			for t in ts:
+				if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) \
+				   and t.value.id == 'self':
+					add(t.attr, '/self[.]%s.?.?[:=]/' % t.attr)
+	return ms
 
 def dirsof(ctx):
 	"""The directories of the files of a context, the last named first."""
@@ -268,6 +304,14 @@ class Sources:
 		if not m:
 			return None
 		name = m.group(1)
+		if m.group(1) == 'self' and m.group(2):
+			# self.x: x in the classes of the context
+			name = m.group(2)
+			for k, c in ctx:
+				d = k == 'class' and self.method(c, name)
+				if d:
+					return d
+			return None
 		if m.group(2):
 			name = m.group(2)
 			d = self.method(m.group(1), name)
