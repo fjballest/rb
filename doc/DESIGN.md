@@ -75,6 +75,12 @@ the grammars of the code (`GRAMMAR`).
 `bin/md2pdf` (a copy of the generic one in `~/bin`) makes the PDF of
 each document in `doc`, next to it.
 
+In the PDFs, a code span naming a file or a def, class or global of the
+source links to it as an acme address relative to the PDF
+(`../data.py:/^def relto[(]/`): B3 on it in apdf opens the source
+there. A name defined in several files needs its file named in the same
+paragraph or table row, or written as `module.name` or `Class.name`.
+
 ## Source map
 
 Files are grouped here by layer. Arrows in the import graph only go

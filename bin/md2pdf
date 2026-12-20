@@ -6,9 +6,15 @@
 # (the place for a project's documents), else of the current directory.
 # Each PDF starts with a table of contents of the ## and ### headings, with
 # links and page numbers, has page numbers at the foot, and the headings as
-# its outline (bookmarks). Relative links to x.md go to x.pdf; images and
+# its outline (bookmarks). Links to x.md beside it go to x.pdf; images and
 # links are relative to the .md. A file md2pdf.css next to the .md files is
 # added to the style.
+# Code spans naming a file of the project (`util/ocr.py`, `pine/`) or a
+# Python def, class or global in it (`parse`, `Journal.monthdir`) link to
+# it as an acme address, relative to the PDF (../journal.py:/^def parse[(]/),
+# so B3 in apdf opens the source there; a name defined in several files
+# goes to the one named last in its paragraph or table row, else gets no
+# link. All relative links stay relative in the PDF.
 # Needs python3 with markdown-it-py, mdit-py-plugins and WeasyPrint; the
 # first run installs them with pip install --user, in ~/lib/python if there
 # is one (see ~/bin/guide). WeasyPrint needs the Pango library, e.g.
@@ -77,10 +83,15 @@ if ! $py -c 'import weasyprint' >/dev/null 2>&1; then
 	exit 1
 fi
 $py - "$pairs" <<'EOF'
-import html as htmlmod, os, re, sys
+import ast, html as htmlmod, os, re, subprocess, sys
+from urllib.parse import unquote
 from markdown_it import MarkdownIt
 from weasyprint import HTML
 from mdit_py_plugins.anchors import anchors_plugin
+from markdown_it.token import Token
+
+# directories whose Python is not looked into for names
+SKIPDIRS = {'tests', 'build', 'dist', '__pycache__'}
 
 
 def slug(title):
@@ -143,16 +154,206 @@ def toc_html(hs):
 	return '<nav class="toc"><h2>Contents</h2><ul>%s</ul></nav>' % ''.join(items)
 
 def mdlinks(body):
-	"""Relative links to x.md go to x.pdf, made next to it."""
-	return re.sub(r'href="(?![a-z]+:|#)([^"#]*)\.md(#[^"]*)?"', r'href="\1.pdf\2"', body)
+	"""Links to x.md in the same directory go to x.pdf, made next to it."""
+	return re.sub(r'href="(?![a-z]+:|#)([^"#/]*)\.md(#[^"]*)?"', r'href="\1.pdf\2"', body)
+
+def gittop(d):
+	"""The top of the git repo holding directory d, else d."""
+	p = subprocess.run(['git', '-C', d, 'rev-parse', '--show-toplevel'],
+		capture_output=True, text=True)
+	return p.stdout.strip() if p.returncode == 0 else d
+
+def definitions(top):
+	"""The defs, classes, methods (Class.name) and globals of the *.py under
+	top, as name -> [(file relative to top, acme address)], in file order,
+	and the bases of each class, as name -> [names]."""
+	defs = {}
+	bases = {}
+	def add(name, f, addr):
+		defs.setdefault(name, []).append((f, addr))
+	for dp, dns, fns in os.walk(top):
+		dns[:] = sorted(d for d in dns if d not in SKIPDIRS and d[0] != '.')
+		for fn in sorted(f for f in fns if f.endswith('.py')):
+			f = os.path.relpath(os.path.join(dp, fn), top)
+			with open(os.path.join(dp, fn), encoding='utf-8') as fd:
+				try:
+					tree = ast.parse(fd.read())
+				except (SyntaxError, ValueError) as e:
+					print('md2pdf: %s: %s, no links to it' % (f, e), file=sys.stderr)
+					continue
+			for d in tree.body:
+				if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)):
+					add(d.name, f, '/^def %s[(]/' % d.name)
+				elif isinstance(d, ast.ClassDef):
+					add(d.name, f, '/^class %s[(:]/' % d.name)
+					bases[d.name] = [b.id for b in d.bases if isinstance(b, ast.Name)]
+					for m in d.body:
+						if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
+							addr = '/^class %s[(:]/+/def %s[(]/' % (d.name, m.name)
+							add(d.name + '.' + m.name, f, addr)
+							add(m.name, f, addr)
+				elif isinstance(d, ast.Assign):
+					for t in d.targets:
+						if isinstance(t, ast.Name):
+							add(t.id, f, '/^%s =/' % t.id)
+	return defs, bases
+
+def dirsof(ctx):
+	"""The directories of the files of a context, the last named first."""
+	return [p if os.path.isdir(p) else os.path.dirname(p) for k, p in reversed(ctx) if k == 'file']
+
+class Sources:
+	"""Where the code spans of a document point to in its project."""
+
+	def __init__(self, mddir, pdfdir):
+		self.top = gittop(mddir)
+		self.mddir = mddir
+		self.pdfdir = pdfdir
+		self.defs, self.bases = definitions(self.top)
+
+	def target(self, path, addr=''):
+		"""The link to path (absolute) and address, relative to the PDF's directory."""
+		t = os.path.relpath(path, self.pdfdir)
+		if '/' not in t:
+			t = './' + t
+		if addr:
+			t += ':' + addr
+		return t
+
+	def file(self, s, dirs):
+		"""The file or directory s names (as path or path:address) as
+		(path, address), looking in the directories dirs too, else None."""
+		m = re.match(r'([\w./-]*[\w/])(?::([0-9]+|/.+/))?$', s)
+		if not m or m.group(1) in ('.', '..'):
+			return None
+		for d in [self.mddir, self.top] + dirs:
+			p = os.path.normpath(os.path.join(d, m.group(1)))
+			if os.path.exists(p) and p.startswith(self.top + os.sep):
+				return p, m.group(2) or ''
+		return None
+
+	def context(self, spans):
+		"""The files and classes the code spans of a paragraph or table
+		row name, as ('file', path) and ('class', name), in their order."""
+		ctx = []
+		for s in spans:
+			f = self.file(s, dirsof(ctx))
+			cls = s.split('.')[0]
+			if f:
+				ctx.append(('file', f[0]))
+			elif '/^class %s[(:]/' % cls in [a for _, a in self.defs.get(cls, [])]:
+				ctx.append(('class', cls))
+		return ctx
+
+	def method(self, cls, name):
+		"""The (path, address) of the method name of class cls or of its
+		bases, else None."""
+		seen = set()
+		todo = [cls]
+		while todo:
+			c = todo.pop(0)
+			for f, addr in self.defs.get(c + '.' + name, []):
+				return os.path.join(self.top, f), addr
+			seen.add(c)
+			todo += [b for b in self.bases.get(c, []) if b not in seen]
+		return None
+
+	def name(self, s, ctx):
+		"""The (path, address) of the def, class or global s names, else None.
+		Class.name is a method, module.name a def in module.py. A plain name
+		is looked for in the files and classes of the context ctx, when it
+		has some, else it is a def, class or global of one file only."""
+		m = re.match(r'([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?(?:\(\))?$', s)
+		if not m:
+			return None
+		name = m.group(1)
+		if m.group(2):
+			name = m.group(2)
+			d = self.method(m.group(1), name)
+			if d:
+				return d
+			for f, addr in self.defs.get(name, []):
+				if os.path.basename(f) == m.group(1) + '.py':
+					return os.path.join(self.top, f), addr
+		ds = [(os.path.join(self.top, f), addr) for f, addr in self.defs.get(name, [])]
+		for k, c in ctx:
+			if k == 'class':
+				d = self.method(c, name)
+				if d:
+					return d
+			for f, addr in ds:
+				if k == 'file' and f == c:
+					return f, addr
+		# out of context, a lowercase word (a setting, a file of ~/lib) is
+		# taken for a name only when written as a call: name()
+		if ctx or (s.islower() and not s.endswith('()')):
+			return None
+		ds = [(f, addr) for f, addr in ds if '+' not in addr]	# no methods
+		if ds and len({f for f, _ in ds}) == 1:
+			return ds[0]
+		return None
+
+	def link(self, children, ctx):
+		"""children with links on the code spans naming sources, in the
+		paragraph or table row whose context is ctx."""
+		out = []
+		depth = 0
+		for c in children:
+			if c.type == 'link_open':
+				depth += 1
+			elif c.type == 'link_close':
+				depth -= 1
+			if c.type != 'code_inline' or depth > 0:
+				out.append(c)
+				continue
+			d = self.file(c.content, dirsof(ctx)) or self.name(c.content, ctx)
+			if d:
+				out.append(Token('link_open', 'a', 1, attrs={'href': self.target(*d)}))
+				out += [c, Token('link_close', 'a', -1)]
+			else:
+				out.append(c)
+		return out
+
+def srclinks(toks, srcs):
+	"""Links on the code spans of toks naming sources, but in headings.
+	The cells of a table row go together, as a paragraph does."""
+	blocks = []
+	intr = False
+	for i, t in enumerate(toks):
+		if t.type == 'tr_open':
+			intr = True
+			blocks.append([])
+		elif t.type == 'tr_close':
+			intr = False
+		elif t.type == 'inline' and toks[i - 1].type != 'heading_open':
+			if not intr:
+				blocks.append([])
+			blocks[-1].append(t)
+	for b in blocks:
+		spans = [c.content for t in b for c in t.children if c.type == 'code_inline']
+		ctx = srcs.context(spans)
+		for t in b:
+			t.children = srcs.link(t.children, ctx)
+def rellinks(doc, pdfdir):
+	"""WeasyPrint makes relative links absolute (file:///...): make them
+	relative to the PDF again, so they work wherever the tree goes."""
+	for p in doc.pages:
+		for i, (kind, target, rect, box) in enumerate(p.links):
+			if kind != 'external' or not target.startswith('file://'):
+				continue
+			path, addr = re.match(r'([^:]*)(.*)$', unquote(target[len('file://'):]), re.S).groups()
+			p.links[i] = (kind, os.path.relpath(path, pdfdir) + addr, rect, box)
 
 def convert(src, out):
 	out = os.path.abspath(out)
 	text = open(src, encoding='utf-8').read()
 	md = MarkdownIt('commonmark').enable(['table', 'strikethrough']).use(anchors_plugin, max_level=3, slug_func=slug)
-	body = mdlinks(md.render(text))
+	toks = md.parse(text)
+	mddir = os.path.dirname(os.path.abspath(src))
+	srclinks(toks, Sources(mddir, os.path.dirname(out)))
+	body = mdlinks(md.renderer.render(toks, md.options, {}))
 	css = CSS
-	extra = os.path.join(os.path.dirname(os.path.abspath(src)), 'md2pdf.css')
+	extra = os.path.join(mddir, 'md2pdf.css')
 	if os.path.exists(extra):
 		css += open(extra, encoding='utf-8').read()
 	hs = headings(md, text)
@@ -168,7 +369,9 @@ def convert(src, out):
 		'<title>%s</title><style>%s</style></head><body>%s</body></html>'
 		% (htmlmod.escape(title), css, body))
 	# relative links and images are relative to the Markdown file
-	HTML(string=html, base_url=os.path.dirname(os.path.abspath(src)) + '/').write_pdf(out)
+	doc = HTML(string=html, base_url=mddir + '/').render()
+	rellinks(doc, os.path.dirname(out))
+	doc.write_pdf(out)
 	print(os.path.relpath(out))
 
 def main():
