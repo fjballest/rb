@@ -25,6 +25,7 @@ from calwin import TradeCalendar, daysign, tradeorder
 from filterwin import FilterWindow, TextFilterEdit
 import imgwin
 from imgwin import ImageViewer
+from util.busy import busy
 from util.upath import samepath, showpath
 from menus import MainMenus, addrecent, typecolors
 from backup import BackupDialog
@@ -283,9 +284,10 @@ class DataWindow(QMainWindow):
 			return
 		if not self.mayleave("Open"):
 			return
-		rb = RoadBook()
-		rb.load(s)
-		self.changedata(rb)
+		with busy():
+			rb = RoadBook()
+			rb.load(s)
+			self.changedata(rb)
 		self.updateTitle()
 
 	def openroadbook(self):
@@ -542,7 +544,8 @@ class DataWindow(QMainWindow):
 		self.tradestbl.refresh()
 
 	def mkstats(self):
-		self.statswindow = StatsWindow(self.rb)
+		with busy():
+			self.statswindow = StatsWindow(self.rb)
 
 	def stats(self):
 		if self.statswindow is None:
@@ -787,11 +790,8 @@ class DataWindow(QMainWindow):
 			return
 		if len(trades) > 1 and not self.askuser(f"Set the prices of {what} from the candles in {djdata.folder()}?"):
 			return
-		QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-		try:
+		with busy():
 			n, bad = djdata.inferprices(trades, self.rb.findInstrument)
-		finally:
-			QApplication.restoreOverrideCursor()
 		if n:
 			self.tradestbl.refresh()
 			self.dirtiedTrades()
@@ -927,14 +927,12 @@ class DataWindow(QMainWindow):
 	def updaterates(self):
 		if self.rb is None:
 			return
-		QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
 		try:
-			day, rates = fetchrates()
+			with busy():
+				day, rates = fetchrates()
 		except Exception as e:
-			QApplication.restoreOverrideCursor()
 			QMessageBox.warning(self, "Update", f"Can't get the rates from the ECB: {e}")
 			return
-		QApplication.restoreOverrideCursor()
 		if not rates:
 			QMessageBox.warning(self, "Update", "The ECB sent no rates.")
 			return

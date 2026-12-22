@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction, QIcon, QKeySequence, QPalette
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 import json
 import os
+from util.busy import busy
 from util.upath import showpath
 import sys
 
@@ -280,7 +281,8 @@ class ImageViewer(QMainWindow):
 			QMessageBox.information(self, "DayJournal", "No trade is shown.")
 			return
 		inst = self.rb.findInstrument(t.instrument) if self.rb is not None else None
-		err = djlink.goto(t, inst)
+		with busy():	# DayJournal may have to start
+			err = djlink.goto(t, inst)
 		if err:
 			QMessageBox.information(self, "DayJournal", err)
 

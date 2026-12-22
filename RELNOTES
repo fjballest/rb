@@ -1,3 +1,8 @@
+	- The cursor says RoadBook is busy (util/busy.py, shared with
+	  DayJournal): the wait cursor while a roadbook opens, backups are
+	  made, cleaned up or restored, the statistics are made and
+	  DayJournal is asked to show a trade (it may have to start); the
+	  busy cursor while the trade form reads its charts with the OCR.
 	- util (shared with DayJournal): ImageView.startcrop and
 	  movedrawing, for DayJournal's Crop Panel; mapdrawing moves trades.
 v4.3.3 2026-12-20

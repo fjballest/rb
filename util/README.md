@@ -37,6 +37,7 @@ byte for byte. The apps import them as the package `util`
 | `drawing.py` | the shapes drawn, their JSON form and undo commands |
 | `drawbar.py` | the drawing toolbar and its icons |
 | `phosphor.py` | the Phosphor duotone icons (MIT) `drawbar.glyph` uses |
+| `busy.py` | the busy cursor while the app works: `with busy():`, or `Busy()` for work in the background |
 | `winlayout.py` | the Window menu: tile, cascade and the windows shown |
 | `keyhelp.py` | the ? popup: the keys of a window, from its actions and the image's tables |
 | `helpwin.py` | Help ▸ User Guide: `doc/MANUAL.md` shown and searched |

@@ -22,6 +22,7 @@ import addedtrades
 from data import Dir, Trade
 from graphocr import TradeOCR
 from menus import trashdropped
+from util.busy import Busy
 from util.upath import showpath
 from util import ocrworker
 
@@ -324,12 +325,14 @@ class TradeEdit(QDialog):
 		w.failed.connect(lambda name, why: print(f"OCR of {name}: {why}", file=sys.stderr))
 		w.finished.connect(lambda: self.chartsread(paths, read))
 		self.errors.setText("Reading the charts…")
+		self.reading = Busy(self)
 		w.start()
 
 	def chartsread(self, paths, read):
 		"""the charts at paths were read (read, as for ocrbest): the one with
 		most trade data goes first and fills in what is empty"""
 		self.ocrworker = None
+		self.reading.done()
 		self.errors.setText("")
 		order, self.tOCR = self.ocrbest(paths, read)
 		grafs = self.grafs()
@@ -344,6 +347,7 @@ class TradeEdit(QDialog):
 		if self.ocrworker is not None:
 			self.ocrworker.stop()
 			self.ocrworker = None
+			self.reading.done()
 
 	def done(self, r):
 		self.stopocr()

@@ -4,6 +4,7 @@
 # images with the same layout they have in the roadbook
 #
 import os
+from util.busy import busy
 from util.upath import showpath
 import re
 import shutil
@@ -195,7 +196,8 @@ class BackupDialog(QDialog):
 		today = date.today().strftime("%y%m%d")
 		replacing = today in backups(self.rbdir)
 		try:
-			name = makebackup(self.rbdir)
+			with busy():
+				name = makebackup(self.rbdir)
 		except OSError as e:
 			self.status.setText(f"Backup failed: {e}")
 			return
@@ -210,7 +212,8 @@ class BackupDialog(QDialog):
 				f"Remove {len(names)-1} backup{'s' if len(names) > 2 else ''} and keep only {names[-1]}?"):
 			return
 		try:
-			gone = cleanup(self.rbdir)
+			with busy():
+				gone = cleanup(self.rbdir)
 		except OSError as e:
 			self.status.setText(f"Clean up failed: {e}")
 			self.refresh()
@@ -247,7 +250,8 @@ class BackupDialog(QDialog):
 		if not self.ask("Restore backup", msg):
 			return
 		try:
-			n = restore(self.rbdir, name)
+			with busy():
+				n = restore(self.rbdir, name)
 		except (OSError, ValueError) as e:
 			self.status.setText(f"Restore failed: {e}")
 			return

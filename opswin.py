@@ -27,6 +27,7 @@ import djdata
 import djlink
 import query
 from util import applink, tvops
+from util.busy import busy
 from util.upath import samepath
 from shiboken6 import isValid
 
@@ -330,14 +331,16 @@ class OpsWindow(QDialog):
 		t = self.tradeof(o)
 		t.trade = o.number
 		self.editing = True
-		why = djlink.goto(t, self.rb.findInstrument(t.instrument), position=True, edit=True,
-			notes=self.notes.get(o.number) or None, focus=col != NOTESCOL)
+		with busy():	# DayJournal may have to start
+			why = djlink.goto(t, self.rb.findInstrument(t.instrument), position=True, edit=True,
+				notes=self.notes.get(o.number) or None, focus=col != NOTESCOL)
 		self.dwin.statusBar().showMessage(why or f"Trade {o.number} shown in DayJournal, to edit it there", 5000)
 
 	def importchecked(self):
 		"""add the trades checked to the roadbook, with their captures"""
 		if self.editing:	# the one DayJournal is editing, as it is now
-			got = djlink.finish()
+			with busy():
+				got = djlink.finish()
 			if got:
 				self.edit(got)
 		rows = [i for i, on in enumerate(self.checks()) if on]
@@ -350,43 +353,42 @@ class OpsWindow(QDialog):
 		prog.setWindowModality(Qt.WindowModality.WindowModal)
 		prog.setMinimumDuration(0)
 		added, updated, done, why = [], [], [], None
-		QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
 		try:
-			for n, i in enumerate(rows):
-				if prog.wasCanceled():
-					break
-				prog.setValue(n)
-				o = self.ops[i]
-				t = self.tradeof(o)
-				have = tvops.known(t, self.rb.trades)
-				if have:	# its graph and notes updated, as edited
-					if self.update(have, t, o, caps):
-						updated.append(have)
-					done.append(i)
-					continue
-				t.trade = self.rb.nextId()
-				prog.setLabelText(f"Trade {o.number}, {t.datein:%d %b} {t.timein:%H:%M}…")
-				QApplication.processEvents()
-				ed = self.edited.get(o.number) or {}
-				text = "\n".join(x for x in (self.notes.get(o.number), ed.get("texts")) if x)
-				found = self.rb.featuresin(text, t.setup) if text else None
-				if found:	# AutoFeatures, on its notes and the texts drawn
-					t.has = set(t.has or ()) | found
-				if caps and ed.get("graph") and os.path.exists(ed["graph"]):	# made when edited
-					t.graf = [ed["graph"]]
-				elif caps:
-					path = os.path.join(tmp, f"op{o.number}.png")
-					why = djlink.capture(t, self.rb.findInstrument(t.instrument), path, pane=True)
-					if why is not None:
-						why = f"No capture of trade {o.number} ({t.datein:%d %b} {t.timein:%H:%M}): {why}"
+			with busy():
+				for n, i in enumerate(rows):
+					if prog.wasCanceled():
 						break
-					t.graf = [path]
-				self.add(t)
-				added.append(t)
-				done.append(i)
-			prog.setValue(len(rows))
+					prog.setValue(n)
+					o = self.ops[i]
+					t = self.tradeof(o)
+					have = tvops.known(t, self.rb.trades)
+					if have:	# its graph and notes updated, as edited
+						if self.update(have, t, o, caps):
+							updated.append(have)
+						done.append(i)
+						continue
+					t.trade = self.rb.nextId()
+					prog.setLabelText(f"Trade {o.number}, {t.datein:%d %b} {t.timein:%H:%M}…")
+					QApplication.processEvents()
+					ed = self.edited.get(o.number) or {}
+					text = "\n".join(x for x in (self.notes.get(o.number), ed.get("texts")) if x)
+					found = self.rb.featuresin(text, t.setup) if text else None
+					if found:	# AutoFeatures, on its notes and the texts drawn
+						t.has = set(t.has or ()) | found
+					if caps and ed.get("graph") and os.path.exists(ed["graph"]):	# made when edited
+						t.graf = [ed["graph"]]
+					elif caps:
+						path = os.path.join(tmp, f"op{o.number}.png")
+						why = djlink.capture(t, self.rb.findInstrument(t.instrument), path, pane=True)
+						if why is not None:
+							why = f"No capture of trade {o.number} ({t.datein:%d %b} {t.timein:%H:%M}): {why}"
+							break
+						t.graf = [path]
+					self.add(t)
+					added.append(t)
+					done.append(i)
+				prog.setValue(len(rows))
 		finally:
-			QApplication.restoreOverrideCursor()
 			prog.close()
 		if added or updated:
 			self.dwin.refreshnames()

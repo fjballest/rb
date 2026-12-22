@@ -124,7 +124,10 @@ apps, which must stay the same (`util/README.md` has the rules;
 imported as the package `util`: `appconf.py` (settings in `~/lib`),
 `upath.py` (paths shown), `applink.py` (the apps talking), `ocr.py` and
 `ocrworker.py` (OCR in a process of its own), `viewer.py`, `drawing.py`,
-`drawbar.py` (drawing), `winlayout.py`, `helpwin.py` and `tvops.py`.
+`drawbar.py` (drawing), `winlayout.py`, `helpwin.py`, `tvops.py` and
+`busy.py` (the busy cursor: `busy()` around work that holds the app,
+`Busy` for work in the background, as the OCR of the charts; the only
+code that sets the cursor).
 
 ## Data model
 
