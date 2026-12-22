@@ -264,12 +264,13 @@ class ImageView(QGraphicsView):
 	def additem(self, it):
 		self.scene().addItem(it)
 		it.setVisible(not self.hidden)
+		if not isinstance(it, TradeShape):	# its tags go on the axes
+			it.plotfn = lambda: self.plotfn() if self.plotfn is not None else None
 		if isinstance(it, TextShape):
 			it.edited = self.textedited
 		elif isinstance(it, (RectShape, LineShape, CircleShape)):
 			it.edit = self.editshape
 			if isinstance(it, LineShape):
-				it.plotfn = lambda: self.plotfn() if self.plotfn is not None else None
 				it.axesfn = lambda: self.axesfn() if self.axesfn is not None and self.pricefn is not None else None
 				it.pricefn = lambda y: self.pricefn(y) if self.pricefn is not None else None
 		elif isinstance(it, FibShape):

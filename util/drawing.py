@@ -80,7 +80,25 @@ def paintlabel(it, painter, r):
 def clipout(painter, it, r):
 	"""draw nothing under label rect r from now on, so lines don't cross it"""
 	big = it.boundingRect().adjusted(-50, -50, 50, 50).toAlignedRect()
-	painter.setClipRegion(QRegion(big).subtracted(QRegion(r.adjusted(-3, 0, 3, 0).toAlignedRect())))
+	painter.setClipRegion(QRegion(big).subtracted(QRegion(r.adjusted(-3, 0, 3, 0).toAlignedRect())),
+		Qt.ClipOperation.IntersectClip)
+
+def clipplot(it, painter):
+	"""on a data chart, draw nothing of it past the plot (its plotfn, set
+	by the view), so a drawing moved off it doesn't cover the axes"""
+	fn = getattr(it, "plotfn", None)
+	r = fn() if fn is not None else None
+	if r is not None:
+		painter.setClipRect(it.mapRectFromScene(r), Qt.ClipOperation.IntersectClip)
+
+def inplot(paint):
+	"""paint of a shape, clipped to the plot of a data chart (see clipplot)"""
+	def clipped(self, painter, option, widget=None):
+		painter.save()
+		clipplot(self, painter)
+		paint(self, painter, option, widget)
+		painter.restore()
+	return clipped
 
 def labeldict(it, d):
 	"""add the label of it, if any, and its line style to d"""
@@ -288,10 +306,11 @@ class LineShape(QGraphicsLineItem):
 
 	def paint(self, painter, option, widget=None):
 		painter.setRenderHint(painter.RenderHint.Antialiasing)
+		painter.save()
+		clipplot(self, painter)
 		lr = self.labelrect()
 		if lr is not None:
 			paintlabel(self, painter, lr)
-			painter.save()
 			clipout(painter, self, lr)
 		painter.setPen(mkpen(self.color, self.width, self.dash))
 		l = self.line()
@@ -305,8 +324,7 @@ class LineShape(QGraphicsLineItem):
 			painter.drawPolygon(h)
 		else:
 			painter.drawLine(self.drawn())
-		if lr is not None:
-			painter.restore()
+		painter.restore()
 		tag = self.axistag()
 		if tag is not None:	# its price or time on the axis
 			r = self.mapRectFromScene(tag[0])
@@ -422,12 +440,14 @@ class CircleShape(QGraphicsEllipseItem):
 			path.addRect(lr)
 		return path
 
+	@inplot
 	def paint(self, painter, option, widget=None):
 		painter.setRenderHint(painter.RenderHint.Antialiasing)
+		painter.save()
+		clipplot(self, painter)
 		lr = self.labelrect()
 		if lr is not None:
 			paintlabel(self, painter, lr)
-			painter.save()
 			clipout(painter, self, lr)
 		painter.setPen(mkpen(self.color, self.width, self.dash))
 		painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -593,6 +613,7 @@ class RectShape(QGraphicsRectItem):
 		s.setWidth(max(self.width, 1) + 8)
 		return s.createStroke(path)
 
+	@inplot
 	def paint(self, painter, option, widget=None):
 		painter.setRenderHint(painter.RenderHint.Antialiasing)
 		r = self.rect()
@@ -723,6 +744,7 @@ class PencilShape(QGraphicsPathItem):
 		s.setCapStyle(Qt.PenCapStyle.RoundCap)
 		return s.createStroke(self.path())
 
+	@inplot
 	def paint(self, painter, option, widget=None):
 		painter.setRenderHint(painter.RenderHint.Antialiasing)
 		painter.setPen(self.pen())
@@ -905,6 +927,7 @@ class FibShape(QGraphicsItem):
 		s.setWidth(max(self.width, 1) + 8)
 		return s.createStroke(path)
 
+	@inplot
 	def paint(self, painter, option, widget=None):
 		painter.setRenderHint(painter.RenderHint.Antialiasing)
 		left, right = self.xs()
@@ -1028,6 +1051,7 @@ class TextShape(QGraphicsTextItem):
 	def setsize(self, size):
 		self.setprops({"size": size})
 
+	@inplot
 	def paint(self, painter, option, widget=None):
 		r = self.boundingRect()
 		painter.setPen(mkpen(self.color, 1) if self.border else Qt.PenStyle.NoPen)

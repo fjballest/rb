@@ -1,3 +1,4 @@
+	- Shared util/: drawings on DayJournal's data charts clipped to the plot.
 	- The cursor says RoadBook is busy (util/busy.py, shared with
 	  DayJournal): the wait cursor while a roadbook opens, backups are
 	  made, cleaned up or restored, the statistics are made and
