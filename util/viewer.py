@@ -11,7 +11,9 @@ import sys
 import tempfile
 
 from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+	QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
+)
 from PySide6.QtWidgets import (
 	QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem,
 	QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit,
@@ -57,7 +59,7 @@ class ImageView(QGraphicsView):
 	crosschanged = Signal(bool)	# the crosshair was turned on or off
 	hiddenchanged = Signal(bool)	# the drawings were hidden (True) or shown again
 	shapesaved = Signal(str, str, dict)	# the look of a shape of kind was saved with this name
-	hint = Signal(str)		# what to do next, while scaling a panel
+	hint = Signal(str)		# what to do next, while scaling or cropping a panel
 	snapchanged = Signal(bool)	# the image has (True) or lost candles for the magnet (see setsnap)
 	magnetchanged = Signal(bool)	# the magnet was turned on or off
 
@@ -153,6 +155,7 @@ class ImageView(QGraphicsView):
 		self.cross = None
 		self.hidden = False	# the drawings are hidden, for this image and the next ones
 		self.scaler = None	# while scaling a panel: see startscale
+		self.cropper = None	# while cropping the image: see startcrop
 		self.settool("select")
 
 	def undochanged(self, _index):
@@ -181,6 +184,7 @@ class ImageView(QGraphicsView):
 		"""show the image at path with the drawing saved for it; its undo
 		goes on from where it was, if it was shown before (key, else path)"""
 		self.scaler = None
+		self.cropper = None
 		self.commitedit()
 		self.loading = True
 		self.drawing = None
@@ -702,6 +706,9 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None:
 			self.scalepress(ev)
 			return
+		if self.cropper is not None:
+			self.croppress(ev)
+			return
 		self.nomenu = False
 		if self.drawing is not None and ev.button() == Qt.MouseButton.RightButton:
 			self.cancelfib()	# the right button drops what is being drawn
@@ -803,6 +810,9 @@ class ImageView(QGraphicsView):
 		self.mouseat = ev.position().toPoint()
 		if self.scaler is not None:
 			self.scalemove(ev)
+			return
+		if self.cropper is not None:
+			self.cropmove(ev)
 			return
 		if self.copying is not None:
 			it, at, pos = self.copying
@@ -947,6 +957,8 @@ class ImageView(QGraphicsView):
 		double click that ends it, and should call endscale(keep)"""
 		if self.pixitem is None:
 			return False
+		if self.cropper is not None:
+			self.endcrop()
 		self.cancelfib()
 		self.settool("select")
 		self.setDragMode(QGraphicsView.DragMode.NoDrag)
@@ -1141,6 +1153,144 @@ class ImageView(QGraphicsView):
 			painter.drawLine(QPointF(r.left(), gy), QPointF(r.right(), gy))
 		painter.restore()
 
+	# ---- cropping the image ----
+	# Drag a rectangle on the image: what is outside it is cut. Drag its
+	# edges or corners to change it, inside it to move it, outside it for
+	# a new one. A double click or Return ends, calling done with the
+	# rectangle (in image pixels); Esc or the right button cancel.
+	def startcrop(self, done):
+		"""start cropping the image; done(rect) is called on the double click
+		or Return that ends it, and should call endcrop()"""
+		if self.pixitem is None:
+			return False
+		self.cancelscale()
+		self.cancelfib()
+		self.settool("select")
+		self.setDragMode(QGraphicsView.DragMode.NoDrag)
+		self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+		self.cropper = {"rect": None, "drag": None, "done": done}
+		self.hint.emit("Drag the rectangle to keep (Esc cancels)")
+		return True
+
+	def croprect(self):
+		"""the rectangle to keep, in image pixels, or None"""
+		r = self.cropper["rect"]
+		return None if r is None else r.normalized().toAlignedRect().intersected(self.sceneRect().toAlignedRect())
+
+	def cropedges(self, p):
+		"""the edges of the rectangle near scene point p ("l", "t", "r", "b"),
+		"move" inside it, or "" (a new rectangle)"""
+		r = self.cropper["rect"]
+		if r is None:
+			return ""
+		r = r.normalized()
+		d = CROPREACH / self.transform().m11()
+		inx = r.left() - d <= p.x() <= r.right() + d
+		iny = r.top() - d <= p.y() <= r.bottom() + d
+		e = ""
+		if iny and abs(p.x() - r.left()) <= d:
+			e += "l"
+		elif iny and abs(p.x() - r.right()) <= d:
+			e += "r"
+		if inx and abs(p.y() - r.top()) <= d:
+			e += "t"
+		elif inx and abs(p.y() - r.bottom()) <= d:
+			e += "b"
+		if not e and r.contains(p):
+			e = "move"
+		return e
+
+	def croppress(self, ev):
+		cr = self.cropper
+		if ev.button() == Qt.MouseButton.RightButton:
+			self.endcrop()
+			return
+		if ev.button() != Qt.MouseButton.LeftButton:
+			return
+		p = self.clamp(self.mapToScene(ev.position().toPoint()))
+		e = self.cropedges(p)
+		if not e:
+			cr["rect"] = QRectF(p, p)
+			e = "rb"
+		cr["drag"] = (e, p, cr["rect"].normalized())
+		self.viewport().update()
+
+	def cropmove(self, ev):
+		cr = self.cropper
+		p = self.clamp(self.mapToScene(ev.position().toPoint()))
+		if cr["drag"] is None:
+			e = self.cropedges(p)
+			self.viewport().setCursor(CROPCURSORS.get(e, Qt.CursorShape.CrossCursor))
+			return
+		e, p0, r0 = cr["drag"]
+		r = QRectF(r0)
+		if e == "move":
+			s = self.sceneRect()
+			dx = min(max(p.x() - p0.x(), s.left() - r0.left()), s.right() - r0.right())
+			dy = min(max(p.y() - p0.y(), s.top() - r0.top()), s.bottom() - r0.bottom())
+			r.translate(dx, dy)
+		else:
+			if "l" in e:
+				r.setLeft(p.x())
+			if "r" in e:
+				r.setRight(p.x())
+			if "t" in e:
+				r.setTop(p.y())
+			if "b" in e:
+				r.setBottom(p.y())
+		cr["rect"] = r
+		k = self.croprect()
+		self.hint.emit(f"Keep {k.width()}×{k.height()} of {self.sceneRect().width():.0f}×"
+			f"{self.sceneRect().height():.0f}: drag its edges to change it, double click or Return when done")
+		self.viewport().update()
+
+	def croprelease(self, ev):
+		cr = self.cropper
+		if cr["drag"] is None:
+			return
+		cr["drag"] = None
+		r = cr["rect"].normalized()
+		if r.width() < CROPMIN or r.height() < CROPMIN:	# a click: no rectangle
+			cr["rect"] = None
+		else:
+			cr["rect"] = r
+		self.viewport().update()
+
+	def cropdone(self):
+		"""the double click or Return that ends cropping"""
+		cr = self.cropper
+		r = self.croprect() if cr["rect"] is not None else None
+		if r is None or r == self.sceneRect().toAlignedRect():
+			self.endcrop()	# nothing to cut
+			return
+		cr["drag"] = None
+		QTimer.singleShot(0, lambda: cr["done"](r))	# after the click
+
+	def endcrop(self):
+		"""end cropping (the window has replaced the image, or not)"""
+		self.cropper = None
+		self.settool(self.tool)
+		self.hint.emit("")
+		self.viewport().update()
+
+	def drawcropper(self, painter):
+		r = self.cropper["rect"]
+		if r is None:
+			return
+		r = r.normalized()
+		painter.save()
+		outside = QPainterPath()
+		outside.addRect(self.sceneRect())
+		inside = QPainterPath()
+		inside.addRect(r)
+		painter.fillPath(outside.subtracted(inside), QColor(0, 0, 0, 110))	# what is cut, dimmed
+		pen = QPen(QColor("#1e88e5"), 2)
+		pen.setCosmetic(True)
+		pen.setStyle(Qt.PenStyle.DashLine)
+		painter.setPen(pen)
+		painter.drawRect(r)
+		painter.restore()
+
 	# ---- crosshair ----
 	def setcrosshair(self, on):
 		self.crosshair = bool(on)
@@ -1188,6 +1338,9 @@ class ImageView(QGraphicsView):
 		self.drawhandles(painter)
 		if self.scaler is not None:
 			self.drawscaler(painter)
+			return
+		if self.cropper is not None:
+			self.drawcropper(painter)
 			return
 		p = self.cross
 		if p is None:
@@ -1387,6 +1540,9 @@ class ImageView(QGraphicsView):
 		if self.scaler is not None:
 			self.scalerelease(ev)
 			return
+		if self.cropper is not None:
+			self.croprelease(ev)
+			return
 		if self.copying is not None:
 			self.endcopy()
 			return
@@ -1444,6 +1600,9 @@ class ImageView(QGraphicsView):
 			return
 		if self.scaler is not None:
 			self.scaledouble()
+			return
+		if self.cropper is not None:
+			self.cropdone()
 			return
 		if isinstance(self.drawing, FibShape):
 			if self.fibstep == "right":
@@ -1618,7 +1777,7 @@ class ImageView(QGraphicsView):
 
 	def tabkey(self):
 		"""Tab: the tool of the last drawing again, or select when drawing"""
-		if self.drawing is not None or self.scaler is not None:
+		if self.drawing is not None or self.scaler is not None or self.cropper is not None:
 			return
 		if self.tool == "select" and self.lasttool:
 			self.settool(self.lasttool)
@@ -1662,10 +1821,15 @@ class ImageView(QGraphicsView):
 		if k in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
 			if self.delkey is None or not self.delkey():
 				self.deleteselected()
-		elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.enterkey is not None and self.enterkey():
+		elif (k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.cropper is None
+				and self.enterkey is not None and self.enterkey()):
 			pass
 		elif k == Qt.Key.Key_Escape and self.scaler is not None:
 			self.cancelscale()
+		elif k == Qt.Key.Key_Escape and self.cropper is not None:
+			self.endcrop()
+		elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.cropper is not None:
+			self.cropdone()
 		elif k == Qt.Key.Key_Escape:
 			self.cancelfib()
 			self.scene().clearSelection()
@@ -1696,6 +1860,13 @@ class ImageView(QGraphicsView):
 
 ALIGNS = (("Center", "center"), ("Left", "left"), ("Right", "right"))
 SNAPREACH = 16	# pixels of the screen the magnet takes a point at most
+CROPREACH = 6	# pixels of the screen an edge of the crop rectangle takes the mouse at
+CROPMIN = 4	# image pixels a crop rectangle has at least, or it was a click
+CROPCURSORS = {"l": Qt.CursorShape.SizeHorCursor, "r": Qt.CursorShape.SizeHorCursor,
+	"t": Qt.CursorShape.SizeVerCursor, "b": Qt.CursorShape.SizeVerCursor,
+	"lt": Qt.CursorShape.SizeFDiagCursor, "rb": Qt.CursorShape.SizeFDiagCursor,
+	"lb": Qt.CursorShape.SizeBDiagCursor, "rt": Qt.CursorShape.SizeBDiagCursor,
+	"move": Qt.CursorShape.SizeAllCursor}
 
 TYPING = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)	# where space is typed, and stays
 
@@ -1767,7 +1938,7 @@ def mapdrawing(data, side, split, base, a, b):
 			if onside(x + w / 2):
 				y0, y1 = my(y), my(y + h)
 				d["rect"] = [x, round(y0, 1), w, round(y1 - y0, 1)]
-		elif k == "pencil" and d.get("points"):
+		elif d.get("points"):	# pencils, trades
 			if onside(d["points"][0][0]):
 				d["points"] = [mp(p) for p in d["points"]]
 		elif "p1" in d and "p2" in d:	# lines, arrows, fibs
@@ -1776,6 +1947,25 @@ def mapdrawing(data, side, split, base, a, b):
 		elif "pos" in d:	# texts
 			if onside(d["pos"][0]):
 				d["pos"] = mp(d["pos"])
+		out.append(d)
+	return dict(data, shapes=out)
+
+def movedrawing(data, dx, dy):
+	"""data, the drawings as saved, with every shape moved by dx, dy, as
+	Crop Panel moves them when it cuts the image"""
+	def mp(p):
+		return [round(p[0] + dx, 1), round(p[1] + dy, 1)]
+	out = []
+	for d in data.get("shapes", []):
+		d = dict(d)
+		if "rect" in d:
+			x, y, w, h = d["rect"]
+			d["rect"] = [*mp((x, y)), w, h]
+		for k in ("p1", "p2", "pos"):
+			if k in d:
+				d[k] = mp(d[k])
+		if d.get("points"):
+			d["points"] = [mp(p) for p in d["points"]]
 		out.append(d)
 	return dict(data, shapes=out)
 

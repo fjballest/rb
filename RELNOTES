@@ -1,3 +1,5 @@
+	- util (shared with DayJournal): ImageView.startcrop and
+	  movedrawing, for DayJournal's Crop Panel; mapdrawing moves trades.
 v4.3.3 2026-12-20
 	- PDF source links write . for a space, as apdf cuts a link at a
 	  space, and go to a method as /^class.C[(:]/+/def.m[(]/ again.

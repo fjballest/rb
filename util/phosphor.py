@@ -383,6 +383,11 @@ BODIES = {
 	),
 }
 
+# icons made of others: "todata" (the capture's drawings to its data), the
+# database smaller with an arrow going into it
+BODIES["todata"] = ('<path d="M8,116H60V96L104,128L60,160V140H8Z"/>'
+	'<g transform="translate(80,32) scale(0.75)">' + BODIES["data"] + '</g>')
+
 def svg(kind, color):
 	"""the SVG of the icon for kind, in color (a #rrggbb name), or None"""
 	if kind not in BODIES:
