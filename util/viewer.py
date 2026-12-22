@@ -1970,21 +1970,27 @@ def movedrawing(data, dx, dy):
 		out.append(d)
 	return dict(data, shapes=out)
 
+KEPTKEYS = ("owner", "study")	# what a window says of a shape, kept on its item (see ownedshape)
+
 def ownedshape(d):
 	"""the item of shape d (see fromdict), keeping its owner, when it has
 	one: the name of the image it belongs to, when the window shows it on
 	another one (a data chart's drawings on those of lower time frames);
-	copies have none"""
+	copies have none. Its study (the label of the drawings it goes with,
+	on DayJournal's data charts) is kept too"""
 	it = fromdict(d)
-	if it is not None and d.get("owner"):
-		it.owner = str(d["owner"])
+	if it is not None:
+		for k in KEPTKEYS:
+			if d.get(k):
+				setattr(it, k, str(d[k]))
 	return it
 
 def owneddict(it):
-	"""shape item it as saved, with its owner if it has one (see ownedshape)"""
+	"""shape item it as saved, with its owner and study if it has them (see ownedshape)"""
 	d = it.todict()
-	if getattr(it, "owner", None):
-		d["owner"] = it.owner
+	for k in KEPTKEYS:
+		if getattr(it, k, None):
+			d[k] = getattr(it, k)
 	return d
 
 def renderfile(path, drawing=None):
