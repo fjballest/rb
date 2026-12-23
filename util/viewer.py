@@ -753,6 +753,12 @@ class ImageView(QGraphicsView):
 		if self.tool == "select" and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
 			if self.startcopy(ev.position().toPoint()):
 				return
+		if self.tool == "select" and ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+			it = self.shapeat(ev.position().toPoint())
+			if it is not None and not it.isSelected():	# added to those selected (on one selected: reshaped level)
+				it.setSelected(True)
+				self.shiftadded = True	# its release leaves the selection as it is
+				return
 		if self.tool == "select":
 			h = self.handleat(ev.position().toPoint(), grab=True)
 			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
@@ -1546,6 +1552,9 @@ class ImageView(QGraphicsView):
 			return
 		if self.copying is not None:
 			self.endcopy()
+			return
+		if getattr(self, "shiftadded", False):
+			self.shiftadded = False
 			return
 		if isinstance(self.drawing, TradeShape):
 			return	# drawn with clicks

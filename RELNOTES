@@ -1,3 +1,4 @@
+	- Shared util/: shift-click on a drawing adds it to those selected.
 	- Shared util/: a drawing keeps its study (DayJournal's data charts).
 	- Shared util/: drawings on DayJournal's data charts clipped to the plot.
 	- The cursor says RoadBook is busy (util/busy.py, shared with
