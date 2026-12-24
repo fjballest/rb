@@ -110,13 +110,25 @@ def labeldict(it, d):
 			d["labelcolor"] = it.labelcolor
 	return d
 
+# how a line extends to the edges: (name, value); "" is not extended
+EXTENDS = (("No", ""), ("Before", "before"), ("After", "after"), ("Across", "across"))
+
+def extendside(v):
+	"""how a line extends, one of EXTENDS, from v as saved: True (older
+	files and looks) is across"""
+	if v is True:
+		return "across"
+	return v if v in [e for _, e in EXTENDS] else ""
+
 class LineShape(QGraphicsLineItem):
 	"""a line, with a head at its end when arrow, solid, dashed or dotted
 	(dash), and a label above, across or below it (valign) at its left end,
 	its middle or past its right end (align). A line (not an arrow) can
-	extend across the image: a horizontal one to the left and right edges,
-	a vertical one to the top and bottom, any other to where it meets them
-	(on a data chart, the edges of its plot: plotfn); then its label goes
+	extend (EXTENDS) before its points (left, or up for a vertical one),
+	after them (right, or down) or across the image: a horizontal one to
+	the left and right edges, a vertical one to the top and bottom, any
+	other to where it meets them (on a data chart, the edges of its plot:
+	plotfn); then its label goes
 	by the edges: at the left or right one (align) for a horizontal line,
 	the top or bottom one (valign) for a vertical one; and with mark, its
 	price or time is shown on the axis (axesfn, pricefn, as a position's).
@@ -124,14 +136,14 @@ class LineShape(QGraphicsLineItem):
 	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "extend", "mark")
 
 	def __init__(self, p1, p2, color, width, arrow=False, dash="solid", label="", labelcolor=None,
-			valign="above", align="center", size=LABELSIZE, extend=False, mark=False):
+			valign="above", align="center", size=LABELSIZE, extend="", mark=False):
 		super().__init__(QLineF(p1, p2))
 		self.kind = "arrow" if arrow else "line"
 		self.color = color
 		self.width = width
 		self.dash, self.label, self.labelcolor, self.valign, self.align, self.size = (
 			dash, label, labelcolor, valign, align, size)
-		self.extend = bool(extend)
+		self.extend = extendside(extend)
 		self.mark = bool(mark)
 		self.edit = None
 		self.plotfn = None	# set by the view: () -> the plot of a data chart (scene), or None
@@ -149,6 +161,7 @@ class LineShape(QGraphicsLineItem):
 
 	def setprops(self, d):
 		setprops(self, d)
+		self.extend = extendside(self.extend)
 
 	def itemChange(self, change, value):
 		if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange and self.extended():
@@ -177,10 +190,19 @@ class LineShape(QGraphicsLineItem):
 		return self.valign in ("above", "below") if self.vertical() else self.align in ("left", "right")
 
 	def drawn(self):
-		"""the line as drawn: extended to the edges of the image (or plot), if so"""
+		"""the line as drawn: extended to the edges of the image (or plot)
+		before its points, after them or across, if so"""
 		if not self.extended():
 			return self.line()
-		return self.clipped(self.area())
+		e = self.clipped(self.area())	# e.p1() lies on the side of p1, e.p2() on that of p2
+		if self.extend == "across":
+			return e
+		l = self.line()
+		key = (lambda p: p.y()) if self.vertical() else (lambda p: p.x())
+		p1first = key(l.p1()) <= key(l.p2())
+		if (self.extend == "before") == p1first:
+			return QLineF(e.p1(), l.p2())
+		return QLineF(l.p1(), e.p2())
 
 	def clipped(self, r):
 		"""the line through its two points, between the sides of rectangle r"""
@@ -348,7 +370,7 @@ class LineShape(QGraphicsLineItem):
 		p1, p2 = self.mapToScene(l.p1()), self.mapToScene(l.p2())
 		d = labeldict(self, {"kind": self.kind, "p1": pt(p1), "p2": pt(p2), "color": self.color, "width": self.width})
 		if self.extend and self.kind == "line":
-			d["extend"] = True
+			d["extend"] = self.extend
 		if self.mark and self.kind == "line":
 			d["mark"] = True
 		return d
@@ -1427,7 +1449,7 @@ def fromdict(d):
 			"size": float(d.get("size", LABELSIZE))}
 		if k in ("line", "arrow"):
 			return LineShape(QPointF(*d["p1"]), QPointF(*d["p2"]), color, float(d.get("width", 3)), k == "arrow",
-				dash, **label, extend=bool(d.get("extend")), mark=bool(d.get("mark")))
+				dash, **label, extend=d.get("extend"), mark=bool(d.get("mark")))
 		if k == "circle":
 			return CircleShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), dash, **label)
 		if k == "rect":

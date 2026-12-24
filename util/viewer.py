@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from util.drawing import (
-	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
+	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, EXTENDS, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
 	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
 )
 
@@ -656,7 +656,7 @@ class ImageView(QGraphicsView):
 			self.scene().removeItem(it)
 			return
 		if extend and isinstance(it, LineShape) and it.kind == "line":
-			it.setprops({"extend": True})
+			it.setprops({"extend": "across"})
 		elif extend and isinstance(it, LineShape):
 			l = it.line()
 			e = it.clipped(it.mapRectFromScene(self.sceneRect()))
@@ -2299,6 +2299,8 @@ class TextDialog(QDialog):
 		return {"color": self.color.color, "size": self.size.currentData(), "style": self.style.currentData(),
 			"border": self.border.isChecked(), "bg": self.bg.color if self.hasbg.isChecked() else ""}
 
+# which way before and after go, for a line not vertical (False) or vertical (True)
+EXTENDHINTS = {False: {"before": " (left)", "after": " (right)"}, True: {"before": " (up)", "after": " (down)"}}
 DASHNAMES = (("Solid", "solid"), ("Dashed", "dash"), ("Dotted", "dot"))
 WIDTHS = (1.0, 2.0, 3.0, 5.0, 8.0)
 SIZES = (10, 12, 14, 16, 18, 22, 28, 36)
@@ -2349,12 +2351,13 @@ class ShapeDialog(QDialog):
 		self.color.picked.connect(self.colorpicked)
 		self.extend = None
 		if it.kind == "line":
-			self.extend = QCheckBox("Extend across the image")
-			self.extend.setChecked(it.extend)
-			self.extend.setToolTip("a horizontal line goes to the left and right edges, a vertical one "
+			vertical = it.vertical()
+			self.extend = combo([(n + EXTENDHINTS[vertical].get(e, ""), e) for n, e in EXTENDS], it.extend)
+			self.extend.setToolTip("to the edges of the chart before its points, after them or both: "
+				"a horizontal line to the left and right edges, a vertical one "
 				"to the top and bottom, any other to where it meets the edges")
-			form.addRow("", self.extend)
-			self.extend.toggled.connect(lambda *_: self.changed.emit())
+			form.addRow("Extend:", self.extend)
+			self.extend.currentIndexChanged.connect(lambda *_: self.changed.emit())
 			self.mark = QCheckBox("Mark its price or time on the axis")
 			self.mark.setChecked(it.mark)
 			self.mark.setToolTip("on a data chart, a horizontal line extended shows its price on the price axis, "
@@ -2363,8 +2366,8 @@ class ShapeDialog(QDialog):
 			self.mark.toggled.connect(lambda *_: self.changed.emit())
 			# extended: a vertical line's label goes by the top or the bottom (Above, Below),
 			# a horizontal one's by the left or right edge (Left, Right)
-			vertical = it.vertical()
-			def relabel(on):
+			def relabel(*_):
+				on = bool(self.extend.currentData())
 				vnames = ("Top", "Center", "Bottom") if on and vertical else [n for n, _ in VALIGNS]
 				for i, n in enumerate(vnames):
 					self.valign.setItemText(i, n)
@@ -2372,8 +2375,8 @@ class ShapeDialog(QDialog):
 					"above, across or below it")
 				self.align.setToolTip("by the left or right edge of the chart, or in its middle" if on and not vertical else
 					"left of it, across it or right of it" if on else "at its left, in its middle, or at its right, past its end")
-			self.extend.toggled.connect(relabel)
-			relabel(it.extend)
+			self.extend.currentIndexChanged.connect(relabel)
+			relabel()
 		namerow(self, form, {"line": "Line", "arrow": "Arrow", "circle": "Ellipse"}.get(it.kind, "Line"), {"Plain"})
 		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
 		bb.accepted.connect(self.accept)
@@ -2404,4 +2407,4 @@ class ShapeDialog(QDialog):
 			"label": self.label.text().strip(), "valign": self.valign.currentData(),
 			"align": self.align.currentData(), "size": self.size.currentData(),
 			"labelcolor": None if self.labelsame else self.labelcolor.color} | (
-			{"extend": self.extend.isChecked(), "mark": self.mark.isChecked()} if self.extend is not None else {})
+			{"extend": self.extend.currentData(), "mark": self.mark.isChecked()} if self.extend is not None else {})
