@@ -1022,6 +1022,8 @@ class FibShape(QGraphicsItem):
 
 TEXTSTYLES = (("Normal", "normal"), ("Bold", "bold"), ("Slant", "slant"), ("Bold slant", "boldslant"))
 TEXTBG = "#ffffff"	# the background of a text box, by default
+EDITCOLOR = QColor(30, 120, 255)	# the frame of a text box being written
+CARETWIDTH = 2	# pixels of its caret, so it shows over a selection
 TEXTALPHA = 215	# how opaque its background is
 
 class TextShape(QGraphicsTextItem):
@@ -1086,7 +1088,11 @@ class TextShape(QGraphicsTextItem):
 		painter.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
 		option.state &= ~QStyle.StateFlag.State_Selected	# no dashed frame from Qt
 		super().paint(painter, option, widget)
-		if self.isSelected():
+		if self.editing():	# being written: a solid frame, so it shows it takes keys
+			painter.setPen(QPen(EDITCOLOR, 2))
+			painter.setBrush(Qt.BrushStyle.NoBrush)
+			painter.drawRect(r.adjusted(-2, -2, 2, 2))
+		elif self.isSelected():
 			selpen(painter)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 			painter.drawRect(r.adjusted(-2, -2, 2, 2))
@@ -1097,7 +1103,12 @@ class TextShape(QGraphicsTextItem):
 	def startedit(self):
 		self.before = self.toPlainText()
 		self.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
+		self.document().documentLayout().setProperty("cursorWidth", CARETWIDTH)
+		self.setCursor(Qt.CursorShape.IBeamCursor)
+		for v in (self.scene().views() if self.scene() is not None else []):
+			v.setFocus(Qt.FocusReason.OtherFocusReason)	# the caret blinks only in the widget with the focus
 		self.setFocus()
+		self.update()
 		c = self.textCursor()
 		c.select(c.SelectionType.Document)
 		self.setTextCursor(c)
@@ -1119,6 +1130,8 @@ class TextShape(QGraphicsTextItem):
 		if not self.editing():
 			return
 		self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+		self.unsetCursor()
+		self.update()
 		c = self.textCursor()
 		c.clearSelection()
 		self.setTextCursor(c)
