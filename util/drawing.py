@@ -1023,6 +1023,7 @@ class FibShape(QGraphicsItem):
 TEXTSTYLES = (("Normal", "normal"), ("Bold", "bold"), ("Slant", "slant"), ("Bold slant", "boldslant"))
 TEXTBG = "#ffffff"	# the background of a text box, by default
 EDITCOLOR = QColor(30, 120, 255)	# the frame of a text box being written
+EDITWIDTH, EDITROUND = 1.5, 3	# its width and the radius of its corners
 CARETWIDTH = 2	# pixels of its caret, so it shows over a selection
 TEXTALPHA = 215	# how opaque its background is
 
@@ -1086,12 +1087,12 @@ class TextShape(QGraphicsTextItem):
 		else:
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 		painter.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
-		option.state &= ~QStyle.StateFlag.State_Selected	# no dashed frame from Qt
+		option.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus)	# no dashed frames from Qt
 		super().paint(painter, option, widget)
-		if self.editing():	# being written: a solid frame, so it shows it takes keys
-			painter.setPen(QPen(EDITCOLOR, 2))
+		if self.editing():	# being written: one solid frame, so it shows it takes keys
+			painter.setPen(QPen(EDITCOLOR, EDITWIDTH))
 			painter.setBrush(Qt.BrushStyle.NoBrush)
-			painter.drawRect(r.adjusted(-2, -2, 2, 2))
+			painter.drawRoundedRect(r.adjusted(-2, -2, 2, 2), EDITROUND, EDITROUND)
 		elif self.isSelected():
 			selpen(painter)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
