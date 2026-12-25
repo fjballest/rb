@@ -1,3 +1,5 @@
+	- Shared util/: a text box being written shows only its blue
+	  frame, rounded (Qt's dashed frame was drawn inside it too).
 	- Shared util/: a text box being written has a blue frame and a
 	  wider caret, so it shows it takes keys.
 	- Shared util/: a line extends before, after or across (its form's Extend:).
