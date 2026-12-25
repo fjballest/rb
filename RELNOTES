@@ -1,3 +1,4 @@
+v4.4 2026-12-25
 	- A new trade shows its capture at the right of the form, as large
 	  as it, to zoom and move around it and check what the OCR misread;
 	  it starts on the trade (its position labels down to the entry and
