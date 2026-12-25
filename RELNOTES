@@ -1,3 +1,6 @@
+	- Shared util/: a click again on drawings on top of each other picks
+	  the next one under the one selected (a text inside a fib); setimage
+	  takes a pixmap already made.
 	- Shared util/: viewer.renderdrawing, a pixmap with a drawing on it
 	  (renderfile uses it). RoadBook draws as before.
 	- Shared util/: on a DayJournal data chart, lines and boxes from

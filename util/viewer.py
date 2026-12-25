@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
 	QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 )
@@ -181,9 +181,10 @@ class ImageView(QGraphicsView):
 		self.setdrawingsshown(self.hidden)
 
 	# ---- image ----
-	def setimage(self, path, drawing=None, key=None):
-		"""show the image at path with the drawing saved for it; its undo
-		goes on from where it was, if it was shown before (key, else path)"""
+	def setimage(self, path, drawing=None, key=None, pixmap=None):
+		"""show the image at path (or pixmap, the image of path, made and
+		not saved) with the drawing saved for it; its undo goes on from
+		where it was, if it was shown before (key, else path)"""
 		self.scaler = None
 		self.cropper = None
 		self.commitedit()
@@ -200,7 +201,7 @@ class ImageView(QGraphicsView):
 		self.scene().clear()
 		self.pixitem = None
 		self.path = path
-		p = QPixmap(path) if path else QPixmap()
+		p = pixmap if pixmap is not None else (QPixmap(path) if path else QPixmap())
 		if not p.isNull():
 			self.pixitem = QGraphicsPixmapItem(p)
 			self.pixitem.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
@@ -762,6 +763,7 @@ class ImageView(QGraphicsView):
 				self.shiftadded = True	# its release leaves the selection as it is
 				return
 		if self.tool == "select":
+			self.cycling = self.nextunder(ev.position().toPoint())
 			h = self.handleat(ev.position().toPoint(), grab=True)
 			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
 				if not h[0].isSelected():
@@ -1586,17 +1588,22 @@ class ImageView(QGraphicsView):
 			self.reshaping = None
 			if it.geom() != start:
 				self.undo.push(GeomCmd(it, start, it.geom()))
+			else:
+				self.cyclenext(ev)
 			self.viewport().update()
 			return
 		super().mouseReleaseEvent(ev)
 		if self.tool == "select":
 			self.setcursor()	# the hand drag puts its own back
 			self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
+		moves = []
 		if self.tool == "select" and self.pressed:
 			moves = [(it, old, it.pos()) for it, old in self.pressed.items() if it.pos() != old]
 			self.pressed = {}
 			if moves:
 				self.undo.push(MoveCmd(moves))
+		if not moves:
+			self.cyclenext(ev)
 
 	def wheelEvent(self, ev):
 		if self.scaler is not None and self.scaler["step"] == "drag":
@@ -1692,6 +1699,28 @@ class ImageView(QGraphicsView):
 		return super().viewportEvent(ev)
 
 	# ---- copying and pasting drawings ----
+	CYCLESLACK = 3	# pixels a click may move and still pick the next drawing under it
+
+	def nextunder(self, at):
+		"""(at, the drawing under the one selected at viewport point at,
+		the next down, round to the top) when drawings overlap there and
+		that one alone is selected: a click there again picks it; else None"""
+		shapes = set(self.shapes())
+		under = [it for it in self.items(at) if it in shapes]
+		sel = self.scene().selectedItems()
+		if len(under) < 2 or len(sel) != 1 or sel[0] not in under:
+			return None
+		return QPoint(at), under[(under.index(sel[0]) + 1) % len(under)]
+
+	def cyclenext(self, ev):
+		"""the click that ends at ev picks the drawing under the one
+		selected (see nextunder), if it was a click"""
+		c, self.cycling = getattr(self, "cycling", None), None
+		if c is None or (ev.position().toPoint() - c[0]).manhattanLength() > self.CYCLESLACK:
+			return
+		self.scene().clearSelection()
+		c[1].setSelected(True)
+
 	def shapeat(self, at):
 		"""the drawing at viewport point at, or near one of its points, or None"""
 		h = self.handleat(at, grab=True)
