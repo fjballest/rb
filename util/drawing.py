@@ -54,12 +54,18 @@ def setprops(it, d):
 		it.setPen(mkpen(it.color, it.width, getattr(it, "dash", "solid")))
 	it.update()
 
-def inscene(it, r):
-	"""label rect r of item it, moved left or right to stay on the image"""
+def inscene(it, r, body):
+	"""label rect r of item it, moved left or right to stay on the image
+	(on a data chart, on its plot), while body, its drawing's own rect in
+	item coordinates, is on it: a drawing off it takes its label with it"""
 	sc = it.scene()
 	if sc is None:
 		return r
-	sr = it.mapRectFromScene(sc.sceneRect())
+	fn = getattr(it, "plotfn", None)
+	plot = fn() if fn is not None else None
+	sr = it.mapRectFromScene(plot if plot is not None else sc.sceneRect())
+	if body.right() < sr.left() or body.left() > sr.right():
+		return r
 	if r.right() > sr.right():
 		r.moveRight(sr.right())
 	if r.left() < sr.left():
@@ -85,11 +91,24 @@ def clipout(painter, it, r):
 
 def clipplot(it, painter):
 	"""on a data chart, draw nothing of it past the plot (its plotfn, set
-	by the view), so a drawing moved off it doesn't cover the axes"""
+	by the view), so a drawing moved off it doesn't cover the axes, nor
+	in the room right of the last candle (its roomfn) unless it goes on
+	there (intoroom: boxes and lines extended right from before it)"""
 	fn = getattr(it, "plotfn", None)
 	r = fn() if fn is not None else None
-	if r is not None:
-		painter.setClipRect(it.mapRectFromScene(r), Qt.ClipOperation.IntersectClip)
+	if r is None:
+		return
+	fn = getattr(it, "roomfn", None)
+	room = fn() if fn is not None else None
+	into = getattr(it, "intoroom", None)
+	if room is not None and room < r.right() and not (into is not None and into(room)):
+		r = QRectF(r.left(), r.top(), max(0.0, room - r.left()), r.height())
+	painter.setClipRect(it.mapRectFromScene(r), Qt.ClipOperation.IntersectClip)
+
+def startsbefore(it, x, local):
+	"""whether item it, from local x on (its coordinates), starts left of
+	scene x"""
+	return it.mapToScene(QPointF(local, 0)).x() < x
 
 def inplot(paint):
 	"""paint of a shape, clipped to the plot of a data chart (see clipplot)"""
@@ -171,6 +190,12 @@ class LineShape(QGraphicsLineItem):
 	def extended(self):
 		return self.extend and self.kind == "line" and self.scene() is not None
 
+	def intoroom(self, x):
+		"""whether it goes on into the room past the last candle, at scene
+		x: extended right (after, across) from before it"""
+		l = self.line()
+		return self.extend in ("after", "across") and startsbefore(self, x, min(l.x1(), l.x2()))
+
 	def vertical(self):
 		l = self.line()
 		return abs(l.dx()) < abs(l.dy())
@@ -250,7 +275,7 @@ class LineShape(QGraphicsLineItem):
 		else:
 			x, y = (a.x() + b.x()) / 2 - w / 2, (a.y() + b.y()) / 2
 		top = {"above": y - gap - h, "below": y + gap}.get(self.valign, y - h / 2)
-		return inscene(self, QRectF(x, top, w, h))
+		return inscene(self, QRectF(x, top, w, h), QRectF(a, b).normalized())
 
 	def endlabelrect(self):
 		"""the label by an edge of the line extended (see endlabel): a
@@ -269,7 +294,7 @@ class LineShape(QGraphicsLineItem):
 			e = a if self.align == "left" else b
 			x = e.x() + edge if self.align == "left" else e.x() - edge - w
 			y = {"above": e.y() - gap - h, "below": e.y() + gap}.get(self.valign, e.y() - h / 2)
-		return inscene(self, QRectF(x, y, w, h))
+		return inscene(self, QRectF(x, y, w, h), QRectF(l.p1(), l.p2()).normalized())
 
 	def axistag(self):
 		"""(rect, text) in scene coordinates of its price on the price axis,
@@ -442,7 +467,7 @@ class CircleShape(QGraphicsEllipseItem):
 		gap = self.width / 2 + 3
 		x = {"left": r.left(), "right": r.right() - w}.get(self.align, r.center().x() - w / 2)
 		top = {"above": r.top() - gap - h, "below": r.bottom() + gap}.get(self.valign, r.center().y() - h / 2)
-		return inscene(self, QRectF(x, top, w, h))
+		return inscene(self, QRectF(x, top, w, h), r)
 
 	def boundingRect(self):
 		m = self.width * 2 + 2
@@ -596,6 +621,11 @@ class RectShape(QGraphicsRectItem):
 
 	def font(self):
 		return labelfont(self.size)
+
+	def intoroom(self, x):
+		"""whether it goes on into the room past the last candle, at scene
+		x: when it starts before it"""
+		return startsbefore(self, x, self.rect().left())
 
 	def labelrect(self):
 		"""where the label goes: across the middle of the rectangle"""
@@ -870,6 +900,11 @@ class FibShape(QGraphicsItem):
 
 	def setprops(self, d):
 		setprops(self, d)
+
+	def intoroom(self, x):
+		"""whether it goes on into the room past the last candle, at scene
+		x: extended right from before it"""
+		return bool(self.extend) and startsbefore(self, x, self.start())
 
 	def labelwidth(self):
 		fm = QFontMetricsF(self.font())

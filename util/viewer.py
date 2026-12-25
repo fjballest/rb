@@ -145,6 +145,7 @@ class ImageView(QGraphicsView):
 		self.crosshair = True
 		self.axesfn = None	# a data chart's: () -> (x of its price axis, y of its time axis, the time at x as text)
 		self.plotfn = None	# a data chart's: () -> the rect of its plot, where lines extended end
+		self.roomfn = None	# and () -> the x where the room past its last candle starts
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
@@ -266,6 +267,7 @@ class ImageView(QGraphicsView):
 		it.setVisible(not self.hidden)
 		if not isinstance(it, TradeShape):	# its tags go on the axes
 			it.plotfn = lambda: self.plotfn() if self.plotfn is not None else None
+			it.roomfn = lambda: self.roomfn() if self.roomfn is not None else None
 		if isinstance(it, TextShape):
 			it.edited = self.textedited
 		elif isinstance(it, (RectShape, LineShape, CircleShape)):
