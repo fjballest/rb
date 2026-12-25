@@ -149,6 +149,28 @@ tw = graphocr.typein
 check(tw(["BACKTEST"]) == "B" and tw(["a Back-test of ICT"]) == "B" and tw(["BACKTES7"]) == "B"
 	and tw(["backtesting"]) == "B" and tw(["Target: 40", "ICT"]) is None and tw([]) is None
 	and tw(["backstep"]) is None, "BACKTEST, or a word like it, names the backtest type")
+# where the trade is: its green and red position labels, down to the
+# colored entry and exit marks of the time axis under them; not those of
+# another pane, far away, nor the labels of a chart with no colors
+import cv2
+AR = os.path.join(D, "area.png")
+ai = QImage(1600, 600, QImage.Format.Format_RGB32)
+ai.fill(QColor("white"))
+from PySide6.QtGui import QPainter
+qp = QPainter(ai)
+for (x, y, w, h), c in (((500, 100, 200, 20), "#089981"), ((500, 300, 200, 20), "#f23645"),
+		((380, 560, 80, 18), "#089981"), ((560, 560, 80, 18), "#f23645"), ((1500, 560, 80, 18), "#089981")):
+	qp.fillRect(x, y, w, h, QColor(c))
+qp.end()
+ai.save(AR)
+aread = [(box(500, 100), "Target: 40,00", 0.9), (box(500, 300), "Stop: 20,00", 0.9),
+	(box(380, 560, 80, 18), "lun 26-12-14", 0.9), (box(560, 560, 80, 18), "lun 26-12-14", 0.9),
+	(box(1500, 560, 80, 18), "lun 26-12-14", 0.9), (box(100, 560, 80, 18), "lun 26-12-14", 0.9)]
+area = graphocr.tradearea(cv2.imread(AR), aread)
+check(area == (380, 100, 700, 578), f"the trade in a chart: {area}")
+check(graphocr.tradearea(cv2.imread(CH), read) is None and graphocr.tradearea(cv2.imread(AR), []) is None,
+	"no trade without colored position labels")
+check(graphocr.TradeOCR.OCR(AR, [], pats, aread).area == area, "the OCR says where the trade is")
 check(graphocr.boxof([[0, 0], [10, 0], [10, 5], [0, 5]]) == (0, 0, 10, 5) and graphocr.boxof((1, 2, 3, 4)) == (1, 2, 3, 4),
 	"boxes as corners or as two points")
 
@@ -200,7 +222,26 @@ n0 = len(rb.trades)
 t = w.edited()
 check(t is not None and t.tp == 40 and t.instrument == "NASDAQ" and t.graf and t.has >= {"London"}, "the trade made from it: " + str(t))
 addedtrades.drop(rb)	# accepted here, but not added to the roadbook: it would be missed
+check(w.capture.isVisible() and w.capture.path == CH and w.capture.trade is None,
+	"a new trade shows its capture by the form, all of it when the trade is not found")
 w.reject()
+from PySide6.QtCore import QPoint, QRectF
+w4 = tradeform.TradeEdit(rb, None, [])
+w4.show()
+check(not w4.capture.isVisible(), "no capture shown until one is added")
+w4.showcapture(AR, area)
+app.processEvents()
+r = w4.capture.mapToScene(w4.capture.viewport().rect()).boundingRect()
+check(w4.capture.isVisible() and r.contains(QRectF(380, 100, 320, 478)) and r.width() < 1000,
+	f"it starts on the trade: {r}")
+w4.capture.zoomstep(QPoint(10, 10))
+w4.capture.zoomstep(QPoint(10, 10))
+w4.capture.zoomstep(QPoint(10, 10))
+check(w4.capture.mapToScene(w4.capture.viewport().rect()).boundingRect() == r, "zoomed in and out, back on the trade")
+w4.reject()
+w5 = tradeform.TradeEdit(rb, rb.trades[0], [CH])
+check(w5.capture is None, "a trade edited shows no capture by the form")
+w5.reject()
 w2 = tradeform.TradeEdit(rb, None, [CH])
 w2.reject()
 check(w2.ocrworker is None, "closed while reading, the reading stops")

@@ -97,8 +97,9 @@ def tolocal(dt, tz):
 	return dt.replace(tzinfo=tz).astimezone().replace(tzinfo=None)
 
 def labelcolor(img, box):
-	""""green", "red" or None: the color of the label under a text box
-	(TradingView marks the entry time in green and the exit in red)"""
+	""""green", "red", "blue" or None: the color of the label under a text
+	box (TradingView marks the entry time in green and the exit in red,
+	and the one of a drawing selected in blue)"""
 	try:
 		x0, y0, x1, y1 = box
 		h, w = img.shape[:2]
@@ -115,6 +116,8 @@ def labelcolor(img, box):
 		return "green"
 	if r > g + 70 and r > b + 50:
 		return "red"
+	if b > r + 70 and b > g + 50:
+		return "blue"
 	return None
 
 DATERX = re.compile(r"(\d\d)-(\d\d)-(\d\d)")
@@ -162,6 +165,39 @@ def timelabels(img, results):
 		labels.append((datetime.datetime.combine(d, tm), labelcolor(img, box)))
 	return labels
 
+POSRX = re.compile(r"\b(Stop|Objetivo|Target|Cerrado|Abierto|Closed|Open)\b")	# the labels of a position
+# how far the entry and exit marks of the time axis may be from the
+# middle of the labels of the position, in widths of them
+MARKSLEFT = 3
+MARKSRIGHT = 2
+
+def union(boxes):
+	"""the box (x0, y0, x1, y1) around boxes"""
+	return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+		max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+def tradearea(img, results):
+	"""where the trade is in the chart img, read as results ([(box, text,
+	confidence)...]), as (x0, y0, x1, y1): the green and red labels of its
+	position (target, stop, result: TradingView's) down to the time axis
+	under them, from the entry to the exit marked there in color. None
+	when there are no such labels"""
+	boxes = [(boxof(bb), t) for bb, t, _ in results]
+	pos = [b for b, t in boxes if POSRX.search(t) and labelcolor(img, b) in ("green", "red")]
+	if not pos:
+		return None
+	area = union(pos)
+	w = area[2] - area[0]
+	mid = (area[0] + area[2]) / 2
+	marks = [b for b, t in boxes if DATERX.search(t) and b[1] > area[3]
+		and mid - MARKSLEFT * w <= (b[0] + b[2]) / 2 <= mid + MARKSRIGHT * w
+		and labelcolor(img, b) is not None]
+	if marks:	# those of the axis right under the trade (the pane's)
+		top = min(b[1] for b in marks)
+		axis = [b for b in marks if b[1] - top < b[3] - b[1]]
+		area = union([area] + axis)
+	return area
+
 # the words in a chart that tell the trade's type: letter -> words. A
 # word read counts when it is as close as TYPECLOSE to one of them (OCR
 # misreads letters: BACKTES7), and spaces and dashes are ignored
@@ -203,6 +239,7 @@ class TradeOCR:
 	tout: time = None
 	texts: list = None	# all the text read, to suggest tags
 	type: str = None	# the trade type named in it (B for BACKTEST), see typein
+	area: tuple = None	# where the trade is in the chart, see tradearea
 
 	def OCR(path, setups=None, instrs=None, results=None):
 		"""the trade data in the chart at path; instrs: (name, regex) to tell
@@ -417,7 +454,7 @@ class TradeOCR:
 
 		texts = [t for _, t, _ in results]
 		to = TradeOCR(setup, instr, ptstp, ptsstop, success, long, at, size, tin, tout,
-			texts, typein(texts))
+			texts, typein(texts), tradearea(img, results))
 		dprint(to)
 		return to
 

@@ -3,18 +3,19 @@
 # Charts dropped on it are read with OCR in a process of its own
 # (util/ocrworker.py), so the form keeps working, and the one with most
 # trade data fills in what is still empty (graphocr.py tells the fields
-# from the text read).
+# from the text read). A new trade shows the capture read at the right
+# of the form (CaptureView), on the trade, to look at what the OCR missed.
 #
 import os
 import sys
 from datetime import date
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import QDate, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import (
 	QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
 	QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTimeEdit,
-	QSizePolicy, QVBoxLayout, QWidget
+	QGraphicsView, QSizePolicy, QVBoxLayout, QWidget
 )
 
 from checklist import CheckBoxGroup
@@ -24,6 +25,7 @@ from graphocr import TradeOCR
 from menus import trashdropped
 from util.busy import Busy
 from util.upath import showpath
+from util.viewer import ImageView
 from util import ocrworker
 
 
@@ -89,6 +91,48 @@ def getstr(txt):
 	except Exception:
 		return ""
 
+CAPTUREMARGIN = 0.15	# room around the trade shown in a capture, in parts of its size
+
+class CaptureView(ImageView):
+	"""a capture to look at, not to draw on: zooms and moves as the
+	graphics window, starting on the trade when it is known (showtrade)"""
+
+	def __init__(self, parent=None):
+		super().__init__(parent)
+		self.trade = None	# the part of the image fit shows, None for all of it
+		self.hint = QSize()	# its size to start with, that of the form
+
+	def sizeHint(self):
+		return self.hint if self.hint.isValid() else super().sizeHint()
+
+	def showtrade(self, area):
+		"""start on area (x0, y0, x1, y1) of the image, with some room
+		around it; unless it was zoomed or moved meanwhile"""
+		x0, y0, x1, y1 = area
+		mx, my = CAPTUREMARGIN * (x1 - x0), CAPTUREMARGIN * (y1 - y0)
+		r = QRectF(x0 - mx, y0 - my, x1 - x0 + 2 * mx, y1 - y0 + 2 * my)
+		self.trade = r.intersected(self.sceneRect())
+		if self.mode == "fit":
+			self.fit()
+
+	def fit(self, keep=False):
+		if self.trade is None or self.trade.isEmpty():
+			super().fit(keep)
+			return
+		self.mode = "fit"
+		self.dstep = 0
+		self.fitInView(self.trade, Qt.AspectRatioMode.KeepAspectRatio)
+		self.refreshcross()
+
+	def setimage(self, path, drawing=None, key=None):
+		self.trade = None
+		self.mode = "fit"
+		super().setimage(path, drawing, key)
+
+	def keyPressEvent(self, ev):
+		QGraphicsView.keyPressEvent(self, ev)	# no drawing tools
+
+
 class TradeEdit(QDialog):
 	changed = Signal()	# the trade was saved into the roadbook
 
@@ -103,6 +147,7 @@ class TradeEdit(QDialog):
 		self.ocrworker = None	# reading the charts dropped
 		self.ocrtexts = []	# the text read from the captures dropped
 		self.dropped = set()	# the captures dropped (not typed), which may go to the Trash once copied
+		self.isnew = t is None or not any(x is t for x in rb.trades)
 		if t is not None and t.trade <= 0:
 			t.trade = rb.nextId()
 		self.formGroupBox = QGroupBox("Data:")
@@ -147,7 +192,7 @@ class TradeEdit(QDialog):
 		self.typebox = QComboBox()
 		for k, n in self.types.items():
 			self.typebox.addItem(f"{k}  {n}", k)
-		cur = t.type if t is not None and any(x is t for x in rb.trades) else None
+		cur = None if self.isnew else t.type
 		if cur is None:
 			cur = rb.trades[-1].type if rb.trades else "D"
 		if cur not in self.types:
@@ -265,6 +310,15 @@ class TradeEdit(QDialog):
 		autobtn.clicked.connect(self.autofeatures)
 		feats.addWidget(autobtn)
 		lay2.addLayout(feats)
+		# a new trade shows its capture at the right, once it has one
+		self.capture = None
+		if self.isnew:
+			self.capture = CaptureView()
+			self.capture.hint = self.formGroupBox.sizeHint()
+			self.capture.setSizePolicy(QSizePolicy.Policy.Expanding,
+				QSizePolicy.Policy.Expanding)
+			self.capture.setVisible(False)
+			lay2.addWidget(self.capture, 1)
 		x.setLayout(lay2)
 		mainLayout.addWidget(x)
 		mainLayout.addWidget(self.errors)
@@ -341,6 +395,7 @@ class TradeEdit(QDialog):
 			self.grafbox.setText(";".join(map(showpath, order + rest)))
 		if self.tOCR is not None:
 			self.pnginfo()
+			self.showcapture(order[0], self.tOCR.area)
 		self.filltags()
 
 	def stopocr(self):
@@ -367,7 +422,23 @@ class TradeEdit(QDialog):
 		self.dropped.update(paths)
 		self.grafbox.setText(';'.join(map(showpath, old + paths)))
 		if not old:	# the first ones: read, to fill in the form
+			self.showcapture(paths[0])
 			self.readcharts(paths)
+
+	def showcapture(self, path, area=None):
+		"""show the capture at path at the right of the form, on area
+		(x0, y0, x1, y1) of it when given (see graphocr.tradearea)"""
+		v = self.capture
+		if v is None:
+			return
+		if v.path != path:
+			v.setimage(path)
+		if not v.isVisible():
+			v.setVisible(True)
+			if self.isVisible():	# opened empty: it grows to make room
+				self.resize(self.sizeHint().expandedTo(self.size()))
+		if area is not None:
+			v.showtrade(area)
 
 	def pnginfo(self):
 		if self.tOCR is None:
