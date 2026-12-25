@@ -441,6 +441,11 @@ and times. `TradeEdit.ocrbest` scores each chart (`ocrscore`: a known
 instrument counts most), makes the best the primary graph and fills in what
 is still empty (`pnginfo`; its setup brings that setup's features). A new
 trade starts with no instrument or setup, for the charts to fill in.
+A new trade (`TradeEdit.isnew`) shows the primary capture at the right of
+the form (`CaptureView`, an `ImageView` with no drawing tools), as large as
+the form, to check what was misread; `showcapture` starts it on the trade,
+`graphocr.tradearea`: the green and red labels of the position down to the
+colored entry and exit marks of the time axis under them (`TradeOCR.area`).
 `python3 graphocr.py chart.png` reads one here and prints its data.
 
 - Instrument: `instrumentin` matches each text against the roadbook's

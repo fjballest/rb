@@ -1,3 +1,7 @@
+	- A new trade shows its capture at the right of the form, as large
+	  as it, to zoom and move around it and check what the OCR misread;
+	  it starts on the trade (its position labels down to the entry and
+	  exit marks of the time axis), when the capture shows one.
 	- Shared util/: a text box being written shows only its blue
 	  frame, rounded (Qt's dashed frame was drawn inside it too).
 	- Shared util/: a text box being written has a blue frame and a

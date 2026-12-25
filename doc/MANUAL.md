@@ -291,6 +291,14 @@ screenshot (a known instrument, TP, stop, result, size, time) as the
 *primary* graph, and uses it to fill in empty fields. The others become extra
 graphs. The first OCR takes a while because the OCR engine loads then.
 
+A new trade (not one being edited) shows its capture at the right of the
+form, as large as it, to check in it what the OCR did not read right. Drag
+it to move around it, and zoom in and out as in the graphics window
+(scroll, pinch, double click; a third double click goes back). Once read, it
+starts on the trade, when the capture shows its position: from its green
+and red labels down to the time axis under it, with the entry and exit
+marked there; otherwise it shows all of it.
+
 What the OCR looks for, in TradingView captures:
 
 - **Instrument:** the one named most in the capture, by its name or its aka
