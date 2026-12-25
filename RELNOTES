@@ -1,3 +1,6 @@
+	- Shared util/: on a DayJournal data chart, lines and boxes from
+	  before the last candle go on past it, and centered or right labels
+	  end where the drawing shows. RoadBook draws as before.
 	- Shared util/: drawings on a DayJournal data chart keep out of the
 	  room past its last candle (roomfn); labels of drawings off a
 	  chart stay with them. RoadBook draws as before.
