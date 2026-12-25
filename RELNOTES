@@ -1,3 +1,5 @@
+	- Shared util/: viewer.renderdrawing, a pixmap with a drawing on it
+	  (renderfile uses it). RoadBook draws as before.
 	- Shared util/: on a DayJournal data chart, lines and boxes from
 	  before the last candle go on past it, and centered or right labels
 	  end where the drawing shows. RoadBook draws as before.

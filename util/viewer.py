@@ -2010,6 +2010,10 @@ def renderfile(path, drawing=None):
 	pix = QPixmap(path) if path else QPixmap()
 	if pix.isNull():
 		return None
+	return renderdrawing(pix, drawing)
+
+def renderdrawing(pix, drawing=None):
+	"""QPixmap pix with drawing (as saved) on it, as a QImage of its size"""
 	shapes = [it for it in map(fromdict, (drawing or {}).get("shapes", [])) if it is not None]
 	if not shapes:
 		return pix.toImage()
