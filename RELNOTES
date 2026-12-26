@@ -5,8 +5,9 @@
 	  labels bold and levels plain as before); the rectangle form asks
 	  for the label's size too, and saved looks keep size and style. The
 	  built-in rectangles label in 14, bold.
-	- Shared util/: Edit Saved… has Edit All…: the drawings shown with
-	  that look get the new one too, in one Undo.
+	- Edit Saved… has Edit All…: every drawing of the roadbook's graphs
+	  with that look gets the new one too: the graph shown in one Undo,
+	  the others saved at once (shared util/: relook, relookfiles).
 	- Shared util/: a double click on a text box opens its look; a click
 	  on it selected writes in it there, with the caret always shown.
 v4.4.1 2026-12-25

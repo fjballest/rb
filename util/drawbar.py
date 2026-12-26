@@ -191,7 +191,8 @@ class SavedDialog(QDialog):
 	or remove.
 	editor is called with the kind and one of them, to change it: it gives
 	the new one, or None. Edit All also keeps in applied (old, new) to
-	change the drawings with that look to it"""
+	change the drawings with that look to it, those shown and those in
+	the files of the window (see DrawBar.relookfn)"""
 	def __init__(self, kind, taken, parent=None, editor=None):
 		super().__init__(parent)
 		self.kind = kind
@@ -203,8 +204,8 @@ class SavedDialog(QDialog):
 		self.applied = []	# (look before, after) of Edit All: drawings with the first get the second
 		self.setWindowTitle(f"{SHAPENAMES[kind]} Sets" if kind == "fib" else f"{SHAPENAMES[kind]} Looks")
 		lay = QVBoxLayout(self)
-		lay.addWidget(QLabel(f"The ones in the {SHAPENAMES[kind]} menu. Edit changes one, Edit All the drawings "
-			"shown with it too; double click a saved one to rename it. Remove puts a built-in one back as it came."))
+		lay.addWidget(QLabel(f"The ones in the {SHAPENAMES[kind]} menu. Edit changes one, Edit All every drawing "
+			"with it too (saved at once); double click a saved one to rename it. Remove puts a built-in one back as it came."))
 		row = QHBoxLayout()
 		self.list = QListWidget()
 		for n in self.builtins:
@@ -1049,6 +1050,7 @@ class DrawBar(QToolBar):
 		self.floating = None	# the FloatBar while it is detached
 		self.home = None		# where it goes back: the QMainWindow or the layout, and where in it
 		self.viewsfn = None		# the window's: () -> the views whose drawings Edit All changes (else the bar's)
+		self.relookfn = None	# and (kind, old, new): Edit All on the drawings kept in files too (see relookfiles)
 		self.detachact = QAction(glyph("detach", self.palette().color(QPalette.ColorRole.ButtonText)), "Detach", self)
 		self.detachact.setCheckable(True)
 		self.detachact.setToolTip("detach the drawing tools as a floating bar that stays on top; "
@@ -1264,6 +1266,8 @@ class DrawBar(QToolBar):
 			for old, new in dlg.applied:
 				for v in (self.viewsfn() if self.viewsfn is not None else [self.view]):
 					v.applylook(kind, old, new)
+				if self.relookfn is not None:
+					self.relookfn(kind, old, new)
 			# the one in use may have been edited: draw with it as it is now
 			if kind == "fib" and self.fibname in self.fibsets():
 				f = self.fibsets()[self.fibname]

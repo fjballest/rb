@@ -22,7 +22,8 @@ from PySide6.QtWidgets import (
 
 from util.drawing import (
 	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, EXTENDS, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
-	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict
+	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict,
+	haslook
 )
 
 DCLICKZOOM = 2.0
@@ -2278,19 +2279,6 @@ class RectDialog(QDialog):
 			"align": self.align.currentData(), "size": self.size.currentData(), "style": self.textstyle.currentData(),
 			"midcolor": None if self.midcolor.color == self.color else self.midcolor.color,
 			"labelcolor": None if self.labelcolor.color == self.color else self.labelcolor.color}
-
-def haslook(it, look):
-	"""whether drawing it has look (a saved one, see drawbar.SHAPEKEYS, or
-	a fib set): every property look has, as it has it"""
-	def same(a, b):
-		if isinstance(a, str) and isinstance(b, str):
-			return a.lower() == b.lower()
-		if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
-			return abs(a - b) < 1e-6
-		if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
-			return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
-		return a == b
-	return all(hasattr(it, k) and same(getattr(it, k), v) for k, v in look.items())
 
 def pickcolor(color, parent, title, show):
 	"""ask for a color, starting at color: its name, or None. show(name) is

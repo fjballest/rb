@@ -749,7 +749,8 @@ and style chosen on the bar. **Edit Saved…** at the end of each menu lists
 the ones saved there, to change (**Edit…** opens its form: the levels of
 a fib, or the color, style, label... of a rectangle, line, arrow or
 circle; **Edit All…** does the same and, on OK, gives the new look to
-the drawings shown that had the old one, in one Undo), rename (double
+every drawing that had the old one, on every day and capture: those
+shown in one Undo, the others saved at once), rename (double
 click) or remove them. The built-in rectangles label in 14, bold. The ones saved are kept
 sorted by name, ignoring case and punctuation. They are
 shared by DayJournal and RoadBook. Lines keep **Extend** too. A fib set's

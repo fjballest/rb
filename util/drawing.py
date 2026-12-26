@@ -4,7 +4,9 @@
 # image coordinates, with the undo commands that change them and their
 # JSON form, kept in a file next to the image (see Journal.drawpath)
 #
+import json
 import math
+import os
 
 from PySide6.QtCore import QLineF, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -17,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 DRAWVERSION = 1
+DRAWEXT = ".drw"	# the files the drawings of an image are kept in, next to it
 KINDS = ("line", "arrow", "circle", "rect", "text", "pencil", "fib", "trade")
 FLAGS = (QGraphicsItem.GraphicsItemFlag.ItemIsSelectable | QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
 ZDRAW = 10
@@ -1586,6 +1589,58 @@ def fromdict(d):
 	except (KeyError, TypeError, ValueError):
 		pass
 	return None
+
+def haslook(it, look):
+	"""whether drawing it has look (a saved one, see drawbar.SHAPEKEYS, or
+	a fib set): every property look has, as it has it"""
+	def same(a, b):
+		if isinstance(a, str) and isinstance(b, str):
+			return a.lower() == b.lower()
+		if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+			return abs(a - b) < 1e-6
+		if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+			return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+		return a == b
+	return all(hasattr(it, k) and same(getattr(it, k), v) for k, v in look.items())
+
+def relook(data, kind, old, new):
+	"""drawing data (as saved) with its shapes of kind that have look old
+	(see haslook) given look new, the rest as it was: (data, how many)"""
+	shapes, n = [], 0
+	for d in (data or {}).get("shapes", []):
+		it = fromdict(d) if isinstance(d, dict) and d.get("kind") == kind else None
+		if it is not None and haslook(it, old):
+			d = {**d, **new}
+			n += 1
+		shapes.append(d)
+	return ({**data, "shapes": shapes} if n else data), n
+
+def relookfiles(top, kind, old, new):
+	"""the drawing files (DRAWEXT) under directory top with relook
+	written back: how many drawings changed. OSError if one can't be
+	written; one that can't be read is left as it is"""
+	n = 0
+	for root, _, names in os.walk(top):
+		for name in names:
+			if not name.endswith(DRAWEXT):
+				continue
+			p = os.path.join(root, name)
+			try:
+				with open(p, encoding="utf-8") as f:
+					data = json.load(f)
+			except (OSError, ValueError):
+				continue
+			if not isinstance(data, dict):
+				continue
+			data, k = relook(data, kind, old, new)
+			if not k:
+				continue
+			tmp = p + ".tmp"
+			with open(tmp, "w", encoding="utf-8") as f:
+				json.dump(data, f, ensure_ascii=False, indent=1)
+			os.replace(tmp, p)
+			n += k
+	return n
 
 # ---- undo commands ----
 

@@ -14,6 +14,7 @@ from data import canonlist
 from util import keyhelp
 from util.viewer import ImageView
 from util.drawbar import DrawBar, glyph
+from util.drawing import relook, relookfiles
 from util.winlayout import narrow, windowmenu
 
 # the drawings on a graph are kept next to it, with its name and this extension:
@@ -146,6 +147,7 @@ class ImageViewer(QMainWindow):
 		self.view.navigate.connect(self.navigate)
 		self.view.drawchanged.connect(self.drawchanged)
 		self.drawbar = DrawBar(self.view, self)
+		self.drawbar.relookfn = self.relookall	# Edit All: the graphs' files too
 		self.addToolBar(self.drawbar)
 
 		# --- Buttons ---
@@ -234,6 +236,32 @@ class ImageViewer(QMainWindow):
 
 	def preview(self):
 		self.view.osview()	# with its drawings
+
+	def relookall(self, kind, old, new):
+		"""Edit All of a saved look (see DrawBar.relookfn): the drawings of
+		kind with look old on the roadbook's graphs and those of this
+		window (their files, saved) get look new, and so do those not
+		saved yet; how many"""
+		from data import GRAPHSDIR
+		dirs = {os.path.dirname(f) for f in self.files if f}
+		if self.rb is not None and self.rb.dir:
+			dirs.add(os.path.join(self.rb.dir, GRAPHSDIR))
+		n = 0
+		try:
+			for d in sorted(dirs):
+				inside = any(d.startswith(e + os.sep) for e in dirs)	# walked with it
+				if os.path.isdir(d) and not inside:
+					n += relookfiles(d, kind, old, new)
+		except OSError as x:
+			self.statusBar().showMessage(f"RoadBook: Edit All: can't write a drawing: {x}", 10000)
+			return n
+		for path, v in list(self.pending.items()):
+			if isinstance(v, dict) and v.get("shapes"):
+				self.pending[path], k = relook(v, kind, old, new)
+				n += k
+		self.statusBar().showMessage(f"Edit All: {n} drawing{'s' if n != 1 else ''} given the new look "
+			"(the graph shown can be undone; the others are saved)", 10000)
+		return n
 
 	def setimage(self, files, no=0, desc=None):
 		"""show files[no]; desc None keeps the notes of the trade being shown"""
