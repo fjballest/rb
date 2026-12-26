@@ -11,13 +11,17 @@ from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplicatio
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
 	QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
-	QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QStatusBar, QToolBar, QToolButton, QVBoxLayout,
-	QWidget
+	QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QStatusBar, QToolBar, QToolButton,
+	QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 )
 
 from util import phosphor
-from util.drawing import DRAWCOLOR, TEXTSIZE, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
-from util.viewer import NameBox, askreplace, namekey, pickcolor, sortednames
+from util.drawing import (
+	DRAWCOLOR, EXTENDS, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
+)
+from util.viewer import (
+	ALIGNS, DASHNAMES, VALIGNS, ColorButton, NameBox, askreplace, combo, namekey, pickcolor, sortednames
+)
 
 COLORS = (("Red", "#e53935"), ("Green", "#2e7d32"), ("Blue", "#1e63d6"), ("Orange", "#f57c00"),
 	("Purple", "#8e24aa"), ("Black", "#000000"), ("White", "#ffffff"))
@@ -204,8 +208,10 @@ class SavedDialog(QDialog):
 		self.applied = []	# (look before, after) of Edit All: drawings with the first get the second
 		self.setWindowTitle(f"{SHAPENAMES[kind]} Sets" if kind == "fib" else f"{SHAPENAMES[kind]} Looks")
 		lay = QVBoxLayout(self)
-		lay.addWidget(QLabel(f"The ones in the {SHAPENAMES[kind]} menu. Edit changes one, Edit All every drawing "
-			"with it too (saved at once); double click a saved one to rename it. Remove puts a built-in one back as it came."))
+		about = QLabel(f"The ones in the {SHAPENAMES[kind]} menu. Edit changes one, Edit All every drawing "
+			"with it too (saved at once); double click a saved one to rename it. Remove puts a built-in one back as it came.")
+		about.setWordWrap(True)	# in lines, not a wide window
+		lay.addWidget(about)
 		row = QHBoxLayout()
 		self.list = QListWidget()
 		for n in self.builtins:
@@ -332,6 +338,124 @@ class SavedDialog(QDialog):
 	def edited_(self):
 		"""the built-in ones changed: {name: it as edited}"""
 		return dict(self.edited)
+
+# Edit Looks: the properties it changes in many looks at once: (name,
+# key, the values to pick, (text, value), or None for a color). A look
+# gets those its kind has (SHAPEKEYS, STYLEKEYS for a fib)
+LOOKFIELDS = (
+	("Color", "color", None),
+	("Line width", "width", tuple((f"{w:g} px", w) for w in WIDTHS)),
+	("Line style", "dash", DASHNAMES),
+	("Text size", "size", tuple((f"{z}", float(z)) for z in TEXTSIZES)),
+	("Text style", "style", TEXTSTYLES),
+	("Label color", "labelcolor", None),
+	("Label placement", "align", ALIGNS),
+	("Label above or below", "valign", VALIGNS),
+	("Fib labels", "labelat", (("Right", "right"), ("Left", "left"))),
+	("Extend", "extend", EXTENDS),
+	("Transparency", "alpha", tuple((f"{p}%", round((100 - p) * 255 / 100)) for p in (0, 25, 50, 75, 90))),
+	("Text frame", "border", (("Framed", True), ("No frame", False))),
+)
+LOOKKINDS = ("line", "arrow", "circle", "rect", "text", "fib")	# as in the tree of Edit Looks
+
+def lookkeys(kind):
+	"""the properties a look of kind keeps"""
+	return STYLEKEYS if kind == "fib" else SHAPEKEYS[kind]
+
+def changedlook(kind, look, changes):
+	"""look of kind with changes, {key: value}, of the properties its kind
+	has; the rest as it was"""
+	keys = lookkeys(kind)
+	return {**look, **{k: v for k, v in changes.items() if k in keys}}
+
+class LooksDialog(QDialog):
+	"""Edit Looks: the looks picked in a tree (all, each kind, each of its
+	looks, built-in and saved) get the properties checked on the right
+	(LOOKFIELDS), and, asked, the drawings with them too"""
+	def __init__(self, parent=None):
+		super().__init__(parent)
+		self.setWindowTitle("Edit Looks")
+		lay = QVBoxLayout(self)
+		about = QLabel("Check the looks to change on the left (a kind, or All, checks all its looks), "
+			"and on the right the properties to give them, with their values. Each look gets those its kind has.")
+		about.setWordWrap(True)
+		lay.addWidget(about)
+		row = QHBoxLayout()
+		self.tree = QTreeWidget()
+		self.tree.setHeaderHidden(True)
+		self.top = QTreeWidgetItem(self.tree, ["All"])
+		tristate = Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate
+		self.top.setFlags(self.top.flags() | tristate)
+		self.top.setCheckState(0, Qt.CheckState.Unchecked)
+		for kind in LOOKKINDS:
+			k = QTreeWidgetItem(self.top, [SHAPENAMES[kind]])
+			k.setFlags(k.flags() | tristate)
+			k.setCheckState(0, Qt.CheckState.Unchecked)
+			for name, builtin in looknames(kind):
+				it = QTreeWidgetItem(k, [f"{name} (built-in)" if builtin else name])
+				it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+				it.setCheckState(0, Qt.CheckState.Unchecked)
+				it.setData(0, Qt.ItemDataRole.UserRole, (kind, name, builtin))
+		self.tree.expandAll()
+		row.addWidget(self.tree, 1)
+		grid = QGridLayout()
+		self.fields = {}	# key: (its check, its widget)
+		for i, (text, key, values) in enumerate(LOOKFIELDS):
+			c = QCheckBox(text)
+			w = ColorButton(DRAWCOLOR, text, self) if values is None else combo(values, values[0][1])
+			if values is None:
+				w.setAutoDefault(False)
+			w.setEnabled(False)
+			c.toggled.connect(w.setEnabled)
+			grid.addWidget(c, i, 0)
+			grid.addWidget(w, i, 1)
+			self.fields[key] = (c, w)
+		grid.setRowStretch(len(LOOKFIELDS), 1)
+		row.addLayout(grid)
+		lay.addLayout(row, 1)
+		self.drawingsbox = QCheckBox("Also the drawings with these looks (saved at once)")
+		self.drawingsbox.setToolTip("every drawing with all of a look as it was gets the changes too, "
+			"those shown (they can be undone) and those in the files")
+		lay.addWidget(self.drawingsbox)
+		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+		bb.accepted.connect(self.accept)
+		bb.rejected.connect(self.reject)
+		lay.addWidget(bb)
+		self.resize(720, 520)
+
+	def picked(self):
+		"""the looks checked: [(kind, name, built-in)]"""
+		got = []
+		for i in range(self.top.childCount()):
+			k = self.top.child(i)
+			for j in range(k.childCount()):
+				it = k.child(j)
+				if it.checkState(0) == Qt.CheckState.Checked:
+					got.append(it.data(0, Qt.ItemDataRole.UserRole))
+		return got
+
+	def changes(self):
+		"""the properties checked: {key: value}"""
+		got = {}
+		for key, (c, w) in self.fields.items():
+			if c.isChecked():
+				got[key] = w.color if isinstance(w, ColorButton) else w.currentData()
+		return got
+
+	def check(self, kind=None, name=None):
+		"""check a look (kind and name), all of a kind, or all: for the tests"""
+		for i in range(self.top.childCount()):
+			k = self.top.child(i)
+			for j in range(k.childCount()):
+				it = k.child(j)
+				t = it.data(0, Qt.ItemDataRole.UserRole)
+				if (kind is None or t[0] == kind) and (name is None or t[1] == name):
+					it.setCheckState(0, Qt.CheckState.Checked)
+
+def looknames(kind):
+	"""the looks of kind in its menu: [(name, built-in)], built-in first"""
+	builtins = builtinsets(kind)
+	return [(n, True) for n in builtins] + [(n, False) for n in saved(kind) if n not in builtins]
 
 def rowlevels(rows):
 	"""the levels of the rows that are on, sorted; ValueError if one is not
@@ -1051,6 +1175,10 @@ class DrawBar(QToolBar):
 		self.home = None		# where it goes back: the QMainWindow or the layout, and where in it
 		self.viewsfn = None		# the window's: () -> the views whose drawings Edit All changes (else the bar's)
 		self.relookfn = None	# and (kind, old, new): Edit All on the drawings kept in files too (see relookfiles)
+		self.looksact = QAction("Edit Looks…", self)	# for the window's Edit menu
+		self.looksact.setToolTip("give many looks at once a text size, line width, label placement, text style... "
+			"and, if asked, the drawings with them too")
+		self.looksact.triggered.connect(self.editlooks)
 		self.detachact = QAction(glyph("detach", self.palette().color(QPalette.ColorRole.ButtonText)), "Detach", self)
 		self.detachact.setCheckable(True)
 		self.detachact.setToolTip("detach the drawing tools as a floating bar that stays on top; "
@@ -1264,20 +1392,66 @@ class DrawBar(QToolBar):
 			setedited(kind, dlg.edited_())
 			self.remakemenu(kind)
 			for old, new in dlg.applied:
-				for v in (self.viewsfn() if self.viewsfn is not None else [self.view]):
-					v.applylook(kind, old, new)
-				if self.relookfn is not None:
-					self.relookfn(kind, old, new)
-			# the one in use may have been edited: draw with it as it is now
-			if kind == "fib" and self.fibname in self.fibsets():
-				f = self.fibsets()[self.fibname]
-				# not the ones selected
-				self.view.fiblevels, self.view.fibdiagonal, self.view.fibfrom2 = list(f["levels"]), f["diagonal"], f["from2"]
-				self.view.fibstyle = fibstyle(f)
-			elif kind != "fib" and self.shapenames.get(kind) in self.shapesets(kind):
-				self.view.setpreset(kind, self.shapesets(kind)[self.shapenames[kind]])
+				self.relookdrawings(kind, old, new)
+			self.reuse(kind)
 		dlg.deleteLater()
 		self.saveddlg = None
+
+	def relookdrawings(self, kind, old, new):
+		"""the drawings of kind with look old get look new: those shown
+		(undoable) and, through relookfn, those in the files"""
+		for v in (self.viewsfn() if self.viewsfn is not None else [self.view]):
+			v.applylook(kind, old, new)
+		if self.relookfn is not None:
+			self.relookfn(kind, old, new)
+
+	def reuse(self, kind):
+		"""the look of kind in use may have been edited: draw with it as it
+		is now (not the drawings selected)"""
+		if kind == "fib" and self.fibname in self.fibsets():
+			f = self.fibsets()[self.fibname]
+			self.view.fiblevels, self.view.fibdiagonal, self.view.fibfrom2 = list(f["levels"]), f["diagonal"], f["from2"]
+			self.view.fibstyle = fibstyle(f)
+		elif kind != "fib" and self.shapenames.get(kind) in self.shapesets(kind):
+			self.view.setpreset(kind, self.shapesets(kind)[self.shapenames[kind]])
+
+	def editlooks(self):
+		"""Edit Looks (LooksDialog): the looks picked get the changes, kept
+		as Edit Saved keeps them, and the drawings with them too if asked"""
+		dlg = LooksDialog(self.window())
+		self.looksdlg = dlg	# for the tests
+		if dlg.exec() == QDialog.DialogCode.Accepted:
+			self.applylooks(dlg.picked(), dlg.changes(), dlg.drawingsbox.isChecked())
+		dlg.deleteLater()
+		self.looksdlg = None
+
+	def applylooks(self, looks, changes, drawings):
+		"""looks, [(kind, name, built-in)], get changes, {key: value}, kept;
+		with drawings, the drawings with each look as it was too. The
+		looks changed: [(kind, old, new)]"""
+		done = []
+		for kind in LOOKKINDS:
+			mine = [(n, b) for k, n, b in looks if k == kind]
+			if not mine or not changes:
+				continue
+			sets, fixed, builtins = dict(saved(kind)), edited(kind), builtinsets(kind)
+			for name, builtin in mine:
+				kept = fixed if builtin else sets
+				old = builtins.get(name) if builtin else sets.get(name)	# a built-in one as edited
+				if old is None:
+					continue
+				new = changedlook(kind, old, changes)
+				if new != old:
+					kept[name] = new
+					done.append((kind, old, new))
+			setsaved(kind, sets)
+			setedited(kind, fixed)
+			self.remakemenu(kind)
+			self.reuse(kind)
+		if drawings:
+			for kind, old, new in done:
+				self.relookdrawings(kind, old, new)
+		return done
 
 	def editpreset(self, kind, preset):
 		"""the form for a look saved of kind (the levels of a fib), to change

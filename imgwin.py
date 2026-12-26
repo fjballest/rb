@@ -187,6 +187,8 @@ class ImageViewer(QMainWindow):
 		self.saveact.triggered.connect(self.savedrawings)
 		self.addAction(self.saveact)
 		keyhelp.install(self, self.view)
+		e = self.menuBar().addMenu("&Edit")
+		e.addAction(self.drawbar.looksact)	# many looks at once
 		if sys.platform == "darwin":	# the menu bar is the screen's: give it the Window menu
 			self.menuBar().addMenu(windowmenu(self))
 

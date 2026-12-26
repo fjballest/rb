@@ -751,7 +751,16 @@ a fib, or the color, style, label... of a rectangle, line, arrow or
 circle; **Edit All…** does the same and, on OK, gives the new look to
 every drawing that had the old one, on every day and capture: those
 shown in one Undo, the others saved at once), rename (double
-click) or remove them. The built-in rectangles label in 14, bold. The ones saved are kept
+click) or remove them. The built-in rectangles label in 14, bold. **Edit ▸ Edit Looks…** (in the graphics window) changes many looks at once: on the left a tree
+of all the looks (**All**, then each kind, Line, Rect, Text, Fib..., then
+each of its looks, built-in and saved) where checking a node checks all
+under it; on the right the properties (**Color**, **Line width**, **Line
+style**, **Text size**, **Text style**, **Label color**, **Label
+placement**, **Label above or below**, **Fib labels**, **Extend**,
+**Transparency**, **Text frame**), each with a check to apply it and its
+value. Each look checked gets the properties checked that its kind has.
+With **Also the drawings with these looks**, every drawing with one of
+them, as it was, gets the changes too, as Edit All does. The ones saved are kept
 sorted by name, ignoring case and punctuation. They are
 shared by DayJournal and RoadBook. Lines keep **Extend** too. A fib set's
 form there also has its line **Width**, **Style** and **Color**, and so does

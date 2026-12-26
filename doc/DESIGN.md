@@ -588,6 +588,12 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   Remove drops the change. A fib set may keep `width`, `dash` and `color`
   (`fibpreset`, `fibstyle`), which `ImageView.fibstyle` uses for the next
   fibs and `applyfib` gives the ones selected.
+  Edit Looks (`DrawBar.looksact`, in the window's Edit menu) opens
+  `LooksDialog`: a tree of `LOOKKINDS` and their looks (`looknames`),
+  checkable with tristate parents, and the `LOOKFIELDS` rows, a check and a
+  value each; `DrawBar.applylooks` gives each look checked the changes its
+  kind keeps (`changedlook`, `lookkeys`), saved or `edited`, and with
+  the drawings box calls `relookdrawings` (as Edit All) for each.
   The context menu of a drawing (`ImageView.contextMenuEvent`) is filled by
   `DrawBar.presetmenu`, set as `view.presetmenu`: the fib sets or the looks
   of its kind, applied by `applyfib` or `applypreset` to it and the others

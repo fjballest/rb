@@ -1,3 +1,10 @@
+	- Edit ▸ Edit Looks… (shared util/): a tree of all the looks (All,
+	  each kind, each look) and, on the right, the properties to give
+	  the ones checked (color, line width and style, text size and
+	  style, label color and placement, fib labels, extend, transparency,
+	  text frame), each with its check; optionally the drawings with
+	  those looks too, as Edit All. The Edit Saved forms' text now wraps
+	  instead of making the window wide.
 	- Shared util/: hold the button on a text box selected to write in it
 	  (a click no longer does); while writing, a click in the text moves
 	  the caret there even over another drawing, a click outside or Esc
