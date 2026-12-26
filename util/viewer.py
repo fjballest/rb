@@ -364,7 +364,7 @@ class ImageView(QGraphicsView):
 		items = [it for it in self.shapes() if it.kind == kind and haslook(it, old)]
 		if not items:
 			return 0
-		if kind == "fib":
+		if kind == "fib" and "levels" in new:	# a fib set; else just a look
 			self.applyfib(items, new["levels"], new["diagonal"], new.get("from2", False),
 				{k: new[k] for k in FibShape.LOOK if k in new})
 		else:

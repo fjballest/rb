@@ -362,6 +362,16 @@ def lookkeys(kind):
 	"""the properties a look of kind keeps"""
 	return STYLEKEYS if kind == "fib" else SHAPEKEYS[kind]
 
+def lookmark(kind, look):
+	"""what tells the drawings made with look of kind, even when the look
+	changed since or they were changed by hand: its label (EQHs), a fib
+	set's levels, else all of it"""
+	if look.get("label"):
+		return {"label": look["label"]}
+	if kind == "fib":
+		return {"levels": look["levels"]}
+	return look
+
 def changedlook(kind, look, changes):
 	"""look of kind with changes, {key: value}, of the properties its kind
 	has; the rest as it was"""
@@ -371,7 +381,11 @@ def changedlook(kind, look, changes):
 class LooksDialog(QDialog):
 	"""Edit Looks: the looks picked in a tree (all, each kind, each of its
 	looks, built-in and saved) get the properties checked on the right
-	(LOOKFIELDS), and, asked, the drawings with them too"""
+	(LOOKFIELDS), and, asked, the drawings made with them too (see
+	lookmark; all those of a kind checked whole), just those properties. applied is emitted by Apply, and by OK before
+	it closes"""
+	applied = Signal()
+
 	def __init__(self, parent=None):
 		super().__init__(parent)
 		self.setWindowTitle("Edit Looks")
@@ -413,15 +427,28 @@ class LooksDialog(QDialog):
 		grid.setRowStretch(len(LOOKFIELDS), 1)
 		row.addLayout(grid)
 		lay.addLayout(row, 1)
-		self.drawingsbox = QCheckBox("Also the drawings with these looks (saved at once)")
-		self.drawingsbox.setToolTip("every drawing with all of a look as it was gets the changes too, "
+		self.drawingsbox = QCheckBox("Also the drawings made with these looks, or every one of a kind checked whole (saved at once)")
+		self.drawingsbox.setToolTip("the drawings made with a look (with its label, a fib with its levels, else with all of it) "
+			"get the properties checked too, and so does every drawing of a kind checked whole (Line, or All): "
 			"those shown (they can be undone) and those in the files")
 		lay.addWidget(self.drawingsbox)
-		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Apply |
+			QDialogButtonBox.StandardButton.Cancel)
 		bb.accepted.connect(self.accept)
 		bb.rejected.connect(self.reject)
+		bb.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.applied.emit)	# and stays open
+		self.applybtn = bb.button(QDialogButtonBox.StandardButton.Apply)
 		lay.addWidget(bb)
 		self.resize(720, 520)
+
+	def accept(self):
+		self.applied.emit()
+		super().accept()
+
+	def kinds(self):
+		"""the kinds checked whole"""
+		return [LOOKKINDS[i] for i in range(self.top.childCount())
+			if self.top.child(i).checkState(0) == Qt.CheckState.Checked]
 
 	def picked(self):
 		"""the looks checked: [(kind, name, built-in)]"""
@@ -1420,14 +1447,15 @@ class DrawBar(QToolBar):
 		as Edit Saved keeps them, and the drawings with them too if asked"""
 		dlg = LooksDialog(self.window())
 		self.looksdlg = dlg	# for the tests
-		if dlg.exec() == QDialog.DialogCode.Accepted:
-			self.applylooks(dlg.picked(), dlg.changes(), dlg.drawingsbox.isChecked())
+		dlg.applied.connect(lambda: self.applylooks(dlg.picked(), dlg.changes(), dlg.drawingsbox.isChecked(), dlg.kinds()))
+		dlg.exec()
 		dlg.deleteLater()
 		self.looksdlg = None
 
-	def applylooks(self, looks, changes, drawings):
+	def applylooks(self, looks, changes, drawings, kinds=()):
 		"""looks, [(kind, name, built-in)], get changes, {key: value}, kept;
-		with drawings, the drawings with each look as it was too. The
+		with drawings, the drawings made with each look (lookmark) get the
+		changes too, and every drawing of kinds, whatever its look. The
 		looks changed: [(kind, old, new)]"""
 		done = []
 		for kind in LOOKKINDS:
@@ -1450,7 +1478,12 @@ class DrawBar(QToolBar):
 			self.reuse(kind)
 		if drawings:
 			for kind, old, new in done:
-				self.relookdrawings(kind, old, new)
+				if kind not in kinds:
+					self.relookdrawings(kind, lookmark(kind, old), changedlook(kind, {}, changes))
+			for kind in kinds:	# every one: no look to have ({})
+				mine = changedlook(kind, {}, changes)
+				if mine:
+					self.relookdrawings(kind, {}, mine)
 		return done
 
 	def editpreset(self, kind, preset):

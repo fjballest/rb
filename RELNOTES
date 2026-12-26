@@ -1,3 +1,9 @@
+	- Edit Looks: an Apply button keeps the form open (OK applies and
+	  closes). With the drawings box, a kind checked whole (Line, All)
+	  changes every drawing of it, whatever its look, and a look changes
+	  the drawings made with it, found by its label (a fib set by its
+	  levels), even if changed since; only the properties checked are
+	  given (before, only drawings with exactly the look were changed).
 	- Edit ▸ Edit Looks… (shared util/): a tree of all the looks (All,
 	  each kind, each look) and, on the right, the properties to give
 	  the ones checked (color, line width and style, text size and

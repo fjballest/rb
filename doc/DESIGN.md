@@ -593,7 +593,11 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
   checkable with tristate parents, and the `LOOKFIELDS` rows, a check and a
   value each; `DrawBar.applylooks` gives each look checked the changes its
   kind keeps (`changedlook`, `lookkeys`), saved or `edited`, and with
-  the drawings box calls `relookdrawings` (as Edit All) for each.
+  the drawings box calls `relookdrawings` with only the fields checked,
+  for the drawings made with each look (`lookmark`: its label, a fib's
+  levels, else all of it) or, for a kind checked whole (`kinds`), for
+  every drawing of it (an empty look matches all). Apply and OK emit
+  `applied`.
   The context menu of a drawing (`ImageView.contextMenuEvent`) is filled by
   `DrawBar.presetmenu`, set as `view.presetmenu`: the fib sets or the looks
   of its kind, applied by `applyfib` or `applypreset` to it and the others

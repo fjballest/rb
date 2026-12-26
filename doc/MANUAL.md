@@ -759,8 +759,14 @@ style**, **Text size**, **Text style**, **Label color**, **Label
 placement**, **Label above or below**, **Fib labels**, **Extend**,
 **Transparency**, **Text frame**), each with a check to apply it and its
 value. Each look checked gets the properties checked that its kind has.
-With **Also the drawings with these looks**, every drawing with one of
-them, as it was, gets the changes too, as Edit All does. The ones saved are kept
+With **Also the drawings made with these looks**, the drawings made with
+one of them (those with its label, such as EQHs, or a fib with its
+levels; a look with no label goes by all of it) get the properties
+checked too, whatever else was changed in them, and with a kind checked
+whole (**Line**, or **All**) every drawing of that kind does, whatever
+its look. Shown ones can be undone, the others are saved at once.
+**Apply** applies and keeps the form open for more changes; **OK** applies
+and closes it. The ones saved are kept
 sorted by name, ignoring case and punctuation. They are
 shared by DayJournal and RoadBook. Lines keep **Extend** too. A fib set's
 form there also has its line **Width**, **Style** and **Color**, and so does
