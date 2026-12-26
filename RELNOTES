@@ -1,3 +1,10 @@
+	- Shared util/: hold the button on a text box selected to write in it
+	  (a click no longer does); while writing, a click in the text moves
+	  the caret there even over another drawing, a click outside or Esc
+	  ends it. A text box no longer loses its selection on the click after
+	  a double click.
+	- Shared util/: a drawing's right click menu starts with what the app
+	  says of it (DayJournal: its study and time frame).
 	- Shared util/: a scroll at the center of an image moves it like
 	  anywhere else; only ⇧-scroll zooms.
 	- Shared util/: labels of lines, arrows, ellipses and rectangles, and

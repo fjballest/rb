@@ -29,6 +29,7 @@ from util.drawing import (
 DCLICKZOOM = 2.0
 DRAWMIME = "application/x-drawings"	# drawings copied, as saved (see drawingdata)
 HANDLE = 7	# the size of the handles of a drawing selected, in pixels
+TEXTHOLDMS = 500	# the button held this long on a text box selected writes in it
 GRAB = 16	# how near a point of a drawing (or a level of a position) a drag takes it, in pixels
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
@@ -110,6 +111,10 @@ class ImageView(QGraphicsView):
 		self.reshaping = None	# (item, handle, its geometry before) while dragging a handle
 		self.spaceheld = False	# space held while placing a point: kept level or plumb (see holdspace)
 		self.copying = None		# (copy, scene point pressed, its position) while a cmd-click drags a copy
+		self.textclick = None	# (where, text box) pressed while selected: held, it is written (holdtext)
+		self.texthold = QTimer(self, singleShot=True)
+		self.texthold.setInterval(TEXTHOLDMS)
+		self.texthold.timeout.connect(self.holdtext)
 		self.mouseat = None		# the viewport point of the last mouse move
 		self.scene().selectionChanged.connect(self.viewport().update)	# the handles
 		# Del deletes the drawings selected, unless delkey, set by the window,
@@ -149,6 +154,7 @@ class ImageView(QGraphicsView):
 		self.roomfn = None	# and () -> the x where the room past its last candle starts
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.addedfn = None	# an app's: (item) called with each drawing made, before it is kept (see pushadd)
+		self.infofn = None	# an app's: (item) -> lines saying what a drawing is, first in its context menu
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -248,9 +254,9 @@ class ImageView(QGraphicsView):
 
 	def commitedit(self):
 		"""end the editing of a text box, if any"""
-		f = self.scene().focusItem()
-		if f is not None:
-			f.clearFocus()
+		t = self.writing()
+		if t is not None:
+			t.endedit()
 
 	def hasimage(self):
 		return self.pixitem is not None
@@ -743,6 +749,8 @@ class ImageView(QGraphicsView):
 		if self.pixitem is None or ev.button() != Qt.MouseButton.LeftButton:
 			super().mousePressEvent(ev)
 			return
+		if self.writeclick(ev.position().toPoint()):
+			return
 		p = self.mapToScene(ev.position().toPoint())
 		if self.tool not in ("select", "pencil", "text") and self.sceneRect().contains(p):
 			p = self.snap(p)
@@ -787,6 +795,9 @@ class ImageView(QGraphicsView):
 		if self.tool == "select":
 			self.cycling = self.nextunder(ev.position().toPoint())
 			self.textclick = self.textat(ev.position().toPoint())
+			if self.textclick is not None:
+				self.mouseat = ev.position().toPoint()	# held still from here
+				self.texthold.start()
 			h = self.handleat(ev.position().toPoint(), grab=True)
 			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
 				if not h[0].isSelected():
@@ -1625,11 +1636,9 @@ class ImageView(QGraphicsView):
 			self.pressed = {}
 			if moves:
 				self.undo.push(MoveCmd(moves))
-		t, self.textclick = getattr(self, "textclick", None), None
-		if not moves and t is not None and (ev.position().toPoint() - t[0]).manhattanLength() <= self.CYCLESLACK:
-			self.cycling = None
-			t[1].startedit(t[1].mapFromScene(self.mapToScene(ev.position().toPoint())))	# a click on it, selected: write there
-		elif not moves:
+		self.texthold.stop()
+		self.textclick = None
+		if not moves:
 			self.cyclenext(ev)
 
 	def wheelEvent(self, ev):
@@ -1671,9 +1680,10 @@ class ImageView(QGraphicsView):
 			super().mouseDoubleClickEvent(ev)
 
 	def contextMenuEvent(self, ev):
-		"""the right button on a drawing: a menu with the configurations of
-		its kind (the fib levels, the looks saved), to change it, and the
-		other ones of its kind selected, to the one picked"""
+		"""the right button on a drawing: a menu with what it is (infofn),
+		the configurations of its kind (the fib levels, the looks saved),
+		to change it, and the other ones of its kind selected, to the one
+		picked"""
 		if self.nomenu:
 			self.nomenu = False
 			return
@@ -1688,6 +1698,11 @@ class ImageView(QGraphicsView):
 			it.setSelected(True)
 		items = [i for i in self.scene().selectedItems() if getattr(i, "kind", "") == it.kind]
 		m = QMenu(self)
+		info = self.infofn(it) if self.infofn is not None else []
+		for line in info:
+			m.addAction(line).setEnabled(False)	# what it is, not something to pick
+		if info:
+			m.addSeparator()
 		self.presetmenu(m, it.kind, items)
 		if m.isEmpty():
 			m.deleteLater()
@@ -1741,12 +1756,41 @@ class ImageView(QGraphicsView):
 
 	def textat(self, at):
 		"""(at, the text box) when one alone is selected, not being
-		written, and viewport point at is on it: a click there writes in
-		it (see mouseReleaseEvent); else None"""
+		written, and viewport point at is on it: the button held there
+		writes in it (see holdtext); else None"""
 		sel = self.scene().selectedItems()
 		if len(sel) != 1 or not isinstance(sel[0], TextShape) or sel[0].editing():
 			return None
 		return (QPoint(at), sel[0]) if sel[0] in self.items(at) else None
+
+	def holdtext(self):
+		"""the button held still on a text box selected (see textat): write
+		in it, there; the release does nothing more"""
+		t, self.textclick = self.textclick, None
+		if t is None or self.mouseat is not None and (self.mouseat - t[0]).manhattanLength() > self.CYCLESLACK:
+			return
+		self.cycling = None
+		self.pressed = {}
+		t[1].startedit(t[1].mapFromScene(self.mapToScene(t[0])))
+
+	def writing(self):
+		"""the text box being written, or None"""
+		f = self.scene().focusItem()
+		return f if isinstance(f, TextShape) and f.editing() else None
+
+	def writeclick(self, at):
+		"""a click at viewport point at while a text box is written: in it
+		(even on another drawing), the caret goes there; elsewhere the
+		writing ends (the click does as always). Whether it was taken"""
+		t = self.writing()
+		if t is None:
+			return False
+		q = self.mapToScene(at)
+		if not t.sceneBoundingRect().contains(q):
+			t.endedit()
+			return False
+		t.movecaret(t.mapFromScene(q))
+		return True
 
 	def cyclenext(self, ev):
 		"""the click that ends at ev picks the drawing under the one
@@ -1886,7 +1930,10 @@ class ImageView(QGraphicsView):
 	def keyPressEvent(self, ev):
 		f = self.scene().focusItem()
 		if isinstance(f, TextShape) and f.editing():
-			super().keyPressEvent(ev)	# typing in a text box
+			if ev.key() == Qt.Key.Key_Escape:
+				f.endedit()
+			else:
+				super().keyPressEvent(ev)	# typing in a text box
 			return
 		c = self.clipkey(ev)
 		if (c == "copy" and self.copydrawings()) or (c == "paste" and self.pastedrawings()):

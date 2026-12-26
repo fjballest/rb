@@ -1122,6 +1122,7 @@ class TextShape(QGraphicsTextItem):
 		self.width = 1
 		self.edited = None
 		self.edit = None
+		self.ending = False	# in endedit
 		self.before = text
 		self.setPos(pos)
 		self.setDefaultTextColor(QColor(color))
@@ -1202,14 +1203,45 @@ class TextShape(QGraphicsTextItem):
 		for v in (self.scene().views() if self.scene() is not None else []):
 			v.setFocus(Qt.FocusReason.OtherFocusReason)	# keys go to the widget with the focus
 		self.setFocus()
+		if at is not None:
+			self.movecaret(at)
+			return
 		c = self.textCursor()
 		c.clearSelection()
-		if at is not None:
-			c.setPosition(max(0, self.document().documentLayout().hitTest(at, Qt.HitTestAccuracy.FuzzyHit)))
-		else:
-			c.movePosition(c.MoveOperation.End)
+		c.movePosition(c.MoveOperation.End)
 		self.setTextCursor(c)
 		self.update()
+
+	def movecaret(self, at):
+		"""its caret at point at (its coordinates), nothing selected"""
+		c = self.textCursor()
+		c.clearSelection()
+		c.setPosition(max(0, self.document().documentLayout().hitTest(at, Qt.HitTestAccuracy.FuzzyHit)))
+		self.setTextCursor(c)
+		self.update()
+
+	# not being written, it is picked and moved as any drawing: a text
+	# item's own handling lost the selection on the click after a double
+	# click (it took the press as the text's, which it didn't want)
+	def mousePressEvent(self, ev):
+		if self.editing():
+			super().mousePressEvent(ev)
+			self.update()	# its caret
+		else:
+			QGraphicsItem.mousePressEvent(self, ev)
+
+	def mouseMoveEvent(self, ev):
+		if self.editing():
+			super().mouseMoveEvent(ev)
+			self.update()
+		else:
+			QGraphicsItem.mouseMoveEvent(self, ev)
+
+	def mouseReleaseEvent(self, ev):
+		if self.editing():
+			super().mouseReleaseEvent(ev)
+		else:
+			QGraphicsItem.mouseReleaseEvent(self, ev)
 
 	def mouseDoubleClickEvent(self, ev):
 		if not self.editing():
@@ -1222,7 +1254,7 @@ class TextShape(QGraphicsTextItem):
 
 	def keyPressEvent(self, ev):
 		if ev.key() == Qt.Key.Key_Escape:
-			self.clearFocus()
+			self.endedit()
 			return
 		super().keyPressEvent(ev)
 		self.update()	# its caret, where it went
@@ -1230,9 +1262,17 @@ class TextShape(QGraphicsTextItem):
 
 	def focusOutEvent(self, ev):
 		super().focusOutEvent(ev)
-		if not self.editing():
+		self.endedit()
+
+	def endedit(self):
+		"""done writing in it (Esc, a click outside, the focus gone):
+		edited is told, once"""
+		if not self.editing() or self.ending:
 			return
+		self.ending = True	# losing the focus on the way calls it again
 		self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+		self.clearFocus()
+		self.ending = False
 		self.unsetCursor()
 		self.update()
 		c = self.textCursor()
