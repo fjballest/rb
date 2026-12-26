@@ -591,7 +591,7 @@ the graphs of the selected trade, with the trade's notes beside the buttons
 | Zoom +, Zoom − | zooms in or out |
 | Double click | zooms in, zooms in again, then back to fit, in turns. Zooming keeps the point you clicked under the mouse |
 | Two finger double tap, pinch | on a trackpad, zoom like a double click, and in and out |
-| Scroll | as on DayJournal's data charts: around the center it zooms in or out; by the left or right edge it stretches the graph up and down, by the top or bottom edge sideways; elsewhere it scrolls. With ⇧, scrolling anywhere zooms around the mouse. A double click by an edge makes it as tall as wide again |
+| Scroll | as on DayJournal's data charts: by the left or right edge it stretches the graph up and down, by the top or bottom edge sideways; elsewhere (the center too) it scrolls. With ⇧, scrolling anywhere zooms around the mouse. A double click by an edge makes it as tall as wide again |
 | Drag | moves the graph around when it is larger than the window |
 | OS View | opens the graph in the system viewer, with the drawings shown on it, as a PNG at its size |
 | Save (⌘S) | saves the drawings |
@@ -628,7 +628,7 @@ The toolbar at the top of the graphics window draws on the graph:
 | Line, Arrow | L, A | click one end, then the other (the line follows the mouse), or drag from one to the other; double click the second end to take a line across the graph, or an arrow on to its edge; shift keeps it horizontal or vertical, and the right button drops it |
 | Ellipse | C | click its center, then any point of its edge (or drag); shift makes it a circle. Selected, drag its center or the end of a radius (across or up). Double click a line, arrow or ellipse for its color, width, style and label |
 | Rect | R | click a corner, then the opposite one (or drag); double click the second one to take it to the right edge; double click it for its fill, middle line and label |
-| Text | T | click where the text goes and type; click elsewhere to finish. Double click a text to edit it again. Its menu has looks for the text boxes: **note** (black, framed, on white), **plain** (black, no frame, no background) and **bigblue** (blue, framed, on white, larger), and your own. Right click a text box ▸ **Look…** to set its color, size, Normal/Bold/Slant, **Frame** and **Background** (a color, or none to see through it), and type a name in **Save as** to keep it. |
+| Text | T | click where the text goes and type; click elsewhere to finish. Click a text selected to write in it again, where clicked (its caret always shows while writing). Its menu has looks for the text boxes: **note** (black, framed, on white), **plain** (black, no frame, no background) and **bigblue** (blue, framed, on white, larger), and your own. Double click a text box (or right click ▸ **Look…**) to set its color, **Text size**, **Text style** (Normal, Bold, Slant, Bold slant), **Frame** and **Background** (a color, or none to see through it), and type a name in **Save as** to keep it. |
 | Fib | F | Fibonacci levels; see below |
 | Trade | O | a long or short position: click at the entry, at the stop and at the target; it follows the mouse while you place them, and a right click drops it. It draws the zones to the target (green) and to the stop (red), with the target's R |
 
@@ -723,7 +723,7 @@ set with fibs selected changes their levels instead. Double click a fib
 (on one of its lines) to open its levels, checked, and change them, or
 draw its diagonal, or set the **Width**, **Style** and **Color** of its lines,
 whether its levels go at the **Right** of the lines or at their **Left**
-(**Labels**) and their **Size**, and whether its lines go on to the right
+(**Labels**), their **Size** and style (Normal, Bold, Slant), and whether its lines go on to the right
 edge (**Extend right**, as a double click on its last point does); a name
 there keeps them in the menu too (all but Extend right). The fib shows
 the levels as you check or type them, and so do the fibs selected while the
@@ -741,13 +741,16 @@ renaming in **Edit Saved…**; only Plain and Custom can't be used.
 
 Rectangles, lines, arrows and circles can be kept the same way: double click
 one, set how it looks, and type a name in **Save as**. Its color, width,
-style, fill, middle line and label (not its size or place) go to the menu of
-its tool, and picking it there draws the next ones like it (or changes the
+style, fill, middle line and label, with the label's **Text size** and
+**Text style** (Normal, Bold, Slant; labels start bold), not its size or
+place, go to the menu of its tool, and picking it there draws the next ones like it (or changes the
 ones selected). **Plain**, first in each menu, draws with the color, width
 and style chosen on the bar. **Edit Saved…** at the end of each menu lists
 the ones saved there, to change (**Edit…** opens its form: the levels of
 a fib, or the color, style, label... of a rectangle, line, arrow or
-circle), rename (double click) or remove them. The ones saved are kept
+circle; **Edit All…** does the same and, on OK, gives the new look to
+the drawings shown that had the old one, in one Undo), rename (double
+click) or remove them. The built-in rectangles label in 14, bold. The ones saved are kept
 sorted by name, ignoring case and punctuation. They are
 shared by DayJournal and RoadBook. Lines keep **Extend** too. A fib set's
 form there also has its line **Width**, **Style** and **Color**, and so does

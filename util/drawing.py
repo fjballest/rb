@@ -26,6 +26,8 @@ LABELSIZE = 16	# the size of labels kept without one (old files)
 DRAWCOLOR = "#000000"	# the color the tools start with
 DRAWWIDTH = 2.0	# the line width the tools start with
 TEXTSIZE = 14	# the text size they start with: text boxes, labels, fib levels
+LABELSTYLE = "bold"	# the style (TEXTSTYLES) of a label kept without one: of a line, arrow, ellipse or rectangle
+TEXTSTYLES = (("Normal", "normal"), ("Bold", "bold"), ("Slant", "slant"), ("Bold slant", "boldslant"))
 
 def mkpen(color, width, dash="solid"):
 	p = QPen(QColor(color), width)
@@ -34,11 +36,17 @@ def mkpen(color, width, dash="solid"):
 	p.setStyle(DASHES.get(dash, Qt.PenStyle.SolidLine))
 	return p
 
-def labelfont(size):
+def textfont(size, style):
+	"""the font of text of size in pixels and style (TEXTSTYLES)"""
 	f = QFont()
 	f.setPixelSize(int(size))
-	f.setBold(True)
+	f.setBold("bold" in style)
+	f.setItalic("slant" in style)
 	return f
+
+def labelfont(it):
+	"""the font of the label of it"""
+	return textfont(it.size, it.style)
 
 def allprops(it):
 	"""what setprops can change in it, to undo it"""
@@ -79,7 +87,7 @@ def tagfont():
 	return f
 
 def paintlabel(it, painter, r):
-	painter.setFont(labelfont(it.size))
+	painter.setFont(labelfont(it))
 	painter.setPen(QColor(it.labelcolor or it.color))
 	painter.drawText(r, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextDontClip, it.label)
 
@@ -142,6 +150,8 @@ def labeldict(it, d):
 		d["label"], d["valign"], d["align"], d["size"] = it.label, it.valign, it.align, it.size
 		if it.labelcolor:
 			d["labelcolor"] = it.labelcolor
+		if it.style != LABELSTYLE:
+			d["style"] = it.style
 	return d
 
 # how a line extends to the edges: (name, value); "" is not extended
@@ -167,16 +177,17 @@ class LineShape(QGraphicsLineItem):
 	the top or bottom one (valign) for a vertical one; and with mark, its
 	price or time is shown on the axis (axesfn, pricefn, as a position's).
 	Double click calls edit(self)"""
-	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "extend", "mark")
+	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "style", "extend", "mark")
 
 	def __init__(self, p1, p2, color, width, arrow=False, dash="solid", label="", labelcolor=None,
-			valign="above", align="center", size=LABELSIZE, extend="", mark=False):
+			valign="above", align="center", size=LABELSIZE, extend="", mark=False, style=LABELSTYLE):
 		super().__init__(QLineF(p1, p2))
 		self.kind = "arrow" if arrow else "line"
 		self.color = color
 		self.width = width
 		self.dash, self.label, self.labelcolor, self.valign, self.align, self.size = (
 			dash, label, labelcolor, valign, align, size)
+		self.style = style
 		self.extend = extendside(extend)
 		self.mark = bool(mark)
 		self.edit = None
@@ -280,7 +291,7 @@ class LineShape(QGraphicsLineItem):
 			return self.endlabelrect()
 		l = self.line()
 		a, b = sorted((l.p1(), l.p2()), key=lambda p: (p.x(), p.y()))
-		fm = QFontMetricsF(labelfont(self.size))
+		fm = QFontMetricsF(labelfont(self))
 		w, h = fm.horizontalAdvance(self.label) + 4, fm.height()
 		gap = self.width / 2 + 3
 		end = shownright(self, b.x())
@@ -299,7 +310,7 @@ class LineShape(QGraphicsLineItem):
 		"""the label by an edge of the line extended (see endlabel): a
 		vertical one's left of it, right of it or across it (align), a
 		horizontal one's above, below or across it (valign)"""
-		fm = QFontMetricsF(labelfont(self.size))
+		fm = QFontMetricsF(labelfont(self))
 		w, h = fm.horizontalAdvance(self.label) + 4, fm.height()
 		l = self.drawn()
 		a, b = sorted((l.p1(), l.p2()), key=(lambda p: p.y()) if self.vertical() else (lambda p: p.x()))
@@ -452,16 +463,17 @@ class CircleShape(QGraphicsEllipseItem):
 	"""an ellipse (a circle when both radii are the same), solid, dashed
 	or dotted (dash), with a label above, across or below it (valign), at
 	its left, middle or right (align). Double click calls edit(self)"""
-	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size")
+	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "style")
 
 	def __init__(self, rect, color, width, dash="solid", label="", labelcolor=None, valign="above",
-			align="center", size=LABELSIZE):
+			align="center", size=LABELSIZE, style=LABELSTYLE):
 		super().__init__(rect)
 		self.kind = "circle"
 		self.color = color
 		self.width = width
 		self.dash, self.label, self.labelcolor, self.valign, self.align, self.size = (
 			dash, label, labelcolor, valign, align, size)
+		self.style = style
 		self.origin = rect.center()	# while drawing: its center
 		self.edit = None
 		self.setPen(mkpen(color, width, dash))
@@ -481,7 +493,7 @@ class CircleShape(QGraphicsEllipseItem):
 			return None
 		r = self.rect()
 		r.setRight(max(r.left(), shownright(self, r.right())))
-		fm = QFontMetricsF(labelfont(self.size))
+		fm = QFontMetricsF(labelfont(self))
 		w, h = fm.horizontalAdvance(self.label) + 4, fm.height()
 		gap = self.width / 2 + 3
 		x = {"left": r.left(), "right": r.right() - w}.get(self.align, r.center().x() - w / 2)
@@ -594,15 +606,20 @@ TEXTSETS = {
 # the rectangles in the menu of the Rect tool: their border, fill, middle line and label
 RECTSETS = {
 	"BRK": {"color": "#33af58", "width": 2.0, "fill": "#33af58", "alpha": 20, "middle": True, "midcolor": None,
-		"label": "BRK", "align": "center", "labelcolor": "#000000"},
+		"label": "BRK", "align": "center", "labelcolor": "#000000",
+		"size": 14, "style": "bold"},
 	"MB": {"color": "#33af58", "width": 2.0, "fill": "#33af58", "alpha": 20, "middle": True, "midcolor": None,
-		"label": "MB", "align": "center", "labelcolor": "#000000"},
+		"label": "MB", "align": "center", "labelcolor": "#000000",
+		"size": 14, "style": "bold"},
 	"FVG": {"color": "#000000", "width": 1.0, "fill": "#ff9800", "alpha": 40, "middle": True, "midcolor": None,
-		"label": "FVG", "align": "center", "labelcolor": "#000000"},
+		"label": "FVG", "align": "center", "labelcolor": "#000000",
+		"size": 14, "style": "bold"},
 	"IFVG+": {"color": "#ef4f1b", "width": 2.0, "fill": "#ff9800", "alpha": 60, "middle": True, "midcolor": "#ff5061",
-		"label": "IFVG+", "align": "center", "labelcolor": "#000000"},
+		"label": "IFVG+", "align": "center", "labelcolor": "#000000",
+		"size": 14, "style": "bold"},
 	"IFVG-": {"color": "#549df2", "width": 2.0, "fill": "#00bcd4", "alpha": 54, "middle": True, "midcolor": "#000000",
-		"label": "IFVG-", "align": "center", "labelcolor": "#000000"},
+		"label": "IFVG-", "align": "center", "labelcolor": "#000000",
+		"size": 14, "style": "bold"},
 }
 
 class RectShape(QGraphicsRectItem):
@@ -611,17 +628,17 @@ class RectShape(QGraphicsRectItem):
 	and a label in its middle, aligned left, center or right (labelcolor, or
 	the border's), of size. The border is solid, dashed or dotted (dash).
 	Double click calls edit(self)"""
-	PROPS = ("fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash", "size")
+	PROPS = ("fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash", "size", "style")
 
 	def __init__(self, rect, color, width, fill=None, alpha=64, middle=False, label="", align="center",
-			midcolor=None, labelcolor=None, dash="solid", size=LABELSIZE):
+			midcolor=None, labelcolor=None, dash="solid", size=LABELSIZE, style=LABELSTYLE):
 		super().__init__(rect)
 		self.kind = "rect"
 		self.color = color
 		self.width = width
 		self.fill, self.alpha, self.middle, self.label, self.align = fill, alpha, middle, label, align
 		self.midcolor, self.labelcolor = midcolor, labelcolor
-		self.dash, self.size = dash, size
+		self.dash, self.size, self.style = dash, size, style
 		self.origin = rect.topLeft()
 		self.edit = None
 		self.setFlags(FLAGS)
@@ -639,7 +656,7 @@ class RectShape(QGraphicsRectItem):
 		self.update()
 
 	def font(self):
-		return labelfont(self.size)
+		return labelfont(self)
 
 	def intoroom(self, x):
 		"""whether it goes on into the room past the last candle, at scene
@@ -742,6 +759,8 @@ class RectShape(QGraphicsRectItem):
 				d["labelcolor"] = self.labelcolor
 			if self.size != LABELSIZE:
 				d["size"] = self.size
+			if self.style != LABELSTYLE:
+				d["style"] = self.style
 		if self.dash != "solid":
 			d["dash"] = self.dash
 		return d
@@ -876,11 +895,12 @@ class FibShape(QGraphicsItem):
 	of the leftmost point, once drawn. While it is being drawn (live) a
 	dashed line shows where the second point is."""
 	SIZE = 14
-	PROPS = ("dash", "size", "labelat")
-	LOOK = ("width", "dash", "color", "size", "labelat")	# what its form and its sets keep of its look, after its levels
+	STYLE = "normal"	# its levels' style (TEXTSTYLES) when kept without one
+	PROPS = ("dash", "size", "style", "labelat")
+	LOOK = ("width", "dash", "color", "size", "labelat", "style")	# what its form and its sets keep of its look, after its levels
 
 	def __init__(self, p1, p2, levels, color, width, right=None, extend=False, diagonal=False, dash="solid",
-			size=SIZE, from2=False, labelat="right"):
+			size=SIZE, from2=False, labelat="right", style=STYLE):
 		super().__init__()
 		self.kind = "fib"
 		self.p1, self.p2 = QPointF(p1), QPointF(p2)
@@ -891,7 +911,7 @@ class FibShape(QGraphicsItem):
 		self.extend = extend
 		self.diagonal = diagonal
 		self.from2 = from2
-		self.dash, self.size = dash, size
+		self.dash, self.size, self.style = dash, size, style
 		self.labelat = "left" if labelat == "left" else "right"
 		self.live = False
 		self.edit = None	# called with it on a double click, to change its levels
@@ -932,9 +952,7 @@ class FibShape(QGraphicsItem):
 		return max((fm.horizontalAdvance(f"{l:g}") for l in self.levels), default=0) + 8
 
 	def font(self):
-		f = QFont()
-		f.setPixelSize(int(self.size))
-		return f
+		return textfont(self.size, self.style)
 
 	def setlive(self, on):
 		self.prepareGeometryChange()	# with from2 the lines start elsewhere
@@ -1044,6 +1062,8 @@ class FibShape(QGraphicsItem):
 			d["dash"] = self.dash
 		if self.size != self.SIZE:
 			d["size"] = self.size
+		if self.style != self.STYLE:
+			d["style"] = self.style
 		if self.labelat != "right":
 			d["labelat"] = self.labelat
 		return d
@@ -1076,7 +1096,6 @@ class FibShape(QGraphicsItem):
 		right = max(right, self.start(p1, p2) + 1) if i == 2 else max(right, p1.x(), p2.x())
 		self.setgeom((p1, p2, right, extend))
 
-TEXTSTYLES = (("Normal", "normal"), ("Bold", "bold"), ("Slant", "slant"), ("Bold slant", "boldslant"))
 TEXTBG = "#ffffff"	# the background of a text box, by default
 EDITCOLOR = QColor(30, 120, 255)	# the frame of a text box being written
 EDITWIDTH, EDITROUND = 1.5, 3	# its width and the radius of its corners
@@ -1086,8 +1105,9 @@ TEXTALPHA = 215	# how opaque its background is
 class TextShape(QGraphicsTextItem):
 	"""a text box: text in a style (TEXTSTYLES), with a frame (border) or
 	not, on a background color (bg, a bit see-through) or none ("").
-	Double click to edit it; edited is called with the text before and
-	after"""
+	A double click calls edit(self) (its form), or writes in it without
+	one; edited is called with the text before and after writing. While
+	written, its caret is always shown (not blinking), where keys go"""
 	def __init__(self, pos, text, color, size, style="normal", border=True, bg=TEXTBG):
 		super().__init__(text)
 		self.kind = "text"
@@ -1098,6 +1118,7 @@ class TextShape(QGraphicsTextItem):
 		self.bg = bg
 		self.width = 1
 		self.edited = None
+		self.edit = None
 		self.before = text
 		self.setPos(pos)
 		self.setDefaultTextColor(QColor(color))
@@ -1106,11 +1127,7 @@ class TextShape(QGraphicsTextItem):
 		self.setZValue(ZDRAW + 1)
 
 	def setfont(self):
-		f = QFont()
-		f.setPixelSize(int(self.size))
-		f.setBold("bold" in self.style)
-		f.setItalic("slant" in self.style)
-		self.setFont(f)
+		self.setFont(textfont(self.size, self.style))
 
 	def setstyle(self, color, width):
 		self.color = color
@@ -1145,10 +1162,11 @@ class TextShape(QGraphicsTextItem):
 		painter.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
 		option.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus)	# no dashed frames from Qt
 		super().paint(painter, option, widget)
-		if self.editing():	# being written: one solid frame, so it shows it takes keys
+		if self.editing():	# being written: one solid frame, so it shows it takes keys, and where
 			painter.setPen(QPen(EDITCOLOR, EDITWIDTH))
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 			painter.drawRoundedRect(r.adjusted(-2, -2, 2, 2), EDITROUND, EDITROUND)
+			painter.fillRect(self.caretrect(), QColor(self.color))
 		elif self.isSelected():
 			selpen(painter)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -1157,22 +1175,45 @@ class TextShape(QGraphicsTextItem):
 	def editing(self):
 		return self.textInteractionFlags() != Qt.TextInteractionFlag.NoTextInteraction
 
-	def startedit(self):
+	def caretrect(self):
+		"""where its caret is drawn, CARETWIDTH wide, as tall as its line"""
+		c = self.textCursor()
+		b = c.block()
+		lay = b.layout()
+		at = c.position() - b.position()
+		line = lay.lineForTextPosition(at) if lay is not None else None
+		if line is None or not line.isValid():	# not laid out yet: at the start
+			m = self.document().documentMargin()
+			return QRectF(m, m, CARETWIDTH, QFontMetricsF(self.font()).height())
+		x = line.cursorToX(at)
+		x = x[0] if isinstance(x, tuple) else x
+		top = lay.position() + QPointF(x, line.y())
+		return QRectF(top.x() - CARETWIDTH / 2, top.y(), CARETWIDTH, line.height())
+
+	def startedit(self, at=None):
+		"""write in it, the caret at point at (its coordinates), or at the end"""
 		self.before = self.toPlainText()
 		self.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
-		self.document().documentLayout().setProperty("cursorWidth", CARETWIDTH)
+		self.document().documentLayout().setProperty("cursorWidth", 0)	# its own, not blinking: see paint
 		self.setCursor(Qt.CursorShape.IBeamCursor)
 		for v in (self.scene().views() if self.scene() is not None else []):
-			v.setFocus(Qt.FocusReason.OtherFocusReason)	# the caret blinks only in the widget with the focus
+			v.setFocus(Qt.FocusReason.OtherFocusReason)	# keys go to the widget with the focus
 		self.setFocus()
-		self.update()
 		c = self.textCursor()
-		c.select(c.SelectionType.Document)
+		c.clearSelection()
+		if at is not None:
+			c.setPosition(max(0, self.document().documentLayout().hitTest(at, Qt.HitTestAccuracy.FuzzyHit)))
+		else:
+			c.movePosition(c.MoveOperation.End)
 		self.setTextCursor(c)
+		self.update()
 
 	def mouseDoubleClickEvent(self, ev):
 		if not self.editing():
-			self.startedit()
+			if self.edit is not None:
+				self.edit(self)
+			else:
+				self.startedit(ev.pos())
 			return
 		super().mouseDoubleClickEvent(ev)
 
@@ -1181,6 +1222,8 @@ class TextShape(QGraphicsTextItem):
 			self.clearFocus()
 			return
 		super().keyPressEvent(ev)
+		self.update()	# its caret, where it went
+
 
 	def focusOutEvent(self, ev):
 		super().focusOutEvent(ev)
@@ -1516,7 +1559,7 @@ def fromdict(d):
 		dash = str(d.get("dash", "solid"))
 		label = {"label": str(d.get("label", "")), "labelcolor": d.get("labelcolor"),
 			"valign": str(d.get("valign", "above")), "align": str(d.get("align", "center")),
-			"size": float(d.get("size", LABELSIZE))}
+			"size": float(d.get("size", LABELSIZE)), "style": str(d.get("style", LABELSTYLE))}
 		if k in ("line", "arrow"):
 			return LineShape(QPointF(*d["p1"]), QPointF(*d["p2"]), color, float(d.get("width", 3)), k == "arrow",
 				dash, **label, extend=d.get("extend"), mark=bool(d.get("mark")))
@@ -1525,14 +1568,15 @@ def fromdict(d):
 		if k == "rect":
 			return RectShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), d.get("fill"),
 				int(d.get("alpha", 64)), bool(d.get("middle")), str(d.get("label", "")), str(d.get("align", "center")),
-				d.get("midcolor"), d.get("labelcolor"), dash, float(d.get("size", LABELSIZE)))
+				d.get("midcolor"), d.get("labelcolor"), dash, float(d.get("size", LABELSIZE)), str(d.get("style", LABELSTYLE)))
 		if k == "pencil":
 			pts = [QPointF(*p) for p in d["points"]]
 			return PencilShape(pts, color, float(d.get("width", 3)), dash) if pts else None
 		if k == "fib":
 			return FibShape(QPointF(*d["p1"]), QPointF(*d["p2"]), [float(l) for l in d["levels"]], color,
 				float(d.get("width", 1)), float(d["right"]), bool(d.get("extend")), bool(d.get("diagonal")),
-				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")), str(d.get("labelat", "right")))
+				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")), str(d.get("labelat", "right")),
+				str(d.get("style", FibShape.STYLE)))
 		if k == "trade":
 			pts = [QPointF(*p) for p in d["points"]]
 			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None

@@ -147,6 +147,7 @@ class ImageView(QGraphicsView):
 		self.plotfn = None	# a data chart's: () -> the rect of its plot, where lines extended end
 		self.roomfn = None	# and () -> the x where the room past its last candle starts
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
+		self.addedfn = None	# an app's: (item) called with each drawing made, before it is kept (see pushadd)
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -271,6 +272,7 @@ class ImageView(QGraphicsView):
 			it.roomfn = lambda: self.roomfn() if self.roomfn is not None else None
 		if isinstance(it, TextShape):
 			it.edited = self.textedited
+			it.edit = self.editshape
 		elif isinstance(it, (RectShape, LineShape, CircleShape)):
 			it.edit = self.editshape
 			if isinstance(it, LineShape):
@@ -349,6 +351,19 @@ class ImageView(QGraphicsView):
 			self.undo.push(PropsCmd(it, before, style))
 		self.undo.endMacro()
 
+	def applylook(self, kind, old, new):
+		"""the drawings of kind with look old (all it has of it, see
+		haslook) given look new, in one undo step; how many"""
+		items = [it for it in self.shapes() if it.kind == kind and haslook(it, old)]
+		if not items:
+			return 0
+		if kind == "fib":
+			self.applyfib(items, new["levels"], new["diagonal"], new.get("from2", False),
+				{k: new[k] for k in FibShape.LOOK if k in new})
+		else:
+			self.applypreset(items, new)
+		return len(items)
+
 	def editshape(self, it):
 		"""the dialog for the properties of rectangle, line, arrow, circle
 		or text box it; the drawing shows the changes while it is open"""
@@ -371,7 +386,7 @@ class ImageView(QGraphicsView):
 			it.setprops(before)
 		if saveas:	# the window keeps the keys of a look of its kind
 			preset = {"color": it.color, "width": it.width, "dash": getattr(it, "dash", "solid")}
-			preset.update({k: v for k, v in after.items() if k != "size" or it.kind == "text"})
+			preset.update(after)
 			self.shapesaved.emit(it.kind, saveas, preset)
 		self.drawchanged.emit()
 
@@ -484,16 +499,15 @@ class ImageView(QGraphicsView):
 	def wheelzone(self, at):
 		"""what a scroll at viewport point at does, as on a data chart: "p"
 		stretch it up and down (by the left or right edge), "t" stretch it
-		sideways (by the top or bottom edge), "z" zoom (around the center),
-		"s" scroll. With shift a scroll zooms anywhere (see datawheel)"""
+		sideways (by the top or bottom edge), "s" scroll (elsewhere). With
+		shift a scroll zooms anywhere, "z" (see datawheel)"""
 		r = self.viewport().rect()
 		w, h = max(1, r.width()), max(1, r.height())
 		bx, by = min(self.BORDER, w / 5), min(self.BORDER, h / 5)
 		side, edge = min(at.x(), w - at.x()) / bx, min(at.y(), h - at.y()) / by
 		if min(side, edge) < 1:
 			return "p" if side <= edge else "t"
-		cx, cy = at.x() / w - 0.5, at.y() / h - 0.5
-		return "z" if abs(cx) < 0.25 and abs(cy) < 0.25 else "s"
+		return "s"
 
 	def stretch(self, fx, fy, at):
 		"""scale the image by fx sideways and fy up and down, keeping the
@@ -609,6 +623,13 @@ class ImageView(QGraphicsView):
 			self.undo.push(PropsCmd(it, before, preset))
 		self.undo.endMacro()
 
+	def pushadd(self, it, text="Add"):
+		"""drawing it, just made (drawn, pasted or copied), as an undo
+		step, after addedfn, when set, saw it"""
+		if self.addedfn is not None:
+			self.addedfn(it)
+		self.undo.push(AddCmd(self.scene(), it, text))
+
 	def drawn(self):
 		"""a drawing was done: the select tool, so the next clicks don't draw
 		another (Tab takes the tool again)"""
@@ -644,7 +665,7 @@ class ImageView(QGraphicsView):
 		it.setlive(False)
 		if extend:
 			it.setright(self.sceneRect().right(), True)
-		self.undo.push(AddCmd(self.scene(), it))
+		self.pushadd(it)
 		self.drawn()
 
 	def endshape(self, extend):
@@ -670,7 +691,7 @@ class ImageView(QGraphicsView):
 			r = it.rect()
 			r.setRight(it.mapFromScene(QPointF(self.sceneRect().right(), 0)).x())
 			it.setgeom(r.normalized())
-		self.undo.push(AddCmd(self.scene(), it))
+		self.pushadd(it)
 		self.drawn()
 
 	def fibpress(self, p):
@@ -701,7 +722,7 @@ class ImageView(QGraphicsView):
 				self.undo.push(DeleteCmd(self.scene(), [item]))
 			return
 		if new:
-			self.undo.push(AddCmd(self.scene(), item))
+			self.pushadd(item)
 		elif after != before:
 			self.undo.push(TextCmd(item, before, after))
 
@@ -746,7 +767,7 @@ class ImageView(QGraphicsView):
 				if it.small():
 					self.scene().removeItem(it)
 				else:
-					self.undo.push(AddCmd(self.scene(), it))
+					self.pushadd(it)
 					self.drawn()
 			return
 		if self.tool != "select" and not self.sceneRect().contains(p):
@@ -764,6 +785,7 @@ class ImageView(QGraphicsView):
 				return
 		if self.tool == "select":
 			self.cycling = self.nextunder(ev.position().toPoint())
+			self.textclick = self.textat(ev.position().toPoint())
 			h = self.handleat(ev.position().toPoint(), grab=True)
 			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
 				if not h[0].isSelected():
@@ -1580,7 +1602,7 @@ class ImageView(QGraphicsView):
 			if it.small():
 				self.scene().removeItem(it)
 			else:
-				self.undo.push(AddCmd(self.scene(), it))
+				self.pushadd(it)
 				self.drawn()
 			return
 		if self.reshaping is not None:
@@ -1602,7 +1624,11 @@ class ImageView(QGraphicsView):
 			self.pressed = {}
 			if moves:
 				self.undo.push(MoveCmd(moves))
-		if not moves:
+		t, self.textclick = getattr(self, "textclick", None), None
+		if not moves and t is not None and (ev.position().toPoint() - t[0]).manhattanLength() <= self.CYCLESLACK:
+			self.cycling = None
+			t[1].startedit(t[1].mapFromScene(self.mapToScene(ev.position().toPoint())))	# a click on it, selected: write there
+		elif not moves:
 			self.cyclenext(ev)
 
 	def wheelEvent(self, ev):
@@ -1712,6 +1738,15 @@ class ImageView(QGraphicsView):
 			return None
 		return QPoint(at), under[(under.index(sel[0]) + 1) % len(under)]
 
+	def textat(self, at):
+		"""(at, the text box) when one alone is selected, not being
+		written, and viewport point at is on it: a click there writes in
+		it (see mouseReleaseEvent); else None"""
+		sel = self.scene().selectedItems()
+		if len(sel) != 1 or not isinstance(sel[0], TextShape) or sel[0].editing():
+			return None
+		return (QPoint(at), sel[0]) if sel[0] in self.items(at) else None
+
 	def cyclenext(self, ev):
 		"""the click that ends at ev picks the drawing under the one
 		selected (see nextunder), if it was a click"""
@@ -1754,7 +1789,7 @@ class ImageView(QGraphicsView):
 			self.scene().removeItem(it)
 			self.viewport().update()
 			return
-		self.undo.push(AddCmd(self.scene(), it, "Copy"))
+		self.pushadd(it, "Copy")
 		self.viewport().update()
 
 	def copydrawings(self):
@@ -1803,7 +1838,7 @@ class ImageView(QGraphicsView):
 			it.setPos(it.pos() + off)
 			self.additem(it)
 			it.setSelected(True)
-			self.undo.push(AddCmd(self.scene(), it))
+			self.pushadd(it)
 		self.undo.endMacro()
 		return True
 
@@ -2189,6 +2224,7 @@ class RectDialog(QDialog):
 			self.align.addItem(text, a)
 		self.align.setCurrentIndex(max(0, self.align.findData(it.align)))
 		form.addRow("Aligned:", self.align)
+		textrows(self, form, it)
 		self.labelcolor = ColorButton(it.labelcolor or it.color, "Label color", self)
 		form.addRow("Label color:", self.labelcolor)
 		namerow(self, form, "Rect", set(RECTSETS) | {"Plain"})
@@ -2239,9 +2275,22 @@ class RectDialog(QDialog):
 			"fill": self.fillcolor if self.fillbox.isChecked() else None,
 			"alpha": round((100 - self.alpha.value()) * 255 / 100),
 			"middle": self.middlebox.isChecked(), "label": self.label.text().strip(),
-			"align": self.align.currentData(),
+			"align": self.align.currentData(), "size": self.size.currentData(), "style": self.textstyle.currentData(),
 			"midcolor": None if self.midcolor.color == self.color else self.midcolor.color,
 			"labelcolor": None if self.labelcolor.color == self.color else self.labelcolor.color}
+
+def haslook(it, look):
+	"""whether drawing it has look (a saved one, see drawbar.SHAPEKEYS, or
+	a fib set): every property look has, as it has it"""
+	def same(a, b):
+		if isinstance(a, str) and isinstance(b, str):
+			return a.lower() == b.lower()
+		if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+			return abs(a - b) < 1e-6
+		if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+			return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+		return a == b
+	return all(hasattr(it, k) and same(getattr(it, k), v) for k, v in look.items())
 
 def pickcolor(color, parent, title, show):
 	"""ask for a color, starting at color: its name, or None. show(name) is
@@ -2295,10 +2344,7 @@ class TextDialog(QDialog):
 		form = QFormLayout(self)
 		self.color = ColorButton(it.color, "Text color", self)
 		form.addRow("Color:", self.color)
-		self.size = combo([(f"{z}", float(z)) for z in SIZES], float(it.size))
-		form.addRow("Size:", self.size)
-		self.style = combo(TEXTSTYLES, it.style)
-		form.addRow("Style:", self.style)
+		textrows(self, form, it)
 		self.border = QCheckBox("Frame")
 		self.border.setChecked(it.border)
 		form.addRow("", self.border)
@@ -2318,8 +2364,7 @@ class TextDialog(QDialog):
 		bb.accepted.connect(self.accept)
 		bb.rejected.connect(self.reject)
 		form.addRow(bb)
-		for sig in (self.color.picked, self.size.currentIndexChanged, self.style.currentIndexChanged,
-				self.border.toggled, self.hasbg.toggled, self.bg.picked):
+		for sig in (self.color.picked, self.border.toggled, self.hasbg.toggled, self.bg.picked):
 			sig.connect(lambda *_: self.changed.emit())
 
 	def name(self):
@@ -2331,7 +2376,7 @@ class TextDialog(QDialog):
 		super().accept()
 
 	def props(self):
-		return {"color": self.color.color, "size": self.size.currentData(), "style": self.style.currentData(),
+		return {"color": self.color.color, "size": self.size.currentData(), "style": self.textstyle.currentData(),
 			"border": self.border.isChecked(), "bg": self.bg.color if self.hasbg.isChecked() else ""}
 
 # which way before and after go, for a line not vertical (False) or vertical (True)
@@ -2351,6 +2396,17 @@ def combo(items, value):
 		i = c.count() - 1
 	c.setCurrentIndex(i)
 	return c
+
+def textrows(dlg, form, it):
+	"""rows of form for the size and style (TEXTSTYLES) of the text of it
+	(a text box, or a drawing's label): dlg.size and dlg.textstyle"""
+	dlg.size = combo([(f"{z}", float(z)) for z in SIZES], float(it.size))
+	form.addRow("Text size:", dlg.size)
+	dlg.textstyle = combo(TEXTSTYLES, it.style)
+	dlg.textstyle.setToolTip("normal, bold, slant or both")
+	form.addRow("Text style:", dlg.textstyle)
+	for c in (dlg.size, dlg.textstyle):
+		c.currentIndexChanged.connect(lambda *_: dlg.changed.emit())
 
 class ShapeDialog(QDialog):
 	"""asks for the color, width, line style and label of a line, arrow or
@@ -2377,8 +2433,7 @@ class ShapeDialog(QDialog):
 		self.align.setToolTip("at its left, in its middle, or at its right"
 			+ (", past its end" if it.kind != "circle" else ""))
 		form.addRow("Horizontal:", self.align)
-		self.size = combo([(f"{z}", float(z)) for z in SIZES], float(it.size))
-		form.addRow("Text size:", self.size)
+		textrows(self, form, it)
 		self.labelcolor = ColorButton(it.labelcolor or it.color, "Label color", self)
 		form.addRow("Label color:", self.labelcolor)
 		self.labelsame = it.labelcolor is None	# the label follows the color until one is picked
@@ -2419,7 +2474,7 @@ class ShapeDialog(QDialog):
 		form.addRow(bb)
 		for sig in (self.color.picked, self.width.currentIndexChanged, self.dash.currentIndexChanged,
 				self.label.textChanged, self.valign.currentIndexChanged, self.align.currentIndexChanged,
-				self.size.currentIndexChanged, self.labelcolor.picked):
+				self.labelcolor.picked):
 			sig.connect(lambda *_: self.changed.emit())
 
 	def name(self):
@@ -2440,6 +2495,6 @@ class ShapeDialog(QDialog):
 	def props(self):
 		return {"color": self.color.color, "width": self.width.currentData(), "dash": self.dash.currentData(),
 			"label": self.label.text().strip(), "valign": self.valign.currentData(),
-			"align": self.align.currentData(), "size": self.size.currentData(),
+			"align": self.align.currentData(), "size": self.size.currentData(), "style": self.textstyle.currentData(),
 			"labelcolor": None if self.labelsame else self.labelcolor.color} | (
 			{"extend": self.extend.currentData(), "mark": self.mark.isChecked()} if self.extend is not None else {})

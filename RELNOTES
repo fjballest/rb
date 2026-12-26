@@ -1,3 +1,14 @@
+	- Shared util/: a scroll at the center of an image moves it like
+	  anywhere else; only ⇧-scroll zooms.
+	- Shared util/: labels of lines, arrows, ellipses and rectangles, and
+	  fib levels, have a text style (Normal, Bold, Slant, Bold slant;
+	  labels bold and levels plain as before); the rectangle form asks
+	  for the label's size too, and saved looks keep size and style. The
+	  built-in rectangles label in 14, bold.
+	- Shared util/: Edit Saved… has Edit All…: the drawings shown with
+	  that look get the new one too, in one Undo.
+	- Shared util/: a double click on a text box opens its look; a click
+	  on it selected writes in it there, with the caret always shown.
 v4.4.1 2026-12-25
 	- Shared util/: a click again on drawings on top of each other picks
 	  the next one under the one selected (a text inside a fib); setimage

@@ -90,7 +90,7 @@ def savedfibs():
 
 def fibpreset(v):
 	"""a fib set as kept: its levels, diagonal, from2, and its width, dash,
-	color, label size and side if set"""
+	color, label size, side and text style if set"""
 	f = {"levels": [float(l) for l in v["levels"]], "diagonal": bool(v.get("diagonal")), "from2": bool(v.get("from2"))}
 	if v.get("width") is not None:
 		f["width"] = float(v["width"])
@@ -102,6 +102,8 @@ def fibpreset(v):
 		f["size"] = float(v["size"])
 	if v.get("labelat"):
 		f["labelat"] = str(v["labelat"])
+	if v.get("style"):
+		f["style"] = str(v["style"])
 	return f
 
 def fibstyle(f):
@@ -116,13 +118,14 @@ def savefib(name, levels, diagonal, from2=False, style=None):
 	d[name] = fibpreset({"levels": list(levels), "diagonal": diagonal, "from2": from2, **(style or {})})
 	setsaved("fib", d)
 
-# what is saved of each kind of shape: its look, not its size or place
+# what is saved of each kind of shape: its look (its text's size and
+# style too), not its size or place
 SHAPEKEYS = {
-	"rect": ("color", "width", "fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash"),
-	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "extend", "mark"),
+	"rect": ("color", "width", "fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash", "size", "style"),
+	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style", "extend", "mark"),
 	"text": ("color", "size", "style", "border", "bg"),
-	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
-	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align"),
+	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
+	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
 }
 SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Ellipse", "fib": "Fib", "text": "Text"}
 BUILTINLOOKS = {"rect": RECTSETS, "text": TEXTSETS}	# the built-in looks of the kinds that have them
@@ -187,7 +190,8 @@ class SavedDialog(QDialog):
 	back as it came), and the ones saved, sorted by name, to edit, rename
 	or remove.
 	editor is called with the kind and one of them, to change it: it gives
-	the new one, or None"""
+	the new one, or None. Edit All also keeps in applied (old, new) to
+	change the drawings with that look to it"""
 	def __init__(self, kind, taken, parent=None, editor=None):
 		super().__init__(parent)
 		self.kind = kind
@@ -196,10 +200,11 @@ class SavedDialog(QDialog):
 		self.builtins = builtinsets(kind)
 		self.fixed = set(taken) - set(self.builtins)	# Plain, Custom: never a name
 		self.edited = {n: v for n, v in edited(kind).items() if n in self.builtins}
+		self.applied = []	# (look before, after) of Edit All: drawings with the first get the second
 		self.setWindowTitle(f"{SHAPENAMES[kind]} Sets" if kind == "fib" else f"{SHAPENAMES[kind]} Looks")
 		lay = QVBoxLayout(self)
-		lay.addWidget(QLabel(f"The ones in the {SHAPENAMES[kind]} menu. Edit changes one; double click a saved "
-			"one to rename it. Remove puts a built-in one back as it came."))
+		lay.addWidget(QLabel(f"The ones in the {SHAPENAMES[kind]} menu. Edit changes one, Edit All the drawings "
+			"shown with it too; double click a saved one to rename it. Remove puts a built-in one back as it came."))
 		row = QHBoxLayout()
 		self.list = QListWidget()
 		for n in self.builtins:
@@ -218,8 +223,8 @@ class SavedDialog(QDialog):
 		self.list.itemChanged.connect(self.renamed)
 		row.addWidget(self.list, 1)
 		col = QVBoxLayout()
-		for text, fn in (("Edit…", self.edit), ("Rename", self.rename), ("Remove", self.remove)):
-			if fn == self.edit and editor is None:
+		for text, fn in (("Edit…", self.edit), ("Edit All…", self.editall), ("Rename", self.rename), ("Remove", self.remove)):
+			if fn in (self.edit, self.editall) and editor is None:
 				continue
 			b = QPushButton(text)
 			b.setAutoDefault(False)
@@ -251,19 +256,26 @@ class SavedDialog(QDialog):
 		return it is not None and bool(it.data(BUILTIN))
 
 	def edit(self):
-		"""change the one selected, with the form of its kind"""
+		"""change the one selected, with the form of its kind: (it before,
+		after), or None"""
 		it = self.list.currentItem()
 		if it is None or self.editor is None:
-			return
+			return None
 		name = it.data(Qt.ItemDataRole.UserRole)
-		if self.isbuiltin(it):
-			new = self.editor(self.kind, self.edited.get(name, self.builtins[name]))
-			if new is not None:
-				self.edited[name] = new
-			return
-		new = self.editor(self.kind, self.sets[name])
-		if new is not None:
-			self.sets[name] = new
+		kept = self.edited if self.isbuiltin(it) else self.sets
+		old = kept.get(name, self.builtins.get(name))
+		new = self.editor(self.kind, old)
+		if new is None:
+			return None
+		kept[name] = new
+		return old, new
+
+	def editall(self):
+		"""Edit, and the drawings shown with the look it had changed to
+		the new one too, once OK"""
+		got = self.edit()
+		if got is not None and got[0] != got[1]:
+			self.applied.append(got)
 
 	def rename(self):
 		it = self.list.currentItem()
@@ -383,8 +395,9 @@ class FibDialog(QDialog):
 		lay.addLayout(row)
 		self.width = self.dash = self.color = None
 		self.size = self.labelat = None
-		if style is not None:	# (width, dash, color, size, labelat) of a fib drawn: STYLEKEYS
-			from util.viewer import DASHNAMES, SIZES, WIDTHS, ColorButton, combo
+		self.textstyle = None
+		if style is not None:	# (width, dash, color, size, labelat, style) of a fib drawn: STYLEKEYS
+			from util.viewer import DASHNAMES, SIZES, TEXTSTYLES, WIDTHS, ColorButton, combo
 			row = QHBoxLayout()
 			row.addWidget(QLabel("Width:"))
 			self.width = combo([(f"{w:g} px", w) for w in WIDTHS], style[0])
@@ -407,6 +420,9 @@ class FibDialog(QDialog):
 			self.size = combo([(f"{s:g}", float(s)) for s in SIZES], float(style[3]))
 			self.size.setToolTip("the size of the levels' text")
 			row.addWidget(self.size)
+			self.textstyle = combo(TEXTSTYLES, style[5])
+			self.textstyle.setToolTip("the levels' text: normal, bold, slant or both")
+			row.addWidget(self.textstyle)
 			row.addStretch()
 			lay.addLayout(row)
 		row = QHBoxLayout()
@@ -429,7 +445,7 @@ class FibDialog(QDialog):
 			e.textChanged.connect(lambda *_: self.changed.emit())
 		self.diagbox.toggled.connect(lambda *_: self.changed.emit())
 		self.from2box.toggled.connect(lambda *_: self.changed.emit())
-		for c in (self.width, self.dash, self.size, self.labelat):
+		for c in (self.width, self.dash, self.size, self.labelat, self.textstyle):
 			if c is not None:
 				c.currentIndexChanged.connect(lambda *_: self.changed.emit())
 		if self.color is not None:
@@ -451,7 +467,7 @@ class FibDialog(QDialog):
 		if self.width is None:
 			return ()
 		return (self.width.currentData(), self.dash.currentData(), self.color.color, self.size.currentData(),
-			self.labelat.currentData())
+			self.labelat.currentData(), self.textstyle.currentData())
 
 	def extended(self):
 		"""(whether the lines go to the right edge,) when it asks for it"""
@@ -1032,6 +1048,7 @@ class DrawBar(QToolBar):
 		self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
 		self.floating = None	# the FloatBar while it is detached
 		self.home = None		# where it goes back: the QMainWindow or the layout, and where in it
+		self.viewsfn = None		# the window's: () -> the views whose drawings Edit All changes (else the bar's)
 		self.detachact = QAction(glyph("detach", self.palette().color(QPalette.ColorRole.ButtonText)), "Detach", self)
 		self.detachact.setCheckable(True)
 		self.detachact.setToolTip("detach the drawing tools as a floating bar that stays on top; "
@@ -1244,6 +1261,9 @@ class DrawBar(QToolBar):
 			setsaved(kind, dlg.result_())
 			setedited(kind, dlg.edited_())
 			self.remakemenu(kind)
+			for old, new in dlg.applied:
+				for v in (self.viewsfn() if self.viewsfn is not None else [self.view]):
+					v.applylook(kind, old, new)
 			# the one in use may have been edited: draw with it as it is now
 			if kind == "fib" and self.fibname in self.fibsets():
 				f = self.fibsets()[self.fibname]
@@ -1449,7 +1469,8 @@ class DrawBar(QToolBar):
 		else the bar's"""
 		preset = preset or {}
 		v = self.view
-		bar = {"width": v.width, "dash": v.dash, "color": v.color, "size": float(v.textsize), "labelat": "right"}
+		bar = {"width": v.width, "dash": v.dash, "color": v.color, "size": float(v.textsize), "labelat": "right",
+			"style": FibShape.STYLE}
 		return tuple(preset.get(k, bar[k]) for k in STYLEKEYS)
 
 	def fibkept(self, r, style, preset=None):
