@@ -1,3 +1,7 @@
+	- util (shared with DayJournal): the image view can take a number
+	  typed, letters after it and Return for the app (typedkey), the
+	  tools at the mouse pass those keys on; W is no longer a default
+	  key of the view.
 	- The arrows of the buttons with a menu are smaller (look.ARROW).
 	- One look for the chrome (Slate, util/look.py, shared with
 	  DayJournal): the toolbar's tools in white boxes on a light bar,

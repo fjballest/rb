@@ -763,6 +763,12 @@ class QuickBar(QWidget):
 		if ev.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
 			self.close()
 			return
+		v = self.bar.view
+		if v.takestyped(ev):	# a time frame typed, say: it goes, the image takes the keys
+			self.close()
+			v.setFocus()
+			v.typekey(ev)
+			return
 		super().keyPressEvent(ev)
 
 WHEELSTEP = 120	# angleDelta of a notch of a wheel: one look

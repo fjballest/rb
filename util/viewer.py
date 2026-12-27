@@ -77,7 +77,8 @@ def pointcursor():
 	return QCursor(pix, n // 2, n // 2)
 
 NAVKEYS = {Qt.Key.Key_Left: "prev", Qt.Key.Key_Up: "prev", Qt.Key.Key_Right: "next",
-	Qt.Key.Key_Down: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last", Qt.Key.Key_W: "week"}
+	Qt.Key.Key_Down: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last"}
+TYPEMODS = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier	# of the keys typed for typedkey
 
 class ImageView(QGraphicsView):
 	navigate = Signal(str)		# keys for moving through the images (navkeys)
@@ -163,6 +164,11 @@ class ImageView(QGraphicsView):
 		# the space bar calls spacekey(global point) when set (the drawing
 		# bar: the tools at the mouse)
 		self.spacekey = None
+		# a number typed, maybe followed by letters, and Return call
+		# typedkey(what was typed) when set (a time frame: 15m, 1d); Esc
+		# drops it, Backspace takes back a key; the tool keys wait for a number
+		self.typedkey = None
+		self.typed = ""
 		self.undo.indexChanged.connect(self.undochanged)
 		self.loading = False
 		self.navkeys = NAVKEYS
@@ -2185,6 +2191,8 @@ class ImageView(QGraphicsView):
 		c = self.clipkey(ev)
 		if (c == "copy" and self.copydrawings()) or (c == "paste" and self.pastedrawings()):
 			return
+		if self.typekey(ev):
+			return
 		k = ev.key()
 		nav = self.navkeys
 		# macOS marks the arrow keys as keypad keys
@@ -2222,6 +2230,37 @@ class ImageView(QGraphicsView):
 			self.navigate.emit(nav[k])
 		else:
 			super().keyPressEvent(ev)
+
+	def takestyped(self, ev):
+		"""whether key ev goes to what is being typed (see typedkey)"""
+		t = ev.text()
+		if self.typedkey is None or len(t) != 1 or ev.modifiers() & ~TYPEMODS:
+			return False
+		return t.isdigit() or (self.typed != "" and t.isalpha())
+
+	def typekey(self, ev):
+		"""key ev typed for typedkey: a number, letters after it, Return,
+		Esc or Backspace while typing; whether it took it"""
+		k = ev.key()
+		if self.takestyped(ev):
+			self.typed += ev.text()
+		elif not self.typed:
+			return False
+		elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+			t, self.typed = self.typed, ""
+			self.hint.emit("")
+			self.typedkey(t)
+			return True
+		elif k == Qt.Key.Key_Backspace:
+			self.typed = self.typed[:-1]
+		elif k == Qt.Key.Key_Escape:
+			self.typed = ""
+		else:
+			self.typed = ""	# something else: what was typed goes
+			self.hint.emit("")
+			return False
+		self.hint.emit(f"Typed: {self.typed}  (Return to take it, Esc to drop it)" if self.typed else "")
+		return True
 
 	def keyReleaseEvent(self, ev):
 		if ev.key() == Qt.Key.Key_Space and not ev.isAutoRepeat() and self.spaceheld:
