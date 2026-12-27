@@ -787,7 +787,15 @@ press (`DTableView.setholdedit`, the style's press and hold interval, at
 least a double click interval) edits the cell; typing also edits it.
 
 Icons are SVG strings in `icons.py` rendered by `QSvgRenderer`, so they look
-the same on every platform.
+the same on every platform: Phosphor duotone ones in the ink of the chrome,
+their duotone layer in the accent (`phosphor.duotone`), as DayJournal's.
+The chrome's look is `util/look.py` (shared with DayJournal): its colors
+(`look.INK`, `look.ACCENT`...), `look.toolbar(tb)`, which gives a toolbar
+its style sheet and paints its tool buttons in white boxes (`ToolBoxes`,
+a run of them ends at a separator or another widget), and `paintkeys`
+for small keys in a box. The draw bar (`util/drawbar.py`) and the file
+toolbar (`MainMenus.mktoolbar`) both use it; a dark system look keeps the
+system's toolbars.
 
 ## The user guide
 

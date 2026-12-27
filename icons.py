@@ -1,16 +1,14 @@
 #
-# toolbar and menu icons. On macOS, New, Open, Save and Backup are the
-# system's own icons, as in DayJournal; the rest (and those elsewhere)
-# are Phosphor duotone icons (phosphoricons.com, MIT license, Copyright
-# (c) 2023 Phosphor Icons), drawn in one color per button; the
-# roadbooks' book is Lucide's.
+# toolbar and menu icons: Phosphor duotone icons (phosphoricons.com, MIT
+# license, Copyright (c) 2023 Phosphor Icons) in the ink of the chrome
+# with their duotone layer in its accent (util/look.py), as DayJournal's;
+# the roadbooks' book is Lucide's.
 #
-import sys
-
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication, QStyle
+
+from util import look, phosphor
 
 SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" '
 	'fill="{color}">{body}</svg>')
@@ -105,12 +103,6 @@ BODIES = {
 	),
 }
 
-COLORS = {
-	"new": "#23965a", "open": "#d08c00", "save": "#2a6fdb", "saveas": "#2a6fdb",
-	"backup": "#7a50c8", "recent": "#178b8b", "book": "#b5562a", "graphics": "#d0453a",
-	"filter": "#c07a00", "stats": "#2a6fdb", "find": "#56606b", "quit": "#c0392b",
-}
-
 # the roadbooks' buttons: Lucide's notebook-pen (lucide.dev, ISC license)
 LUCIDE = {
 	"book": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
@@ -121,27 +113,18 @@ LUCIDE = {
 		'l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>',
 }
 
-# the system's icons used instead on macOS, where they look native
-SP = QStyle.StandardPixmap
-SYSTEM = {"new": SP.SP_FileIcon, "open": SP.SP_DirOpenIcon,
-	"save": SP.SP_DialogSaveButton, "backup": SP.SP_DriveHDIcon}
-
 _cache = {}
 
 def icon(name, color=None):
 	"""the named icon as a QIcon, drawn at a few sizes"""
-	if color is None and sys.platform == "darwin" and name in SYSTEM:
-		ic = QApplication.style().standardIcon(SYSTEM[name])
-		if not ic.isNull():
-			return ic
-	color = color or COLORS.get(name, "#444444")
+	color = color or look.INK
 	key = (name, color)
 	if key in _cache:
 		return _cache[key]
 	if name in LUCIDE:
 		svg = LUCIDE[name].format(color=color)
 	else:
-		svg = SVG.format(color=color, body=BODIES[name])
+		svg = SVG.format(color=color, body=phosphor.duotone(BODIES[name]))
 	r = QSvgRenderer(QByteArray(svg.encode()))
 	ic = QIcon()
 	for size in (16, 24, 32, 48, 64):

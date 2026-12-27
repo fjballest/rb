@@ -15,7 +15,7 @@ import prefs
 from icons import icon
 from util.winlayout import windowmenu
 from version import VERSION
-from util import keyhelp
+from util import keyhelp, look
 from util.helpwin import addtopics, showguide
 from util.upath import uniqpaths
 
@@ -252,6 +252,7 @@ class MainMenus:
 		self.mktypes()
 		self.quickgroup = QActionGroup(d)
 		self.quickgroup.setExclusive(True)
+		look.toolbar(tb)
 		d.addToolBar(tb)
 
 	def mktypes(self):

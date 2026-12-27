@@ -1,3 +1,9 @@
+	- One look for the chrome (Slate, util/look.py, shared with
+	  DayJournal): the toolbar's tools in white boxes on a light bar,
+	  its icons Phosphor duotone in slate ink with a blue fill (no
+	  more one color per icon, nor macOS' own for New, Open, Save
+	  and Backup), one accent blue for what is picked (the handles of
+	  drawings, text boxes being written, crop/scale).
 	- util: an app can add rows of its own to a drawing's properties
 	  form (ImageView.formfn, addrow, fibform(more=)), their undo
 	  steps one with the form's; KEPTKEYS keeps upto.

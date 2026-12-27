@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
 	QStyle
 )
 
+from util import look
+
 DRAWVERSION = 1
 DRAWEXT = ".drw"	# the files the drawings of an image are kept in, next to it
 KINDS = ("line", "arrow", "circle", "rect", "text", "pencil", "fib", "trade")
@@ -1100,7 +1102,7 @@ class FibShape(QGraphicsItem):
 		self.setgeom((p1, p2, right, extend))
 
 TEXTBG = "#ffffff"	# the background of a text box, by default
-EDITCOLOR = QColor(30, 120, 255)	# the frame of a text box being written
+EDITCOLOR = QColor(look.ACCENT)	# the frame of a text box being written
 EDITWIDTH, EDITROUND = 1.5, 3	# its width and the radius of its corners
 CARETWIDTH = 2	# pixels of its caret, so it shows over a selection
 TEXTALPHA = 215	# how opaque its background is
@@ -1585,7 +1587,7 @@ def reshaped(r, i, q, straight=False):
 	return QRectF(corners(r)[(i + 2) % 4], q).normalized()
 
 def selpen(painter):
-	p = QPen(QColor(30, 120, 255), 0, Qt.PenStyle.DashLine)
+	p = QPen(QColor(look.ACCENT), 0, Qt.PenStyle.DashLine)
 	painter.setPen(p)
 
 def pt(p):

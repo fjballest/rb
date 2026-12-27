@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 	QPushButton, QSlider, QTextEdit
 )
 
+from util import look
 from util.drawing import (
 	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, EXTENDS, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
 	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict,
@@ -998,7 +999,7 @@ class ImageView(QGraphicsView):
 		painter.save()
 		painter.resetTransform()	# in pixels, whatever the zoom
 		painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-		painter.setPen(QPen(QColor(30, 120, 255), 1))
+		painter.setPen(QPen(QColor(look.ACCENT), 1))
 		painter.setBrush(QColor(255, 255, 255))
 		s = HANDLE - 1
 		for it in items:
@@ -1241,7 +1242,7 @@ class ImageView(QGraphicsView):
 		sc = self.scaler
 		r = self.sceneRect()
 		painter.save()
-		pen = QPen(QColor("#1e88e5"), 2)
+		pen = QPen(QColor(look.ACCENT), 2)
 		pen.setCosmetic(True)
 		pen.setStyle(Qt.PenStyle.DashLine)
 		painter.setPen(pen)
@@ -1402,7 +1403,7 @@ class ImageView(QGraphicsView):
 		inside = QPainterPath()
 		inside.addRect(r)
 		painter.fillPath(outside.subtracted(inside), QColor(0, 0, 0, 110))	# what is cut, dimmed
-		pen = QPen(QColor("#1e88e5"), 2)
+		pen = QPen(QColor(look.ACCENT), 2)
 		pen.setCosmetic(True)
 		pen.setStyle(Qt.PenStyle.DashLine)
 		painter.setPen(pen)
@@ -1686,7 +1687,7 @@ class ImageView(QGraphicsView):
 		f.setPixelSize(13)
 		painter.setFont(f)
 		for r, text in tags:
-			painter.fillRect(r, QColor(50, 54, 62))
+			painter.fillRect(r, QColor(look.TAG))
 			painter.setPen(QColor("white"))
 			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 		painter.restore()

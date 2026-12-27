@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 	QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 )
 
-from util import phosphor
+from util import look, phosphor
 from util.drawing import (
 	DRAWCOLOR, EXTENDS, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
 )
@@ -1196,6 +1196,7 @@ class DrawBar(QToolBar):
 	def __init__(self, view, parent=None):
 		super().__init__("Draw", parent)
 		self.view = view
+		look.toolbar(self)
 		self.setIconSize(QSize(18, 18))
 		self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
 		self.floating = None	# the FloatBar while it is detached
