@@ -9,6 +9,12 @@
 # The notes are notes.md when given, else those of RELNOTES since the last
 # release.
 #
+# A version already pushed (its commit "release vX.Y" is on the branch) whose
+# release did not come out is not made again: with no new commit, its run of
+# the workflow is waited for, or run again where it failed (a new run when
+# there is none to run again), and the release is seen through to published,
+# with its notes. When it is out already, releaseprj says so and does nothing.
+#
 # The version is v1.2 or v1.2.3 as given, else the next one after the last
 # release (the newest tag vN.N or vN.N.N): vX.X, the default, the next minor
 # (v4.1 after v4.0.2), vX.X.X the next fix (v4.0.3), vX the next major (v5.0);
@@ -138,8 +144,18 @@ if [[ $tag == vX* ]]; then
 fi
 git diff --quiet HEAD || fail "uncommitted changes:
 $(git status --short --untracked-files=no)"
-if release "$tag" >/dev/null 2>&1; then
-	fail "$repo already has a release $tag"
+
+# rerun: the commit of this release when it was pushed already; published:
+# its release on GitHub has all its downloads
+rerun=$(git log --format='%H %s' HEAD | awk -v s="release $tag" 'substr($0, 42) == s { print $1; exit }')
+published=
+if n=$(release "$tag" -q '.assets | length' 2>/dev/null); then
+	[ -n "$rerun" ] || fail "$repo already has a release $tag"
+	[ "$n" -lt "$assets" ] || published=y
+fi
+if [ -n "$published" ] && [ -n "$(release "$tag" -q '.body // empty')" ]; then
+	echo "releaseprj: $tag is published already: https://github.com/$repo/releases/tag/$tag"
+	exit 0
 fi
 if [ -n "$old" ]; then
 	release "$old" >/dev/null 2>&1 || fail "$repo has no release $old"
@@ -175,14 +191,36 @@ fi
 gh api "repos/$repo/actions/workflows/$workflow" -q .state >/dev/null ||
 	fail "$repo has no workflow $workflow on GitHub"
 
+# the run of a release pushed already: the last one of its commit, unless
+# it built the release and left downloads out (a new run makes them)
+runs="repos/$repo/actions/workflows/$workflow/runs"
+run= state=
+if [ -n "$rerun" ] && [ -z "$published" ]; then
+	run=$(gh api "$runs?head_sha=$rerun&per_page=1" -q '.workflow_runs[0].id // empty')
+	[ -z "$run" ] || state=$(gh api "repos/$repo/actions/runs/$run" -q '.status + " " + (.conclusion // "")')
+	[ "$state" != "completed success" ] || run= state=
+fi
+case $state in
+"") how="run $workflow for $tag" ;;
+completed*) how="run again the jobs that failed in run $run (${state#completed })" ;;
+*) how="wait for run $run (${state% })" ;;
+esac
+[ -z "$published" ] || how="its downloads are there already"
+
 if [ -n "$dry" ]; then
-	hline=
-	[ -z "$header" ] || hline="
+	if [ -n "$rerun" ]; then
+		todo="	$tag was pushed already (${rerun:0:7}): no new version, commit or RELNOTES line"
+	else
+		hline=
+		[ -z "$header" ] || hline="
 	put the line \"$tag $(date +%Y-%m-%d)\" on top of RELNOTES"
+		todo="	write ${tag#v} to $versionfile$hline, commit and push them to $repo $branch"
+	fi
 	cat <<EOF
 dry run: the release can be made. It would:
-	write ${tag#v} to $versionfile$hline, commit and push them to $repo $branch
-	run $workflow for $tag and wait for $assets downloads ($prog-$tag-*)
+$todo
+	$how
+	check it has $assets downloads ($prog-$tag-*)
 	set the notes of $tag from ${notes:-RELNOTES}:
 EOF
 	sed 's/^/	| /' "$tmp"
@@ -193,7 +231,9 @@ fi
 
 # the version About shows, and the release's line in RELNOTES
 files=()
-if [ "$versionfile" != - ]; then
+if [ -n "$rerun" ]; then
+	echo "releaseprj: $tag was pushed already (${rerun:0:7}): $how"
+elif [ "$versionfile" != - ]; then
 	cat > "$versionfile" <<EOF
 # the version of the release: the release workflow writes the one it
 # builds here; fixes bump the third number, new features the second
@@ -201,7 +241,7 @@ VERSION = "${tag#v}"
 EOF
 	files+=("$versionfile")
 fi
-if [ -n "$header" ]; then
+if [ -n "$header" ] && [ -z "$rerun" ]; then
 	{ echo "$tag $(date +%Y-%m-%d)"; cat RELNOTES; } > RELNOTES.new
 	mv RELNOTES.new RELNOTES
 	files+=(RELNOTES)
@@ -215,22 +255,35 @@ if [ ${#files[@]} -gt 0 ]; then
 	fi
 fi
 
-# run the workflow and find its run: one that was not there before
-runs="repos/$repo/actions/workflows/$workflow/runs?event=workflow_dispatch&per_page=5"
-before=$(gh api "$runs" -q '[.workflow_runs[].id]')
-gh api -X POST "repos/$repo/actions/workflows/$workflow/dispatches" -f "ref=$branch" -f "inputs[version]=$tag"
-run=
-for i in $(seq 30); do
-	sleep 3
-	run=$(gh api "$runs" -q "[.workflow_runs[] | select(.id as \$i | $before | index(\$i) | not)][0].id // empty")
-	[ -n "$run" ] && break
-done
-[ -n "$run" ] || fail "the workflow run did not show up"
-echo "building $tag: https://github.com/$repo/actions/runs/$run"
+# the run of a release pushed already that failed is run again where it
+# failed; GitHub refuses that for a run too old, which gets a new one
+case $state in
+completed*)
+	if gh api -X POST "repos/$repo/actions/runs/$run/rerun-failed-jobs" >/dev/null; then
+		sleep 10	# the run is queued again
+	else
+		echo "releaseprj: run $run cannot be run again: a new one"
+		run=
+	fi ;;
+esac
+
+# else run the workflow and find its run: one that was not there before
+dispatched="$runs?event=workflow_dispatch&per_page=5"
+if [ -z "$run" ] && [ -z "$published" ]; then
+	before=$(gh api "$dispatched" -q '[.workflow_runs[].id]')
+	gh api -X POST "repos/$repo/actions/workflows/$workflow/dispatches" -f "ref=$branch" -f "inputs[version]=$tag"
+	for i in $(seq 30); do
+		sleep 3
+		run=$(gh api "$dispatched" -q "[.workflow_runs[] | select(.id as \$i | $before | index(\$i) | not)][0].id // empty")
+		[ -n "$run" ] && break
+	done
+	[ -n "$run" ] || fail "the workflow run did not show up"
+fi
+[ -z "$run" ] || echo "building $tag: https://github.com/$repo/actions/runs/$run"
 # a job GitHub found no runner for (often macOS) ends cancelled with no
 # runner: it is run again, up to $retries times
-retries=4
-while :; do
+retries=4 state="completed success"
+while [ -n "$run" ]; do
 	sleep 30
 	state=$(gh api "repos/$repo/actions/runs/$run" -q '.status + " " + (.conclusion // "")')
 	case $state in completed*) ;; *) continue ;; esac

@@ -1,3 +1,8 @@
+	- bin/releaseprj vX.Y of a version already pushed (its commit
+	  "release vX.Y" on the branch) whose release did not come out
+	  makes no new commit: it waits for that release's run, or runs
+	  again its failed jobs (a new run when GitHub will not), and
+	  sees it through to published; when it is out, it says so.
 v4.6 2026-12-27
 	- util (shared with DayJournal): the image view can take a number
 	  typed, letters after it and Return for the app (typedkey), the

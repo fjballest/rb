@@ -41,6 +41,13 @@ those of `RELNOTES` since the last release. A build that GitHub finds no
 machine for (it ends cancelled, often the macOS one) is run again, up to
 4 times.
 
+A version already pushed (its commit `release vX.Y` is on the branch)
+whose release did not come out is not made again: `releaseprj v4.11`,
+with no new commit, version or header, waits for its run of the
+workflow, or runs again the jobs that failed (a new run when GitHub will
+not), and sees the release through to published, with its notes. When it
+is out already, it says so and does nothing.
+
 - `-n` dry run: only check, and say what it would do
 - `-i` then install it here with mkprj
 - `-s vOLD` the release fixes vOLD, which loses its downloads
