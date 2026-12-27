@@ -178,7 +178,8 @@ class ImageView(QGraphicsView):
 		self.roomfn = None	# and () -> the x where the room past its last candle starts
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.addedfn = None	# an app's: (item) called with each drawing made, before it is kept (see pushadd)
-		self.infofn = None	# an app's: (item) -> lines saying what a drawing is, first in its context menu
+		self.infofn = None	# an app's: (item) -> lines saying what a drawing is, first in its context menu,
+					# or (text, fn) for an entry doing fn()
 		self.menufn = None	# an app's: (menu, item) adds its own entries to a drawing's context menu, last
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
@@ -1899,7 +1900,10 @@ class ImageView(QGraphicsView):
 		m = QMenu(self)
 		info = self.infofn(it) if self.infofn is not None else []
 		for line in info:
-			m.addAction(line).setEnabled(False)	# what it is, not something to pick
+			if isinstance(line, tuple):	# (text, fn): something to do about it
+				m.addAction(line[0]).triggered.connect(lambda _=False, fn=line[1]: fn())
+			else:
+				m.addAction(line).setEnabled(False)	# what it is, not something to pick
 		if info:
 			m.addSeparator()
 		self.presetmenu(m, it.kind, items)
