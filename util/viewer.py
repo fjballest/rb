@@ -4,6 +4,7 @@
 # holds the drawings made on it, in image coordinates. Shared by DayJournal
 # and pylg's graphics window.
 #
+import functools
 import json
 import os
 import subprocess
@@ -50,6 +51,29 @@ VIEWKEYS = (
 	("⌘-drag", "a copy of the drawing, left where let go"),
 	((QKeySequence.StandardKey.Copy, QKeySequence.StandardKey.Paste), "copy and paste the drawings selected"),
 )
+
+POINTCOLOR = QColor("#e53935")	# the cross of the cursor while the view wants points: drawing, picking, scaling, cropping
+POINTCROSS = 21	# its size, in pixels
+PICKCOLOR = QColor(255, 109, 0)	# what is picked (see startpick)
+PICKDRAG = 4	# pixels of the screen a press moves to pick a span, not a point
+PICKREACH = 6	# pixels of the screen a click is from a point picked to drop it
+
+@functools.cache
+def pointcursor():
+	"""the cursor while the view wants points (see wantspoints): a red
+	cross, outlined in white so it shows on dark candles"""
+	n = POINTCROSS
+	pix = QPixmap(2 * n, 2 * n)
+	pix.setDevicePixelRatio(2)
+	pix.fill(Qt.GlobalColor.transparent)
+	p = QPainter(pix)
+	c = n / 2
+	for color, w in ((QColor(255, 255, 255, 220), 3.0), (POINTCOLOR, 1.4)):
+		p.setPen(QPen(color, w))
+		p.drawLine(QPointF(c, 1), QPointF(c, n - 1))
+		p.drawLine(QPointF(1, c), QPointF(n - 1, c))
+	p.end()
+	return QCursor(pix, n // 2, n // 2)
 
 NAVKEYS = {Qt.Key.Key_Left: "prev", Qt.Key.Key_Up: "prev", Qt.Key.Key_Right: "next",
 	Qt.Key.Key_Down: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last", Qt.Key.Key_W: "week"}
@@ -155,6 +179,7 @@ class ImageView(QGraphicsView):
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
 		self.addedfn = None	# an app's: (item) called with each drawing made, before it is kept (see pushadd)
 		self.infofn = None	# an app's: (item) -> lines saying what a drawing is, first in its context menu
+		self.menufn = None	# an app's: (menu, item) adds its own entries to a drawing's context menu, last
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -165,6 +190,7 @@ class ImageView(QGraphicsView):
 		self.hidden = False	# the drawings are hidden, for this image and the next ones
 		self.scaler = None	# while scaling a panel: see startscale
 		self.cropper = None	# while cropping the image: see startcrop
+		self.picker = None	# while picking drawings, points and spans: see startpick
 		self.settool("select")
 
 	def undochanged(self, _index):
@@ -195,6 +221,7 @@ class ImageView(QGraphicsView):
 		where it was, if it was shown before (key, else path)"""
 		self.scaler = None
 		self.cropper = None
+		self.picker = None
 		self.commitedit()
 		self.loading = True
 		self.drawing = None
@@ -735,6 +762,9 @@ class ImageView(QGraphicsView):
 
 	# ---- mouse ----
 	def mousePressEvent(self, ev):
+		if self.picker is not None:
+			self.pickpress(ev)
+			return
 		if self.scaler is not None:
 			self.scalepress(ev)
 			return
@@ -853,6 +883,10 @@ class ImageView(QGraphicsView):
 
 	def mouseMoveEvent(self, ev):
 		self.mouseat = ev.position().toPoint()
+		if self.picker is not None:
+			self.pickmove(ev)
+			self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
+			return
 		if self.scaler is not None:
 			self.scalemove(ev)
 			return
@@ -1007,9 +1041,9 @@ class ImageView(QGraphicsView):
 		self.cancelfib()
 		self.settool("select")
 		self.setDragMode(QGraphicsView.DragMode.NoDrag)
-		self.viewport().setCursor(Qt.CursorShape.CrossCursor)
 		self.scaler = {"step": "split", "x": None, "y": None, "side": None, "a": 1.0, "b": 0.0,
 			"anchor": None, "drag": None, "at": None, "orig": self.pixitem.pixmap().toImage(), "done": done}
+		self.setcursor()
 		self.hint.emit("Click where the two charts meet (Esc cancels)")
 		return True
 
@@ -1212,8 +1246,8 @@ class ImageView(QGraphicsView):
 		self.cancelfib()
 		self.settool("select")
 		self.setDragMode(QGraphicsView.DragMode.NoDrag)
-		self.viewport().setCursor(Qt.CursorShape.CrossCursor)
 		self.cropper = {"rect": None, "drag": None, "done": done}
+		self.setcursor()
 		self.hint.emit("Drag the rectangle to keep (Esc cancels)")
 		return True
 
@@ -1265,7 +1299,7 @@ class ImageView(QGraphicsView):
 		p = self.clamp(self.mapToScene(ev.position().toPoint()))
 		if cr["drag"] is None:
 			e = self.cropedges(p)
-			self.viewport().setCursor(CROPCURSORS.get(e, Qt.CursorShape.CrossCursor))
+			self.viewport().setCursor(CROPCURSORS[e] if e in CROPCURSORS else pointcursor())
 			return
 		e, p0, r0 = cr["drag"]
 		r = QRectF(r0)
@@ -1336,6 +1370,111 @@ class ImageView(QGraphicsView):
 		painter.drawRect(r)
 		painter.restore()
 
+	# ---- picking drawings, points and spans, for a note, say ----
+	def startpick(self, done, hint="Click the drawings or points, drag across times; double click or Return ends, Esc drops"):
+		"""pick drawings, points and spans of the image: a click on a
+		drawing picks it (again: drops it), elsewhere a point (on a point
+		picked: drops it), a drag across a span of x. A double click or
+		Return ends it and calls done(items, points, spans), points as
+		QPointF and spans as (x0, x1) in the scene; Esc or the right
+		button drop it. Whether it started"""
+		if self.pixitem is None:
+			return False
+		self.cancelscale()
+		if self.cropper is not None:
+			self.endcrop()
+		self.cancelfib()
+		self.commitedit()
+		self.settool("select")
+		self.scene().clearSelection()
+		self.setDragMode(QGraphicsView.DragMode.NoDrag)
+		self.picker = {"items": [], "points": [], "spans": [], "press": None, "at": None, "done": done}
+		self.setcursor()
+		self.hint.emit(hint)
+		return True
+
+	def endpick(self, keep):
+		"""end picking: done is called with what was picked, if keep"""
+		pk, self.picker = self.picker, None
+		if pk is None:
+			return
+		self.settool(self.tool)
+		self.hint.emit("")
+		self.viewport().update()
+		if keep:
+			QTimer.singleShot(0, lambda: pk["done"](pk["items"], pk["points"], pk["spans"]))	# after the click
+
+	def pickpress(self, ev):
+		if ev.button() == Qt.MouseButton.RightButton:
+			self.endpick(False)
+			self.nomenu = True	# and shows no menu
+			return
+		if ev.button() == Qt.MouseButton.LeftButton:
+			self.picker["press"] = ev.position().toPoint()
+			self.picker["at"] = self.picker["press"]
+
+	def pickmove(self, ev):
+		pk = self.picker
+		if pk["press"] is not None:
+			pk["at"] = ev.position().toPoint()
+			self.viewport().update()
+
+	def pickrelease(self, ev):
+		pk = self.picker
+		at, pk["press"] = pk["press"], None
+		if at is None:
+			return
+		end = ev.position().toPoint()
+		if abs(end.x() - at.x()) > PICKDRAG:
+			a, b = self.mapToScene(at).x(), self.mapToScene(end).x()
+			pk["spans"].append((min(a, b), max(a, b)))
+		else:
+			self.pickat(at)
+		self.viewport().update()
+
+	def pickat(self, at):
+		"""a click at viewport point at while picking: the drawing there
+		picked, or dropped if it was; else the point there, or dropped"""
+		pk = self.picker
+		it = self.shapeat(at)
+		if it is not None:
+			if it in pk["items"]:
+				pk["items"].remove(it)
+			else:
+				pk["items"].append(it)
+			return
+		near = [q for q in pk["points"] if (self.mapFromScene(q) - at).manhattanLength() <= PICKREACH]
+		if near:
+			pk["points"].remove(near[0])
+			return
+		q = self.mapToScene(at)
+		if self.sceneRect().contains(q):
+			pk["points"].append(self.snap(q))
+
+	def drawpicker(self, painter):
+		pk = self.picker
+		painter.save()
+		pen = QPen(PICKCOLOR, 2)
+		pen.setCosmetic(True)
+		painter.setPen(pen)
+		painter.setBrush(Qt.BrushStyle.NoBrush)
+		for it in pk["items"]:
+			painter.drawRect(it.sceneBoundingRect().adjusted(-3, -3, 3, 3))
+		r = self.sceneRect()
+		band = QColor(PICKCOLOR)
+		band.setAlpha(50)
+		spans = list(pk["spans"])
+		if pk["press"] is not None and abs(pk["at"].x() - pk["press"].x()) > PICKDRAG:
+			a, b = self.mapToScene(pk["press"]).x(), self.mapToScene(pk["at"]).x()
+			spans.append((min(a, b), max(a, b)))
+		for a, b in spans:
+			painter.fillRect(QRectF(a, r.top(), b - a, r.height()), band)
+		k = 6 / max(self.transform().m11(), 1e-6)	# a dot of 6 pixels of the screen
+		painter.setBrush(PICKCOLOR)
+		for q in pk["points"]:
+			painter.drawEllipse(q, k, k)
+		painter.restore()
+
 	# ---- crosshair ----
 	def setcrosshair(self, on):
 		self.crosshair = bool(on)
@@ -1381,6 +1520,8 @@ class ImageView(QGraphicsView):
 	def drawForeground(self, painter, rect):
 		super().drawForeground(painter, rect)
 		self.drawhandles(painter)
+		if self.picker is not None:
+			self.drawpicker(painter)
 		if self.scaler is not None:
 			self.drawscaler(painter)
 			return
@@ -1477,11 +1618,19 @@ class ImageView(QGraphicsView):
 			self.cross = self.crossat()
 			self.viewport().update()
 
+	def wantspoints(self):
+		"""whether the view waits for points: a drawing tool, picking (see
+		startpick), scaling or cropping"""
+		return self.tool != "select" or self.picker is not None or self.scaler is not None or self.cropper is not None
+
 	def setcursor(self):
-		"""a cross on the image while the crosshair is on; else the hand
-		to drag the image, or the cross to draw"""
-		cross = self.tool != "select" or self.crosshair
-		self.viewport().setCursor(Qt.CursorShape.CrossCursor if cross else Qt.CursorShape.OpenHandCursor)
+		"""the red cross while the view wants points (see wantspoints); else
+		a cross on the image while the crosshair is on, or the hand to drag
+		the image"""
+		if self.wantspoints():
+			self.viewport().setCursor(pointcursor())
+		else:
+			self.viewport().setCursor(Qt.CursorShape.CrossCursor if self.crosshair else Qt.CursorShape.OpenHandCursor)
 
 	def setsnap(self, fn):
 		"""fn(p): the point of the open, high, low or close of a candle near
@@ -1582,6 +1731,9 @@ class ImageView(QGraphicsView):
 		self.drawing.setend(p)
 
 	def mouseReleaseEvent(self, ev):
+		if self.picker is not None:
+			self.pickrelease(ev)
+			return
 		if self.scaler is not None:
 			self.scalerelease(ev)
 			return
@@ -1653,6 +1805,9 @@ class ImageView(QGraphicsView):
 		if isinstance(self.drawing, TradeShape):	# two quick clicks while drawing a trade: the second one is a click
 			self.mousePressEvent(ev)
 			return
+		if self.picker is not None:
+			self.endpick(True)
+			return
 		if self.scaler is not None:
 			self.scaledouble()
 			return
@@ -1704,6 +1859,8 @@ class ImageView(QGraphicsView):
 		if info:
 			m.addSeparator()
 		self.presetmenu(m, it.kind, items)
+		if self.menufn is not None:
+			self.menufn(m, it)
 		if m.isEmpty():
 			m.deleteLater()
 			return super().contextMenuEvent(ev)
@@ -1935,6 +2092,9 @@ class ImageView(QGraphicsView):
 			else:
 				super().keyPressEvent(ev)	# typing in a text box
 			return
+		if self.picker is not None and ev.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+			self.endpick(ev.key() != Qt.Key.Key_Escape)
+			return
 		c = self.clipkey(ev)
 		if (c == "copy" and self.copydrawings()) or (c == "paste" and self.pastedrawings()):
 			return
@@ -2093,23 +2253,24 @@ def movedrawing(data, dx, dy):
 		out.append(d)
 	return dict(data, shapes=out)
 
-KEPTKEYS = ("owner", "study")	# what a window says of a shape, kept on its item (see ownedshape)
+KEPTKEYS = ("owner", "study", "nid", "note")	# what a window says of a shape, kept on its item (see ownedshape)
 
 def ownedshape(d):
 	"""the item of shape d (see fromdict), keeping its owner, when it has
 	one: the name of the image it belongs to, when the window shows it on
 	another one (a data chart's drawings on those of lower time frames);
 	copies have none. Its study (the label of the drawings it goes with,
-	on DayJournal's data charts) is kept too"""
+	on DayJournal's data charts) is kept too, and its id (nid) and what
+	it is a note for (note), a text box's (see DayJournal's labels.py)"""
 	it = fromdict(d)
 	if it is not None:
 		for k in KEPTKEYS:
 			if d.get(k):
-				setattr(it, k, str(d[k]))
+				setattr(it, k, d[k] if k == "note" else str(d[k]))
 	return it
 
 def owneddict(it):
-	"""shape item it as saved, with its owner and study if it has them (see ownedshape)"""
+	"""shape item it as saved, with its owner, study, id and note if it has them (see ownedshape)"""
 	d = it.todict()
 	for k in KEPTKEYS:
 		if getattr(it, k, None):

@@ -1,3 +1,6 @@
+	- The cross of the mouse on the graphics window is red while it
+	  waits for points: drawing a line, fib or any shape, scaling or
+	  cropping a panel (util shared with DayJournal, which adds notes).
 v4.5 2026-12-26
 	- Edit Looks: an Apply button keeps the form open (OK applies and
 	  closes). With the drawings box, a kind checked whole (Line, All)
