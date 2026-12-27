@@ -23,6 +23,7 @@ HEAD = "#f3f5f8"	# a chart's header strip, under its title
 TAG = "#2b3340"	# the crosshair's tags
 BOXROUND = 6	# the radius of a box's corners, pixels
 KEYROUND = 4	# and of a key's
+ARROW = 6	# the side of the arrow of a tool button with a menu, pixels
 
 TOOLSTYLE = f"""
 QToolBar {{ border: none; spacing: 2px; padding: 3px 6px; }}
@@ -32,6 +33,7 @@ QToolButton:hover {{ background: {HOVER}; }}
 QToolButton:checked, QToolButton:pressed {{ background: {CHECKED}; }}
 QToolButton[popupMode="1"] {{ padding-right: 13px; }}
 QToolButton::menu-button {{ border: none; width: 12px; }}
+QToolButton::menu-arrow, QToolButton::menu-indicator {{ width: {ARROW}px; height: {ARROW}px; }}
 """
 
 def isdark(w):

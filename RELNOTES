@@ -1,3 +1,4 @@
+	- The arrows of the buttons with a menu are smaller (look.ARROW).
 	- One look for the chrome (Slate, util/look.py, shared with
 	  DayJournal): the toolbar's tools in white boxes on a light bar,
 	  its icons Phosphor duotone in slate ink with a blue fill (no
