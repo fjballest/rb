@@ -1694,7 +1694,7 @@ class DrawBar(QToolBar):
 			f.update(dict(zip(STYLEKEYS, look)))
 		return f
 
-	def fibform(self, levels, diagonal, named=True, show=None, from2=False, style=None, extend=None):
+	def fibform(self, levels, diagonal, named=True, show=None, from2=False, style=None, extend=None, more=None):
 		"""ask for other levels for a fib drawn with these: (levels,
 		diagonal, from2), or None. A name given keeps them in the menu too
 		(named: the form asks for one). show(levels, diagonal, from2), if
@@ -1702,7 +1702,8 @@ class DrawBar(QToolBar):
 		while the form is open. With style, the look of the fib (STYLEKEYS), it
 		asks for those too, and they go after from2 in what it gives and
 		in what show gets; with extend, whether the fib goes on to the
-		right edge, it asks for that too, and it goes last"""
+		right edge, it asks for that too, and it goes last. more(form), if
+		given, adds rows of its own to the form (see viewer.addrow)"""
 		rows = [(l in levels, f"{l:g}") for l in sorted(set(FIBALL) | set(levels))][:FIBROWS]
 		rows += [(False, "")] * (FIBROWS - len(rows))
 		dlg = FibDialog(rows, diagonal, self.window(), taken=tuple(self.fibsets()) + ("Custom",), from2=from2, style=style,
@@ -1710,6 +1711,8 @@ class DrawBar(QToolBar):
 		dlg.setWindowTitle("Fib Levels")
 		if not named:
 			dlg.namerow.setVisible(False)
+		if more is not None:
+			more(dlg)
 		if show is not None:
 			dlg.changed.connect(lambda: (lambda r: r and show(*r, *dlg.style(), *dlg.extended()))(dlg.shown()))
 		self.fibdlg = dlg	# for the tests

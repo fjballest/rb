@@ -181,6 +181,10 @@ class ImageView(QGraphicsView):
 		self.infofn = None	# an app's: (item) -> lines saying what a drawing is, first in its context menu,
 					# or (text, fn) for an entry doing fn()
 		self.menufn = None	# an app's: (menu, item) adds its own entries to a drawing's context menu, last
+		# an app's: (form, item) adds its own rows to the properties form of a
+		# drawing (see addrow) and gives what to do once it is closed, or
+		# None: fn(ok) -> [undo commands], made part of the change
+		self.formfn = None
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -326,11 +330,33 @@ class ImageView(QGraphicsView):
 			return None
 		return self.pricefn(it.mapToScene(QPointF(0, y)).y())
 
+	def appform(self, it):
+		"""what the app (formfn) adds to the properties form of drawing it:
+		(more(form), the rows it adds, done(ok), what it does when it closes)"""
+		done = []
+		def more(dlg):
+			fn = self.formfn(dlg, it) if self.formfn is not None else None
+			if fn is not None:
+				done.append(fn)
+		return more, lambda ok: [c for fn in done for c in fn(ok)]
+
+	def pushall(self, text, cmds, change):
+		"""change() made, with undo commands cmds of the app (see formfn)
+		after it, in one undo step called text"""
+		if not cmds:
+			change()
+			return
+		self.undo.beginMacro(text)
+		change()
+		for c in cmds:
+			self.undo.push(c)
+		self.undo.endMacro()
+
 	def editfib(self, it):
 		"""the levels form for fib it, from a double click: fibform, set by
 		the window (the drawing bar), asks for them given its levels,
 		diagonal, look and whether it is extended right, and gives the new
-		ones, or None"""
+		ones, or None; the app adds rows of its own (formfn)"""
 		if self.fibform is None:
 			return
 		old = (list(it.levels), it.diagonal, it.from2)
@@ -347,13 +373,20 @@ class ImageView(QGraphicsView):
 			it.setlevels(levels, diagonal, from2)
 			it.setprops(dict(zip(FibShape.LOOK, look)))
 			it.setgeom(extended(look[-1]))
+		more, done = self.appform(it)
 		r = self.fibform(list(it.levels), it.diagonal, show=show, from2=it.from2, style=tuple(style.values()),
-			extend=it.extend)
+			extend=it.extend, more=more)
 		it.setlevels(*old)	# back as it was: the change is one undo step
 		it.setprops(style)
 		it.setgeom(geom)
+		cmds = done(r is not None)
 		if r is None:
 			return
+		self.pushall("Change fib", cmds, lambda: self.changefib(it, r, style, geom, extended))
+
+	def changefib(self, it, r, style, geom, extended):
+		"""fib it changed to r, as the levels form gives it (see editfib),
+		from look style and geometry geom"""
 		levels, diagonal, from2, *look = r
 		new, extend = dict(zip(FibShape.LOOK, look)), look[-1]
 		if new == style and bool(extend) == bool(geom[3]):
@@ -405,6 +438,8 @@ class ImageView(QGraphicsView):
 		before = allprops(it)
 		forms = {RectShape: RectDialog, TextShape: TextDialog}
 		dlg = forms.get(type(it), ShapeDialog)(it, self)
+		more, done = self.appform(it)
+		more(dlg)
 		if self.menunames is not None:
 			dlg.existing |= set(self.menunames(it.kind)) - dlg.fixed
 			dlg.namebox.setnames(dlg.existing)
@@ -415,9 +450,12 @@ class ImageView(QGraphicsView):
 		after.update(dlg.props())
 		dlg.deleteLater()
 		saveas = dlg.name() if ok else ""
+		cmds = done(ok)
 		if ok and after != before:
-			self.undo.push(PropsCmd(it, before, after))
-		elif not ok:
+			self.pushall("Change drawing", cmds, lambda: self.undo.push(PropsCmd(it, before, after)))
+		elif ok:
+			self.pushall("Change drawing", cmds, lambda: None)
+		else:
 			it.setprops(before)
 		if saveas:	# the window keeps the keys of a look of its kind
 			preset = {"color": it.color, "width": it.width, "dash": getattr(it, "dash", "solid")}
@@ -2301,24 +2339,26 @@ def movedrawing(data, dx, dy):
 		out.append(d)
 	return dict(data, shapes=out)
 
-KEPTKEYS = ("owner", "study", "nid", "note")	# what a window says of a shape, kept on its item (see ownedshape)
+KEPTKEYS = ("owner", "study", "nid", "note", "upto")	# what a window says of a shape, kept on its item (see ownedshape)
+KEPTASIS = ("note", "upto")	# those of them that are not names
 
 def ownedshape(d):
 	"""the item of shape d (see fromdict), keeping its owner, when it has
 	one: the name of the image it belongs to, when the window shows it on
 	another one (a data chart's drawings on those of lower time frames);
 	copies have none. Its study (the label of the drawings it goes with,
-	on DayJournal's data charts) is kept too, and its id (nid) and what
-	it is a note for (note), a text box's (see DayJournal's labels.py)"""
+	on DayJournal's data charts) is kept too, its id (nid), what it is
+	a note for (note, see DayJournal's labels.py) and the time frame it
+	shows up to (upto, see DayJournal's dataview.shownupto)"""
 	it = fromdict(d)
 	if it is not None:
 		for k in KEPTKEYS:
 			if d.get(k):
-				setattr(it, k, d[k] if k == "note" else str(d[k]))
+				setattr(it, k, d[k] if k in KEPTASIS else str(d[k]))
 	return it
 
 def owneddict(it):
-	"""shape item it as saved, with its owner, study, id and note if it has them (see ownedshape)"""
+	"""shape item it as saved, with what it has of KEPTKEYS (see ownedshape)"""
 	d = it.todict()
 	for k in KEPTKEYS:
 		if getattr(it, k, None):
@@ -2374,6 +2414,21 @@ def namerow(dlg, form, menu, taken):
 	dlg.namebox.setToolTip(f"a short name, like OB; how it looks (color, width, style, label...) is "
 		f"saved under it and shows up in the {menu} menu. Pick one in the list to replace it")
 	form.addRow("Save as:", dlg.namebox)
+
+def addrow(dlg, label, w):
+	"""a row of the app's (see ImageView.formfn) in dlg, the properties
+	form of a drawing: label and widget w, just before the name to keep
+	its look under"""
+	lay = dlg.layout()
+	if isinstance(lay, QFormLayout):
+		r, _ = lay.getWidgetPosition(dlg.namebox)
+		lay.insertRow(r, label, w)
+		return
+	row = QHBoxLayout()	# the fib form: rows one under another
+	row.addWidget(QLabel(label))
+	row.addWidget(w)
+	row.addStretch()
+	lay.insertLayout(lay.indexOf(dlg.namerow), row)
 
 def namekey(name):
 	"""the order of the names of looks saved: by their letters and digits,

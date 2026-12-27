@@ -1,3 +1,6 @@
+	- util: an app can add rows of its own to a drawing's properties
+	  form (ImageView.formfn, addrow, fibform(more=)), their undo
+	  steps one with the form's; KEPTKEYS keeps upto.
 	- util shared with DayJournal: an entry of a drawing's context menu
 	  given by the app's infofn can be something to do, not only to
 	  read (DayJournal's Move Here).
