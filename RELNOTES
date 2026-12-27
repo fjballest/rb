@@ -1,3 +1,6 @@
+	- util shared with DayJournal: picking points (its notes), a click
+	  again at the same place picks the next drawing there, then the
+	  point, then none.
 	- The cross of the mouse on the graphics window is red while it
 	  waits for points: drawing a line, fib or any shape, scaling or
 	  cropping a panel (util shared with DayJournal, which adds notes).

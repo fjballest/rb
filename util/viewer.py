@@ -1388,7 +1388,7 @@ class ImageView(QGraphicsView):
 		self.settool("select")
 		self.scene().clearSelection()
 		self.setDragMode(QGraphicsView.DragMode.NoDrag)
-		self.picker = {"items": [], "points": [], "spans": [], "press": None, "at": None, "done": done}
+		self.picker = {"items": [], "points": [], "spans": [], "press": None, "at": None, "last": None, "done": done}
 		self.setcursor()
 		self.hint.emit(hint)
 		return True
@@ -1428,28 +1428,72 @@ class ImageView(QGraphicsView):
 		if abs(end.x() - at.x()) > PICKDRAG:
 			a, b = self.mapToScene(at).x(), self.mapToScene(end).x()
 			pk["spans"].append((min(a, b), max(a, b)))
+			pk["last"] = None
 		else:
 			self.pickat(at)
 		self.viewport().update()
 
 	def pickat(self, at):
 		"""a click at viewport point at while picking: the drawing there
-		picked, or dropped if it was; else the point there, or dropped"""
+		picked, or dropped if it was; else the point there, or dropped.
+		Clicked again at the same place (PICKREACH), what that click
+		picked is dropped and the next one there picked instead: the
+		drawing under it, then the point (see pickables), then none"""
 		pk = self.picker
-		it = self.shapeat(at)
-		if it is not None:
-			if it in pk["items"]:
-				pk["items"].remove(it)
-			else:
-				pk["items"].append(it)
+		last, pk["last"] = pk.get("last"), None
+		if last is not None and (at - last[0]).manhattanLength() <= PICKREACH:
+			_, got, i, added = last
+			self.unpick(added)
+			for k in range(i + 1, len(got)):	# the next not picked yet
+				if not self.picked(got[k]):
+					pk["last"] = (QPoint(at), got, k, self.pick(got[k], at))
+					return
+			return
+		got = self.pickables(at)
+		if not got:
 			return
 		near = [q for q in pk["points"] if (self.mapFromScene(q) - at).manhattanLength() <= PICKREACH]
-		if near:
+		if got[0] is not None and self.picked(got[0]):
+			pk["items"].remove(got[0])
+		elif got[0] is None and near:
 			pk["points"].remove(near[0])
-			return
-		q = self.mapToScene(at)
-		if self.sceneRect().contains(q):
-			pk["points"].append(self.snap(q))
+		else:
+			pk["last"] = (QPoint(at), got, 0, self.pick(got[0], at))
+
+	def pickables(self, at):
+		"""what a click at viewport point at can pick: the drawings there,
+		the one whose point is there first, then those under it, top
+		down, then None for the point itself (when on the image)"""
+		shapes = set(self.shapes())
+		got = [it for it in self.items(at) if it in shapes]
+		first = self.shapeat(at)
+		if first is not None:
+			got = [first] + [it for it in got if it is not first]
+		if self.sceneRect().contains(self.mapToScene(at)):
+			got.append(None)
+		return got
+
+	def picked(self, it):
+		"""whether drawing it is picked (None, a point: never taken as)"""
+		return it is not None and it in self.picker["items"]
+
+	def pick(self, it, at):
+		"""pick drawing it, or, for None, the point at viewport point at
+		(where the magnet takes it): what was added"""
+		pk = self.picker
+		if it is not None:
+			pk["items"].append(it)
+			return it
+		q = self.snap(self.mapToScene(at))
+		pk["points"].append(q)
+		return q
+
+	def unpick(self, added):
+		"""drop what pick added"""
+		pk = self.picker
+		for k in ("items", "points"):
+			if any(x is added for x in pk[k]):
+				pk[k] = [x for x in pk[k] if x is not added]
 
 	def drawpicker(self, painter):
 		pk = self.picker
