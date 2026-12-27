@@ -1,3 +1,4 @@
+v4.6 2026-12-27
 	- util (shared with DayJournal): the image view can take a number
 	  typed, letters after it and Return for the app (typedkey), the
 	  tools at the mouse pass those keys on; W is no longer a default
