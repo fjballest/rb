@@ -123,6 +123,40 @@ def labelcolor(img, box):
 DATERX = re.compile(r"(\d\d)-(\d\d)-(\d\d)")
 TIMERX = re.compile(r"(?<!\d)(\d\d?[*.,:;'´`]\d\d|\d{4})(?!\d)")
 
+FACTSKEY = "DayJournal"	# the PNG text where DayJournal keeps what its chart shows (its capture.withfacts)
+HEADER = 0.08	# the title of a chart is above this share of its height
+
+def djfacts(path):
+	"""what a DayJournal image at path says its chart shows (symbol, day,
+	time frame, trades, time marks), as a dict, or None: not one of its
+	own, or not readable"""
+	import json
+	from PySide6.QtGui import QImageReader
+	text = QImageReader(path).text(FACTSKEY)
+	if not text:
+		return None
+	try:
+		facts = json.loads(text)
+	except ValueError:
+		return None
+	return facts if isinstance(facts, dict) else None
+
+def titledate(img, results):
+	"""the date (yy-mm-dd) in the title of a chart, as DayJournal's
+	(MNQ · Mon 26-12-14), or None"""
+	if img is None:
+		return None
+	h = img.shape[0]
+	for bb, t, _ in results:
+		_, y0, _, y1 = boxof(bb)
+		m = DATERX.search(t)
+		if m and (y0 + y1) / 2 <= HEADER * h:
+			try:
+				return datetime.date(2000 + int(m.group(1)), int(m.group(2)), int(m.group(3)))
+			except ValueError:
+				continue
+	return None
+
 def boxof(bbox):
 	"""(x0, y0, x1, y1) of a box given so, or as its corners"""
 	if len(bbox) == 4 and all(isinstance(v, (int, float)) for v in bbox):
@@ -250,12 +284,29 @@ class TradeOCR:
 				setups = []
 			if instrs is None:
 				instrs = defaultinstrs()
+			facts = djfacts(path)
+			if facts and facts.get("trades"):	# DayJournal's own: it says it, no need to guess
+				return TradeOCR.fromfacts(facts, instrs)
 			if results is None:
 				results = readchart(path)
 			return TradeOCR._OCR(path, [ x for x in setups ], instrs, results)
 		except Exception as e:
 			print("OCR:", e, file=sys.stderr)
 			return None
+
+	def fromfacts(facts, instrs):
+		"""the trade a DayJournal image says it shows (see djfacts): its
+		first one; times local, points rounded"""
+		t = facts["trades"][0]
+		e, s, g, x = t["entry"], t["stop"], t["target"], t.get("exit")
+		sym = str(facts.get("symbol") or "")
+		instr = instrumentin(sym, instrs) or sym or None
+		d = 1 if t.get("long") else -1
+		tin = datetime.datetime.fromtimestamp(e[0])
+		tout = datetime.datetime.fromtimestamp(x[0]) if x else tin
+		success = (x[1] - e[1]) * d > 0 if x else None
+		return TradeOCR(None, instr, round(abs(g[1] - e[1])), round(abs(e[1] - s[1])), success, bool(t.get("long")),
+			tin, None, tin.time(), tout.time(), [t["label"]] if t.get("label") else [])
 
 	def _times(img, results, instr):
 		"""when the trade went in and out, as local datetimes: the labels
@@ -451,6 +502,10 @@ class TradeOCR:
 		tin, tout, when = TradeOCR._times(img, results, instr)
 		if when is not None:
 			at = when
+		else:	# the day in the title, as DayJournal's charts have it, not the file's
+			d = titledate(img, results)
+			if d is not None:
+				at = datetime.datetime.combine(d, at.time() if at else datetime.time())
 
 		texts = [t for _, t, _ in results]
 		to = TradeOCR(setup, instr, ptstp, ptsstop, success, long, at, size, tin, tout,

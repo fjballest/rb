@@ -1474,11 +1474,11 @@ class TradeShape(QGraphicsItem):
 		out = []
 		def pts(y):
 			return (pf(y) - pf(e.y())) * d
-		if pf is not None:	# only the points from the entry
+		if pf is not None:	# the points from the entry, named as TradingView does (RoadBook reads them)
 			if t.y() != e.y():
-				out.append((f"{pts(t.y()):+.2f}", t.y(), ZGREEN))
+				out.append((f"Target: {pts(t.y()):+.2f}", t.y(), ZGREEN))
 			if s.y() != e.y():
-				out.append((f"{pts(s.y()):+.2f}", s.y(), ZRED))
+				out.append((f"Stop: {pts(s.y()):+.2f}", s.y(), ZRED))
 			entry = f"{pts(self.pts[3].y()):+.2f}" if len(self.pts) > 3 else ""
 		else:
 			r = abs(t.y() - e.y()) / abs(s.y() - e.y()) if s.y() != e.y() else None
@@ -1512,7 +1512,9 @@ class TradeShape(QGraphicsItem):
 	def axistags(self):
 		"""[(rect, text, color)] in scene coordinates: the entry's and the
 		exit's prices on the price axis and times on the time axis, the
-		exit's left out where it would be over the entry's"""
+		exit's left out where it would be over the entry's; the times green
+		for the entry and red for the exit, as TradingView's (RoadBook
+		reads them so)"""
 		ax = self.axes()
 		if ax is None:
 			return []
@@ -1524,7 +1526,7 @@ class TradeShape(QGraphicsItem):
 			won = (self.pts[0].y() - self.pts[3].y()) * self.dir() > 0
 			pts.append((self.pts[3], QColor(ZGREEN if won else ZRED)))
 		out, prices, times = [], [], []
-		for p, col in pts:
+		for i, (p, col) in enumerate(pts):
 			sp = self.mapToScene(p)
 			price = self.pricefn(p.y())
 			if price is not None:
@@ -1539,7 +1541,7 @@ class TradeShape(QGraphicsItem):
 				r = QRectF(sp.x() - w / 2, ty + 1, w, h)
 				if not any(r.intersects(q) for q in times):
 					times.append(r)
-					out.append((r, text, col))
+					out.append((r, text, QColor(ZRED if i else ZGREEN)))
 		return out
 
 	def shape(self):

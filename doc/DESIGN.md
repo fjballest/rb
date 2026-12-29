@@ -444,6 +444,12 @@ trade starts with no instrument or setup, for the charts to fill in.
 A new trade (`TradeEdit.isnew`) shows the primary capture at the right of
 the form (`CaptureView`, an `ImageView` with no drawing tools), as large as
 the form, to check what was misread; `showcapture` starts it on the trade,
+An image DayJournal saved has its facts in a PNG text (`graphocr.djfacts`,
+key `FACTSKEY`, written by DayJournal's `capture.withfacts`): `OCR` then
+takes the trade from them (`TradeOCR.fromfacts`) without reading the
+pixels; else `titledate` gives the day in DayJournal's title when the
+time axis has none. `tests/test_djcaptures.py` checks both, the OCR side
+on what DayJournal's `tests/test_owncaptures.py` read in its own charts.
 `graphocr.tradearea`: the green and red labels of the position down to the
 colored entry and exit marks of the time axis under them (`TradeOCR.area`).
 `python3 graphocr.py chart.png` reads one here and prints its data.

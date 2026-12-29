@@ -317,6 +317,15 @@ What the OCR looks for, in TradingView captures:
   local time: from the zone the chart shows (*UTC-5*), or New York for the
   Nasdaq when it shows none.
 
+Charts saved by DayJournal (its captures, Take Capture, the charts it
+sends for a trade) say what they show inside the PNG: the symbol, day,
+time frame, time marks and trades. RoadBook takes the trade from there,
+exactly (instrument, long or short, target and stop points, won or lost,
+entry and exit times), with no need to guess. A plain screenshot of
+DayJournal is read by OCR: the instrument, the day in its title, and its
+trade's labels (**Target:** and **Stop:** with their points, the entry's
+time green and the exit's red on the time axis), as in TradingView's.
+
 Dropping more files on an existing trade adds them as extra graphs. When you
 accept, new graphs are copied into the roadbook as
 `diarygraphs/trade<N><instrument>.png` for the primary one and

@@ -1,3 +1,9 @@
+	- DayJournal's images say what they show (symbol, day, time
+	  frame, trades, time marks) inside the PNG: RoadBook takes the
+	  trade from there, exactly. A plain DayJournal screenshot gives
+	  the day in its title (not the file's), and its trade's Target:
+	  and Stop: labels are read as TradingView's. Tested on what the
+	  OCR read in DayJournal's own charts (tests/test_djcaptures.py).
 	- Shared util/: the tools at the mouse (Space) can end with a
 	  button of the app's (DayJournal puts its indicators there);
 	  nothing changes in RoadBook.
