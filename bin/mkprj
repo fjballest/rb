@@ -65,22 +65,29 @@ for app in $apps; do
 	[ -d "dist/$app" ] || fail "no dist/$app after the build"
 done
 
+# whether app's own program runs (not processes it left, such as
+# multiprocessing workers, which have its path too)
+isrunning() {
+	ps -axo command= | grep -F "/$1/Contents/MacOS/" |
+		grep -v -e --multiprocessing-fork -e resource_tracker -e grep >/dev/null
+}
+
 # each app (the loop's body is not indented: it holds a here document)
 for app in $apps; do
 name=${app%.app}
 
 # quit it if it is running, so the old one is not in use while replaced
 running=
-if pgrep -qf "/$app/Contents/MacOS/"; then
+if isrunning "$app"; then
 	running=y
 	# Qt apps answer "User cancelled" (-128) to the quit and then quit by
 	# themselves: wait for it to be gone, not for the answer
 	osascript -e "quit app \"$name\"" >/dev/null 2>&1 || true
 	for i in 1 2 3 4 5 6 7 8 9 10; do
-		pgrep -qf "/$app/Contents/MacOS/" || break
+		isrunning "$app" || break
 		sleep 1
 	done
-	pgrep -qf "/$app/Contents/MacOS/" && echo "mkprj: $app is still running (a question to save?); replacing it anyway" >&2
+	isrunning "$app" && echo "mkprj: $app is still running (a question to save?); replacing it anyway" >&2
 fi
 # copy next to the old one, then swap, so a failed copy leaves the old app
 rm -rf "/Applications/.$app.new"
