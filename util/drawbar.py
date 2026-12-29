@@ -94,7 +94,7 @@ def savedfibs():
 
 def fibpreset(v):
 	"""a fib set as kept: its levels, diagonal, from2, and its width, dash,
-	color, label size, side and text style if set"""
+	color, label size, side, text style and label if set"""
 	f = {"levels": [float(l) for l in v["levels"]], "diagonal": bool(v.get("diagonal")), "from2": bool(v.get("from2"))}
 	if v.get("width") is not None:
 		f["width"] = float(v["width"])
@@ -108,6 +108,8 @@ def fibpreset(v):
 		f["labelat"] = str(v["labelat"])
 	if v.get("style"):
 		f["style"] = str(v["style"])
+	if v.get("label"):
+		f["label"] = str(v["label"])
 	return f
 
 def fibstyle(f):
@@ -547,8 +549,8 @@ class FibDialog(QDialog):
 		lay.addLayout(row)
 		self.width = self.dash = self.color = None
 		self.size = self.labelat = None
-		self.textstyle = None
-		if style is not None:	# (width, dash, color, size, labelat, style) of a fib drawn: STYLEKEYS
+		self.textstyle = self.label = None
+		if style is not None:	# (width, dash, color, size, labelat, style, label) of a fib drawn: STYLEKEYS
 			from util.viewer import DASHNAMES, SIZES, TEXTSTYLES, WIDTHS, ColorButton, combo
 			row = QHBoxLayout()
 			row.addWidget(QLabel("Width:"))
@@ -575,7 +577,12 @@ class FibDialog(QDialog):
 			self.textstyle = combo(TEXTSTYLES, style[5])
 			self.textstyle.setToolTip("the levels' text: normal, bold, slant or both")
 			row.addWidget(self.textstyle)
-			row.addStretch()
+			row.addWidget(QLabel("Text:"))
+			self.label = QLineEdit(style[6])
+			self.label.setPlaceholderText("label")
+			self.label.setToolTip("a label shown with each level: after it at the right, before it at the left")
+			self.label.textChanged.connect(lambda *_: self.changed.emit())
+			row.addWidget(self.label, 1)
 			lay.addLayout(row)
 		row = QHBoxLayout()
 		self.namerow = QWidget()	# the name and its label
@@ -619,7 +626,7 @@ class FibDialog(QDialog):
 		if self.width is None:
 			return ()
 		return (self.width.currentData(), self.dash.currentData(), self.color.color, self.size.currentData(),
-			self.labelat.currentData(), self.textstyle.currentData())
+			self.labelat.currentData(), self.textstyle.currentData(), self.label.text().strip())
 
 	def extended(self):
 		"""(whether the lines go to the right edge,) when it asks for it"""
@@ -1688,7 +1695,7 @@ class DrawBar(QToolBar):
 		preset = preset or {}
 		v = self.view
 		bar = {"width": v.width, "dash": v.dash, "color": v.color, "size": float(v.textsize), "labelat": "right",
-			"style": FibShape.STYLE}
+			"style": FibShape.STYLE, "label": ""}
 		return tuple(preset.get(k, bar[k]) for k in STYLEKEYS)
 
 	def fibkept(self, r, style, preset=None):

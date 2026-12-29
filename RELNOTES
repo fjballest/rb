@@ -1,3 +1,6 @@
+	- Shared util/: fibs can have a text label (Text: in the fib form),
+	  after each level at the right, before it at the left; level
+	  texts in the middle that would overlap others are hidden.
 	- Shared util/: End Extension Here on an extended line or fib (right button).
 	- bin/releaseprj vX.Y of a version already pushed (its commit
 	  "release vX.Y" on the branch) whose release did not come out

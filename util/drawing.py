@@ -936,14 +936,17 @@ class FibShape(QGraphicsItem):
 	are solid, dashed or dotted (dash). The diagonal from p1 to p2 is drawn
 	only when diagonal. With from2 the lines start at the x of p2 instead
 	of the leftmost point, once drawn. While it is being drawn (live) a
-	dashed line shows where the second point is."""
+	dashed line shows where the second point is. Its label, when it has
+	one, goes after each level at the right, or before it at the left.
+	The texts of the levels in the middle that would overlap others are
+	not drawn (see shownys)."""
 	SIZE = 14
 	STYLE = "normal"	# its levels' style (TEXTSTYLES) when kept without one
-	PROPS = ("dash", "size", "style", "labelat", "stops")
-	LOOK = ("width", "dash", "color", "size", "labelat", "style")	# what its form and its sets keep of its look, after its levels
+	PROPS = ("dash", "size", "style", "labelat", "stops", "label")
+	LOOK = ("width", "dash", "color", "size", "labelat", "style", "label")	# what its form and its sets keep of its look, after its levels
 
 	def __init__(self, p1, p2, levels, color, width, right=None, extend=False, diagonal=False, dash="solid",
-			size=SIZE, from2=False, labelat="right", style=STYLE, stops=()):
+			size=SIZE, from2=False, labelat="right", style=STYLE, stops=(), label=""):
 		super().__init__()
 		self.kind = "fib"
 		self.p1, self.p2 = QPointF(p1), QPointF(p2)
@@ -957,6 +960,7 @@ class FibShape(QGraphicsItem):
 		self.dash, self.size, self.style = dash, size, style
 		self.labelat = "left" if labelat == "left" else "right"
 		self.stops = [QPointF(q) for q in stops]	# in its coordinates
+		self.label = label
 		self.live = False
 		self.edit = None	# called with it on a double click, to change its levels
 		self.setFlags(FLAGS)
@@ -991,9 +995,18 @@ class FibShape(QGraphicsItem):
 		x: when its first two points are left of it"""
 		return all(startsbefore(self, x, p.x()) for p in (self.p1, self.p2))
 
+	def leveltext(self, l):
+		"""the text of level l: the level, and its label after it at the
+		right, or before it at the left"""
+		if not self.label:
+			return f"{l:g}"
+		if self.labelat == "left":
+			return f"{self.label} {l:g}"
+		return f"{l:g} {self.label}"
+
 	def labelwidth(self):
 		fm = QFontMetricsF(self.font())
-		return max((fm.horizontalAdvance(f"{l:g}") for l in self.levels), default=0) + 8
+		return max((fm.horizontalAdvance(self.leveltext(l)) for l in self.levels), default=0) + 8
 
 	def font(self):
 		return textfont(self.size, self.style)
@@ -1056,6 +1069,20 @@ class FibShape(QGraphicsItem):
 		y1, y0 = self.p1.y(), self.p2.y()
 		return [(l, y0 + (y1 - y0) * l) for l in self.levels]
 
+	def shownys(self, h):
+		"""the (level, y) of ys whose texts, h high, are drawn: the top
+		and bottom ones always; from the top down, one in the middle
+		only if it is clear of the one kept above it and of the bottom
+		one"""
+		ys = sorted(self.ys(), key=lambda t: t[1])
+		if len(ys) < 3:
+			return ys
+		kept = [ys[0]]
+		for t in ys[1:-1]:
+			if t[1] - kept[-1][1] >= h and ys[-1][1] - t[1] >= h:
+				kept.append(t)
+		return kept + [ys[-1]]
+
 	def boundingRect(self):
 		left, right = self.xs()
 		ys = [y for _, y in self.ys()] + [self.p1.y(), self.p2.y()]
@@ -1093,13 +1120,14 @@ class FibShape(QGraphicsItem):
 		h = QFontMetricsF(f).height()
 		pen = mkpen(self.color, self.width, self.dash)
 		pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-		for l, y in self.ys():
-			painter.setPen(pen)
+		painter.setPen(pen)
+		for _, y in self.ys():
 			painter.drawLine(QPointF(left, y), QPointF(right, y))
-			painter.setPen(QColor(self.color))
-			side = Qt.AlignmentFlag.AlignRight if self.labelat == "left" else Qt.AlignmentFlag.AlignLeft
+		painter.setPen(QColor(self.color))
+		side = Qt.AlignmentFlag.AlignRight if self.labelat == "left" else Qt.AlignmentFlag.AlignLeft
+		for l, y in self.shownys(h):
 			painter.drawText(self.labelrect(left, right, y, h),
-				side | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip, f"{l:g}")
+				side | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip, self.leveltext(l))
 		if self.isSelected():
 			selpen(painter)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -1122,6 +1150,8 @@ class FibShape(QGraphicsItem):
 			d["labelat"] = self.labelat
 		if self.stops:
 			d["stops"] = [pt(self.mapToScene(q)) for q in self.stops]
+		if self.label:
+			d["label"] = self.label
 		return d
 
 	def small(self):
@@ -1676,7 +1706,7 @@ def fromdict(d):
 			return FibShape(QPointF(*d["p1"]), QPointF(*d["p2"]), [float(l) for l in d["levels"]], color,
 				float(d.get("width", 1)), float(d["right"]), bool(d.get("extend")), bool(d.get("diagonal")),
 				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")), str(d.get("labelat", "right")),
-				str(d.get("style", FibShape.STYLE)), stopsof(d))
+				str(d.get("style", FibShape.STYLE)), stopsof(d), str(d.get("label", "")))
 		if k == "trade":
 			pts = [QPointF(*p) for p in d["points"]]
 			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None

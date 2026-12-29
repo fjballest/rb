@@ -926,7 +926,8 @@ class ImageView(QGraphicsView):
 			st = self.fibstyle	# the set's own look, else the bar's
 			self.drawing = FibShape(p, p, self.fiblevels, st.get("color", self.color), st.get("width", self.width),
 				diagonal=self.fibdiagonal, dash=st.get("dash", self.dash), size=st.get("size", self.textsize),
-				from2=self.fibfrom2, labelat=st.get("labelat", "right"))
+				from2=self.fibfrom2, labelat=st.get("labelat", "right"), style=st.get("style", FibShape.STYLE),
+				label=st.get("label", ""))
 			self.drawing.setlive(True)
 			self.fibstep = "drag"
 		elif self.tool == "trade":	# a click at the entry; then one at the stop and one at the target
