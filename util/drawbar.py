@@ -727,6 +727,14 @@ class QuickBar(QWidget):
 				a.menu().triggered.connect(self.picked)
 				a.menu().installEventFilter(self)
 				self.menus.append(a.menu())
+		b = bar.backfn(self) if bar.backfn is not None else None
+		if b is not None:
+			tb.addSeparator()
+			tb.addWidget(b)
+			if b.menu() is not None:
+				b.menu().triggered.connect(self.picked)
+				b.menu().installEventFilter(self)
+				self.menus.append(b.menu())
 		lay.addWidget(tb)
 		bar.view.toolchanged.connect(self.picked)
 		self.adjustSize()
@@ -1264,6 +1272,9 @@ class DrawBar(QToolBar):
 		# does the looks of a tool
 		self.frontfn = None
 		self.frontact = None	# the one shown now
+		# and backfn(parent) a button put last in them, or None (DayJournal:
+		# the indicators, on data charts); its menu goes as the tools' do
+		self.backfn = None
 		view.spacekey = self.quick
 		self.addSeparator()
 		self.colorbtn = QToolButton(self)

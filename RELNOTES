@@ -1,3 +1,6 @@
+	- Shared util/: the tools at the mouse (Space) can end with a
+	  button of the app's (DayJournal puts its indicators there);
+	  nothing changes in RoadBook.
 	- Shared util/: fibs can have a text label (Text: in the fib form),
 	  after each level at the right, before it at the left; level
 	  texts in the middle that would overlap others are hidden.
