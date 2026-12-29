@@ -1,3 +1,4 @@
+	- Shared util/: End Extension Here on an extended line or fib (right button).
 	- bin/releaseprj vX.Y of a version already pushed (its commit
 	  "release vX.Y" on the branch) whose release did not come out
 	  makes no new commit: it waits for that release's run, or runs

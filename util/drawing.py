@@ -177,15 +177,16 @@ class LineShape(QGraphicsLineItem):
 	after them (right, or down) or across the image: a horizontal one to
 	the left and right edges, a vertical one to the top and bottom, any
 	other to where it meets them (on a data chart, the edges of its plot:
-	plotfn); then its label goes
+	plotfn), unless it stops before them (stops: points where it ends,
+	one on each side at most, see stopat); then its label goes
 	by the edges: at the left or right one (align) for a horizontal line,
 	the top or bottom one (valign) for a vertical one; and with mark, its
 	price or time is shown on the axis (axesfn, pricefn, as a position's).
 	Double click calls edit(self)"""
-	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "style", "extend", "mark")
+	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "style", "extend", "mark", "stops")
 
 	def __init__(self, p1, p2, color, width, arrow=False, dash="solid", label="", labelcolor=None,
-			valign="above", align="center", size=LABELSIZE, extend="", mark=False, style=LABELSTYLE):
+			valign="above", align="center", size=LABELSIZE, extend="", mark=False, style=LABELSTYLE, stops=()):
 		super().__init__(QLineF(p1, p2))
 		self.kind = "arrow" if arrow else "line"
 		self.color = color
@@ -195,6 +196,7 @@ class LineShape(QGraphicsLineItem):
 		self.style = style
 		self.extend = extendside(extend)
 		self.mark = bool(mark)
+		self.stops = [QPointF(q) for q in stops]	# in its coordinates
 		self.edit = None
 		self.plotfn = None	# set by the view: () -> the plot of a data chart (scene), or None
 		self.axesfn = None	# and () -> (x of the price axis, y of the time axis, the time at x as text), or None
@@ -250,32 +252,65 @@ class LineShape(QGraphicsLineItem):
 		before its points, after them or across, if so"""
 		if not self.extended():
 			return self.line()
-		e = self.clipped(self.area())	# e.p1() lies on the side of p1, e.p2() on that of p2
-		if self.extend == "across":
-			return e
 		l = self.line()
+		span = self.span(self.area())
+		if span is None:
+			return l
+		lo, hi = span	# as l.p1() + t (l.p2() - l.p1()): its points are at 0 and 1
 		key = (lambda p: p.y()) if self.vertical() else (lambda p: p.x())
 		p1first = key(l.p1()) <= key(l.p2())
-		if (self.extend == "before") == p1first:
-			return QLineF(e.p1(), l.p2())
-		return QLineF(l.p1(), e.p2())
+		if self.extend != "across" and (self.extend == "before") == p1first:
+			hi = min(hi, 1)
+		elif self.extend != "across":
+			lo = max(lo, 0)
+		for q in self.stops:
+			t = self.at(q)
+			if t > 1:
+				hi = min(hi, t)
+			elif t < 0:
+				lo = max(lo, t)
+		return QLineF(l.pointAt(lo), l.pointAt(max(lo, hi)))
+
+	def at(self, q):
+		"""where point q (in its coordinates) falls along it, as in span"""
+		l = self.line()
+		d = l.p2() - l.p1()
+		n = QPointF.dotProduct(d, d)
+		return QPointF.dotProduct(q - l.p1(), d) / n if n > 1e-12 else 0.0
+
+	def stopat(self, p):
+		"""its stops with one at scene point p, on its extension past its
+		points, replacing the one on that side; None when p is between its
+		points or it is not extended"""
+		q = self.mapFromScene(p)
+		t = self.at(q)
+		if not self.extended() or 0 <= t <= 1:
+			return None
+		on = self.line().pointAt(t)
+		return [s for s in self.stops if (self.at(s) > 1) != (t > 1)] + [on]
 
 	def clipped(self, r):
 		"""the line through its two points, between the sides of rectangle r"""
 		l = self.line()
+		span = self.span(r)
+		return l if span is None else QLineF(l.pointAt(span[0]), l.pointAt(span[1]))
+
+	def span(self, r):
+		"""where the line through its two points is inside rectangle r, as
+		(lo, hi) of l.p1() + t (l.p2() - l.p1()), l its line; None when
+		it is not, or too short"""
+		l = self.line()
 		if l.length() < 1e-6:
-			return l
-		lo, hi = -math.inf, math.inf	# where it is inside r, as l.p1() + t (l.p2() - l.p1())
+			return None
+		lo, hi = -math.inf, math.inf
 		for a, d, mn, mx in ((l.x1(), l.dx(), r.left(), r.right()), (l.y1(), l.dy(), r.top(), r.bottom())):
 			if abs(d) < 1e-9:
 				if not mn <= a <= mx:
-					return l
+					return None
 				continue
 			t1, t2 = sorted(((mn - a) / d, (mx - a) / d))
 			lo, hi = max(lo, t1), min(hi, t2)
-		if lo > hi:
-			return l
-		return QLineF(l.pointAt(lo), l.pointAt(hi))
+		return None if lo > hi else (lo, hi)
 
 	def head(self):
 		l = self.line()
@@ -432,6 +467,8 @@ class LineShape(QGraphicsLineItem):
 			d["extend"] = self.extend
 		if self.mark and self.kind == "line":
 			d["mark"] = True
+		if self.stops and self.kind == "line":
+			d["stops"] = [pt(self.mapToScene(q)) for q in self.stops]
 		return d
 
 	def setend(self, p):
@@ -894,18 +931,19 @@ class FibShape(QGraphicsItem):
 	line for each level, from the left point to right, or to the right
 	edge of the image when extend, with its level past the right end (the
 	lines end before the edge of the image so it fits), of size, or before
-	the left end when labelat is "left". The lines
+	the left end when labelat is "left"; extended, the lines stop
+	short of the edge at the x of stops, when it has one (see stopat). The lines
 	are solid, dashed or dotted (dash). The diagonal from p1 to p2 is drawn
 	only when diagonal. With from2 the lines start at the x of p2 instead
 	of the leftmost point, once drawn. While it is being drawn (live) a
 	dashed line shows where the second point is."""
 	SIZE = 14
 	STYLE = "normal"	# its levels' style (TEXTSTYLES) when kept without one
-	PROPS = ("dash", "size", "style", "labelat")
+	PROPS = ("dash", "size", "style", "labelat", "stops")
 	LOOK = ("width", "dash", "color", "size", "labelat", "style")	# what its form and its sets keep of its look, after its levels
 
 	def __init__(self, p1, p2, levels, color, width, right=None, extend=False, diagonal=False, dash="solid",
-			size=SIZE, from2=False, labelat="right", style=STYLE):
+			size=SIZE, from2=False, labelat="right", style=STYLE, stops=()):
 		super().__init__()
 		self.kind = "fib"
 		self.p1, self.p2 = QPointF(p1), QPointF(p2)
@@ -918,6 +956,7 @@ class FibShape(QGraphicsItem):
 		self.from2 = from2
 		self.dash, self.size, self.style = dash, size, style
 		self.labelat = "left" if labelat == "left" else "right"
+		self.stops = [QPointF(q) for q in stops]	# in its coordinates
 		self.live = False
 		self.edit = None	# called with it on a double click, to change its levels
 		self.setFlags(FLAGS)
@@ -991,8 +1030,18 @@ class FibShape(QGraphicsItem):
 			edge = self.mapFromScene(QPointF(self.scene().sceneRect().right(), 0)).x()
 			if self.labelat == "right":
 				edge -= self.labelwidth()
+			if self.extend and self.stops:
+				edge = min(edge, self.stops[0].x())
 			right = edge if self.extend else min(right, edge)
 		return left, max(right, left + 1)
+
+	def stopat(self, p):
+		"""its stops with the one at scene point p, past its points; None
+		when p is not or it is not extended"""
+		q = self.mapFromScene(p)
+		if not self.extend or q.x() <= max(self.p1.x(), self.p2.x()):
+			return None
+		return [QPointF(q.x(), self.p2.y())]
 
 	def labelrect(self, left, right, y, h):
 		"""where the level of the line at y goes: past its right end, or
@@ -1071,6 +1120,8 @@ class FibShape(QGraphicsItem):
 			d["style"] = self.style
 		if self.labelat != "right":
 			d["labelat"] = self.labelat
+		if self.stops:
+			d["stops"] = [pt(self.mapToScene(q)) for q in self.stops]
 		return d
 
 	def small(self):
@@ -1593,6 +1644,10 @@ def selpen(painter):
 def pt(p):
 	return [round(p.x(), 1), round(p.y(), 1)]
 
+def stopsof(d):
+	"""the points where shape d, as saved, stops extending (see LineShape)"""
+	return [QPointF(float(q[0]), float(q[1])) for q in d.get("stops", [])]
+
 def rct(r):
 	return [round(r.x(), 1), round(r.y(), 1), round(r.width(), 1), round(r.height(), 1)]
 
@@ -1607,7 +1662,7 @@ def fromdict(d):
 			"size": float(d.get("size", LABELSIZE)), "style": str(d.get("style", LABELSTYLE))}
 		if k in ("line", "arrow"):
 			return LineShape(QPointF(*d["p1"]), QPointF(*d["p2"]), color, float(d.get("width", 3)), k == "arrow",
-				dash, **label, extend=d.get("extend"), mark=bool(d.get("mark")))
+				dash, **label, extend=d.get("extend"), mark=bool(d.get("mark")), stops=stopsof(d))
 		if k == "circle":
 			return CircleShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), dash, **label)
 		if k == "rect":
@@ -1621,7 +1676,7 @@ def fromdict(d):
 			return FibShape(QPointF(*d["p1"]), QPointF(*d["p2"]), [float(l) for l in d["levels"]], color,
 				float(d.get("width", 1)), float(d["right"]), bool(d.get("extend")), bool(d.get("diagonal")),
 				dash, float(d.get("size", FibShape.SIZE)), bool(d.get("from2")), str(d.get("labelat", "right")),
-				str(d.get("style", FibShape.STYLE)))
+				str(d.get("style", FibShape.STYLE)), stopsof(d))
 		if k == "trade":
 			pts = [QPointF(*p) for p in d["points"]]
 			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None

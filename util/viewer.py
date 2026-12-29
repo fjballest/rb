@@ -499,6 +499,24 @@ class ImageView(QGraphicsView):
 			self.undo.push(PropsCmd(it, before, after))
 		self.drawchanged.emit()
 
+	def endmenu(self, m, it, p):
+		"""add to menu m what ends the extension of drawing it at scene
+		point p, or takes it to the edges again; whether it added any"""
+		stops = it.stopat(p) if hasattr(it, "stopat") else None
+		if stops is not None:
+			m.addAction("End Extension Here").triggered.connect(lambda: self.setstops(it, stops, "End extension"))
+		if getattr(it, "stops", None):
+			m.addAction("Extend Fully Again").triggered.connect(lambda: self.setstops(it, [], "Extend fully"))
+		return stops is not None or bool(getattr(it, "stops", None))
+
+	def setstops(self, it, stops, text):
+		"""the points where extended drawing it stops, in its coordinates"""
+		before = {"stops": list(it.stops)}
+		cmd = PropsCmd(it, before, {"stops": list(stops)})
+		cmd.setText(text)
+		self.undo.push(cmd)
+		self.drawchanged.emit()
+
 	def setselprops(self, d, text):
 		"""set d on the drawings selected that have those properties, in one undo step"""
 		sel = [it for it in self.scene().selectedItems() if set(d) <= set(getattr(it, "PROPS", ()))]
@@ -1926,9 +1944,9 @@ class ImageView(QGraphicsView):
 
 	def contextMenuEvent(self, ev):
 		"""the right button on a drawing: a menu with what it is (infofn),
-		the configurations of its kind (the fib levels, the looks saved),
-		to change it, and the other ones of its kind selected, to the one
-		picked"""
+		where an extended one stops (see endmenu), the configurations of
+		its kind (the fib levels, the looks saved), to change it, and the
+		other ones of its kind selected, to the one picked"""
 		if self.nomenu:
 			self.nomenu = False
 			return
@@ -1950,6 +1968,8 @@ class ImageView(QGraphicsView):
 			else:
 				m.addAction(line).setEnabled(False)	# what it is, not something to pick
 		if info:
+			m.addSeparator()
+		if self.endmenu(m, it, self.mapToScene(ev.pos())):
 			m.addSeparator()
 		self.presetmenu(m, it.kind, items)
 		if self.menufn is not None:
@@ -2354,6 +2374,8 @@ def mapdrawing(data, side, split, base, a, b):
 		elif "p1" in d and "p2" in d:	# lines, arrows, fibs
 			if onside(d["p1"][0]):
 				d["p1"], d["p2"] = mp(d["p1"]), mp(d["p2"])
+				if d.get("stops"):
+					d["stops"] = [mp(p) for p in d["stops"]]
 		elif "pos" in d:	# texts
 			if onside(d["pos"][0]):
 				d["pos"] = mp(d["pos"])
@@ -2374,8 +2396,9 @@ def movedrawing(data, dx, dy):
 		for k in ("p1", "p2", "pos"):
 			if k in d:
 				d[k] = mp(d[k])
-		if d.get("points"):
-			d["points"] = [mp(p) for p in d["points"]]
+		for k in ("points", "stops"):
+			if d.get(k):
+				d[k] = [mp(p) for p in d[k]]
 		out.append(d)
 	return dict(data, shapes=out)
 
