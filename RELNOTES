@@ -1,3 +1,8 @@
+	- Settings ▸ Open Recent: roadbooks whose folder names match a list of
+	  patterns (*back*, *tmp*, ...; commas between them, case ignored) are
+	  left out of Open Recent and the toolbar. By default backups, temporary
+	  ones and copies saved before a big change (*before*, *.BCK, *.dump,
+	  names with a date), as in /u/trade. Shared util/upath.py.
 	- A drawing selected is outlined in its own color (util, shared with
 	  DayJournal).
 	- DayJournal's images say what they show (symbol, day, time

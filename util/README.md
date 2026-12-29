@@ -29,7 +29,7 @@ byte for byte. The apps import them as the package `util`
 | File | What |
 |------|------|
 | `appconf.py` | where settings and data live: plain text files in `~/lib` |
-| `upath.py` | how paths are shown (`/u/...`), compared and listed once |
+| `upath.py` | how paths are shown (`/u/...`), compared and listed once; recent folders ignored by name |
 | `applink.py` | how the two apps talk: one line per request on a local socket |
 | `ocr.py` | OCR with easyocr, run in a process of its own |
 | `ocrworker.py` | starts that process (the app with `--ocr`) and reads its answers |

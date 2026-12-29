@@ -2,8 +2,11 @@
 # How paths are shown: /u/... rather than $HOME/u/... when both are the
 # same place (a symbolic link), so they are shorter; and places compared
 # with symbolic links resolved. Every path shown to the user goes through
-# showpath. The same file is in RoadBook and DayJournal.
+# showpath. Folders whose names match the patterns of a setting are left
+# out of the Open Recent lists (isignored). The same file is in RoadBook
+# and DayJournal.
 #
+import fnmatch
 import os
 
 def showpath(p):
@@ -38,3 +41,19 @@ def uniqpaths(paths):
 			seen.add(k)
 			out.append(p)
 	return out
+
+# names of folders left out of Open Recent unless set otherwise: backups,
+# temporary ones and copies kept before a big change (as DayJournalNQ.backup,
+# rb.BCK, rb-before-recovery-261217, DayJournalNQ.candles-2026-12-18)
+IGNOREDEFAULT = ("*back*, *bak*, *bck*, *tmp*, *temp*, *before*, *dump*, *copy*, *.old, *-old, "
+	"*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*")
+
+def ignorepatterns(text):
+	"""the patterns of text, separated by commas (empty ones dropped)"""
+	return [t.strip() for t in (text or "").split(",") if t.strip()]
+
+def isignored(p, patterns):
+	"""whether the name of folder p matches one of the shell patterns
+	(* ? [...]), case ignored"""
+	name = os.path.basename(os.path.normpath(p)).casefold()
+	return any(fnmatch.fnmatchcase(name, t.casefold()) for t in patterns)

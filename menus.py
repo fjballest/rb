@@ -17,7 +17,7 @@ from util.winlayout import windowmenu
 from version import VERSION
 from util import keyhelp, look
 from util.helpwin import addtopics, showguide
-from util.upath import uniqpaths
+from util.upath import IGNOREDEFAULT, ignorepatterns, isignored, uniqpaths
 
 RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button
@@ -34,9 +34,21 @@ def trashdropped():
 	into the roadbook (File ▸ Move Dropped Captures to Trash)"""
 	return setting("trashdropped", "true") != "false"
 
+RECENTIGNORE = "recentignore"	# the setting with the names Open Recent leaves out
+
+def recentignore():
+	"""the patterns of the roadbook names Open Recent leaves out (Settings ▸ Open Recent)"""
+	return ignorepatterns(setting(RECENTIGNORE, IGNOREDEFAULT))
+
 def recentrbs():
 	"""recently used roadbook directories, newest first, each once"""
 	return uniqpaths(p for p in prefs.load("recent").values() if p)
+
+def shownrbs():
+	"""the recent roadbooks Open Recent offers: those whose names Settings ▸
+	Open Recent hides left out"""
+	ignore = recentignore()
+	return [p for p in recentrbs() if not isignored(p, ignore)]
 
 def addrecent(path):
 	l = uniqpaths([path] + recentrbs())
@@ -315,7 +327,9 @@ class MainMenus:
 
 	def candidates(self):
 		"""roadbooks to offer: recent ones first, then those found on disk"""
-		return uniqpaths([p for p in recentrbs() if RoadBook.isRoadBook(p)] + list(self.located))
+		ignore = recentignore()
+		paths = uniqpaths([p for p in recentrbs() if RoadBook.isRoadBook(p)] + list(self.located))
+		return [p for p in paths if not isignored(p, ignore)]
 
 	def updaterecent(self):
 		"""a button for each of the most recent roadbooks, the open one checked"""
@@ -341,7 +355,7 @@ class MainMenus:
 	def fillrecent(self):
 		m = self.recent
 		m.clear()
-		paths = recentrbs()
+		paths = shownrbs()
 		for p in paths:
 			a = m.addAction(f"{rbname(p, paths)}    {os.path.dirname(p)}")
 			a.setEnabled(RoadBook.isRoadBook(p))

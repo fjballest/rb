@@ -539,6 +539,7 @@ class DataWindow(QMainWindow):
 
 	def settingschanged(self):
 		self.menus.mktypes()	# the trade types may have changed
+		self.menus.updaterecent()	# and the names Open Recent hides
 		self.refreshfilter()
 		self.quicktext.check()
 		self.tradestbl.refresh()

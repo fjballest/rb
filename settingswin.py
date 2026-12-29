@@ -1,16 +1,19 @@
 #
 # The settings dialog: the account of the roadbook (it was a tab of the
-# main window), the trade types and the saved filters (both kept as
-# name = value lines in sections of ~/lib/roadbook, see prefs.py).
+# main window), the trade types, the saved filters and the names Open
+# Recent hides (all kept as name = value lines in sections of
+# ~/lib/roadbook, see prefs.py).
 #
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-	QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+	QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
 	QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget
 )
 
+import menus
 import query
 from tradeform import mkindouble, nborzero
+from util.upath import IGNOREDEFAULT
 
 class AccountEdit(QWidget):
 	def __init__(self, dwin):
@@ -64,6 +67,34 @@ class AccountEdit(QWidget):
 		self.neutbox.setText(f"{rb.account.neutral}")
 		self.fixedbox.setChecked(rb.account.fixed if rb else True)
 		self.cpbox.setChecked(rb.account.copygraphs if rb else True)
+
+class RecentEdit(QWidget):
+	"""the patterns of the roadbook names Open Recent leaves out"""
+	def __init__(self):
+		super().__init__()
+		lay = QVBoxLayout(self)
+		lbl = QLabel("Roadbooks whose folder name matches one of these patterns, separated by commas, "
+			"are left out of Open Recent and the toolbar: * is any text, ? one character, [0-9] a digit; "
+			"case is ignored. Empty, none is.")
+		lbl.setWordWrap(True)
+		lay.addWidget(lbl)
+		self.edit = QLineEdit()
+		lay.addWidget(self.edit)
+		row = QHBoxLayout()
+		reset = QPushButton("Default Names")
+		reset.setAutoDefault(False)
+		reset.setToolTip("hide backups, temporary roadbooks and copies saved before a change")
+		reset.clicked.connect(lambda: self.edit.setText(IGNOREDEFAULT))
+		row.addWidget(reset)
+		row.addStretch()
+		lay.addLayout(row)
+		lay.addStretch()
+
+	def refresh(self):
+		self.edit.setText(", ".join(menus.recentignore()))
+
+	def text(self):
+		return self.edit.text().strip()
 
 class PairsEdit(QWidget):
 	"""a table of name = value pairs, with buttons to add and remove rows.
@@ -157,6 +188,8 @@ class SettingsDialog(QDialog):
 		self.filters = PairsEdit(["Name", "Filter"], "The filters saved in the filter window. "
 			"Use one with @name in any filter.", checkfilters)
 		tabs.addTab(self.filters, "Saved Filters")
+		self.recent = RecentEdit()
+		tabs.addTab(self.recent, "Open Recent")
 		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Close)
 		bb.accepted.connect(self.save)
 		bb.rejected.connect(self.reject)
@@ -167,6 +200,7 @@ class SettingsDialog(QDialog):
 
 	def refresh(self):
 		self.account.refresh()
+		self.recent.refresh()
 		self.types.setpairs(query.tradetypes())
 		self.filters.setpairs(query.savedfilters())
 
@@ -182,5 +216,7 @@ class SettingsDialog(QDialog):
 			query.savetradetypes(types)
 		if filters != query.savedfilters():
 			query.savefilters(filters)
+		if self.recent.text() != ", ".join(menus.recentignore()):
+			menus.setsetting(menus.RECENTIGNORE, self.recent.text())
 		self.changed.emit()
 		self.accept()

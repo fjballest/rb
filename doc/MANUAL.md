@@ -520,7 +520,7 @@ empty. Something that is in use cannot be deleted; RoadBook tells you so.
 
 ## Settings
 
-**File ▸ Settings** (⌘,; also Preferences in the application menu on macOS) has three tabs:
+**File ▸ Settings** (⌘,; also Preferences in the application menu on macOS) has four tabs:
 
 - **Account**, kept in the roadbook:
   - **Account**: the account size, used for the return percentage.
@@ -534,9 +534,18 @@ empty. Something that is in use cannot be deleted; RoadBook tells you so.
   removed keep their letter. The name, one word, is also a tag in filters.
 - **Saved Filters**: the filters saved in the filter window, by name, to
   rename, edit or remove them.
+- **Open Recent**: the patterns of the roadbook folder names left out of
+  Open Recent and of the toolbar's roadbook buttons, separated by commas:
+  `*` is any text, `?` one character, `[0-9]` a digit, case ignored; empty,
+  none is. By default backups, temporary roadbooks and copies saved before
+  a big change: `*back*, *bak*, *bck*, *tmp*, *temp*, *before*, *dump*, *copy*, *.old, *-old`
+  and dates like `2026-12-18` in the name.
+  **Default Names** puts them back. The roadbooks are still kept as recent
+  ones, so they show again when the patterns change.
 
-**Save** keeps the trade types and saved filters, after checking them, in
-the `[tradetypes]` and `[filters]` sections of `~/lib/roadbook`, a plain
+**Save** keeps the trade types and saved filters, after checking them, and
+the names Open Recent hides, in the `[tradetypes]`, `[filters]` and
+`[settings]` sections of `~/lib/roadbook`, a plain
 text file of `name = value` lines that can also be edited by hand.
 
 ## Find and replace

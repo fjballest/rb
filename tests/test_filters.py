@@ -342,5 +342,32 @@ for u in StatUnit:
 	sw.setunit(u)
 check(True, "every unit makes its statistics")
 
+# Open Recent and the toolbar leave out the roadbooks whose names match the patterns set
+import menus
+from PySide6.QtWidgets import QPushButton
+from settingswin import SettingsDialog
+from util.upath import IGNOREDEFAULT
+others = [os.path.join(D, n) for n in ("rb.BCK", "rb-before-recovery-261217", "rbtmp", "rb.dump")]
+menus.saverecent([R] + others)
+def shown():
+	dw.menus.fillrecent()
+	return [a.text().split()[0] for a in dw.menus.recent.actions() if a.text()][:-1]
+check(shown() == [os.path.basename(R)] and dw.menus.candidates()[:1] == [R],
+	"backups, temporary roadbooks and copies saved before a change hidden by default")
+sd = SettingsDialog(dw)
+sd.changed.connect(dw.settingschanged)
+sd.refresh()
+check(sd.recent.text() == IGNOREDEFAULT, "the names hidden, in the settings")
+sd.recent.edit.setText("*.bck, *tmp")
+sd.save()
+check(menus.recentignore() == ["*.bck", "*tmp"] and shown() == [os.path.basename(R), "rb-before-recovery-261217", "rb.dump"],
+	"the names hidden set, case ignored")
+sd.recent.edit.setText("")
+sd.save()
+check(menus.recentignore() == [] and len(shown()) == 5, "empty, none hidden")
+[b for b in sd.recent.findChildren(QPushButton) if b.text() == "Default Names"][0].click()
+sd.save()
+check(sd.recent.text() == IGNOREDEFAULT and len(shown()) == 1, "Default Names hides them again")
+
 print("ALL OK" if ok else "FAILED", flush=True)
 os._exit(0 if ok else 1)	# as the app ends: PySide's clean up at exit can hang
