@@ -449,7 +449,7 @@ class LineShape(QGraphicsLineItem):
 			painter.setPen(QColor("white"))
 			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, tag[1])
 		if self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 			painter.drawPath(self.shape())
 
@@ -575,7 +575,7 @@ class CircleShape(QGraphicsEllipseItem):
 		if lr is not None:
 			painter.restore()
 		if self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.drawRect(self.rect())
 
 	def mouseDoubleClickEvent(self, ev):
@@ -778,7 +778,7 @@ class RectShape(QGraphicsRectItem):
 			# a label wider than the rectangle goes out of it, by the side it's aligned to
 			painter.drawText(self.labelrect(), al | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip, self.label)
 		if self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.drawRect(r.adjusted(-3, -3, 3, 3))
 
 	def mouseDoubleClickEvent(self, ev):
@@ -885,7 +885,7 @@ class PencilShape(QGraphicsPathItem):
 		painter.setBrush(Qt.BrushStyle.NoBrush)
 		painter.drawPath(self.path())
 		if self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.drawRect(self.path().boundingRect())
 
 	def setend(self, p):
@@ -1129,7 +1129,7 @@ class FibShape(QGraphicsItem):
 			painter.drawText(self.labelrect(left, right, y, h),
 				side | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextDontClip, self.leveltext(l))
 		if self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 			painter.drawRect(self.boundingRect())
 
@@ -1255,7 +1255,7 @@ class TextShape(QGraphicsTextItem):
 			painter.drawRoundedRect(r.adjusted(-2, -2, 2, 2), EDITROUND, EDITROUND)
 			painter.fillRect(self.caretrect(), QColor(self.color))
 		elif self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 			painter.drawRect(r.adjusted(-2, -2, 2, 2))
 
@@ -1604,7 +1604,7 @@ class TradeShape(QGraphicsItem):
 			painter.setPen(QColor("white"))
 			painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 		if self.isSelected():
-			selpen(painter)
+			selpen(painter, getattr(self, "color", None))
 			painter.drawRect(self.shape().boundingRect())
 
 	def todict(self):
@@ -1669,8 +1669,9 @@ def reshaped(r, i, q, straight=False):
 			q.setX(c.x())
 	return QRectF(corners(r)[(i + 2) % 4], q).normalized()
 
-def selpen(painter):
-	p = QPen(QColor(look.ACCENT), 0, Qt.PenStyle.DashLine)
+def selpen(painter, color=None):
+	"""the dashed pen of the outline of a shape selected: in its color"""
+	p = QPen(QColor(color or look.ACCENT), 0, Qt.PenStyle.DashLine)
 	painter.setPen(p)
 
 def pt(p):

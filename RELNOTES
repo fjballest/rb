@@ -1,3 +1,5 @@
+	- A drawing selected is outlined in its own color (util, shared with
+	  DayJournal).
 	- DayJournal's images say what they show (symbol, day, time
 	  frame, trades, time marks) inside the PNG: RoadBook takes the
 	  trade from there, exactly. A plain DayJournal screenshot gives
