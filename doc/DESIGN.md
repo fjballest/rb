@@ -544,7 +544,7 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
 `drawing.py` and `drawbar.py` the same in both:
 
 - `drawing.py` has the shapes (`LineShape` for lines and arrows,
-  `PencilShape`, `CircleShape`, `RectShape`, `TextShape`, `FibShape`), the fib level sets (`FIBSETS`), their JSON form (`todict`,
+  `PencilShape`, `CircleShape`, `RectShape`, `ImageShape` (a picture pasted, kept as its PNG), `TextShape`, `FibShape`), the fib level sets (`FIBSETS`), their JSON form (`todict`,
   `fromdict`) and the undo commands (`AddCmd`, `DeleteCmd`, `MoveCmd`,
   `GeomCmd`, `TextCmd`, `StyleCmd`), run by `History`, the undo of each
   image for as long as the app runs (showing another one and back keeps

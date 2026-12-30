@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from util import look
 from util.drawing import (
-	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, EXTENDS, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, LevelsCmd, LineShape, MoveCmd, PencilShape,
+	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, EXTENDS, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, ImageShape, LevelsCmd, LineShape, MoveCmd, PencilShape,
 	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict,
 	haslook
 )
@@ -32,6 +32,7 @@ DCLICKZOOM = 2.0
 DRAWMIME = "application/x-drawings"	# drawings copied, as saved (see drawingdata)
 HANDLE = 7	# the size of the handles of a drawing selected, in pixels
 TEXTHOLDMS = 500	# the button held this long on a text box selected writes in it
+PASTEPART = 0.4	# of the view, the width and height an image pasted takes at most
 GRAB = 16	# how near a point of a drawing (or a level of a position) a drag takes it, in pixels
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
@@ -193,6 +194,7 @@ class ImageView(QGraphicsView):
 		# None: fn(ok) -> [undo commands], made part of the change
 		self.formfn = None
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
+		self.renderfn = None	# an app's: (img) -> image img of renderimage with what it shows over the view added
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
 		# chart's (see setsnap), finds one
@@ -319,6 +321,8 @@ class ImageView(QGraphicsView):
 		if isinstance(it, TextShape):
 			it.edited = self.textedited
 			it.edit = self.editshape
+		elif isinstance(it, ImageShape):	# no form: it is moved and stretched
+			pass
 		elif isinstance(it, (RectShape, LineShape, CircleShape)):
 			it.edit = self.editshape
 			if isinstance(it, LineShape):
@@ -1051,7 +1055,7 @@ class ImageView(QGraphicsView):
 		p.end()
 		for it in sel:
 			it.setSelected(True)
-		return img
+		return self.renderfn(img) if self.renderfn is not None else img
 
 	def copyimage(self):
 		"""put the image, with its drawings, on the clipboard, to paste it
@@ -2129,12 +2133,34 @@ class ImageView(QGraphicsView):
 			return []
 		return [d for d in shapes if isinstance(d, dict)]
 
+	def clipimage(self):
+		"""the image on the clipboard (a screenshot copied, say), or None;
+		not files copied, whose icon comes with them"""
+		md = QApplication.clipboard().mimeData()
+		if md is None or not md.hasImage() or md.hasUrls() or md.hasFormat(DRAWMIME):
+			return None
+		img = QApplication.clipboard().image()
+		return None if img.isNull() else img
+
+	def pasteimage(self, img):
+		"""a drawing of image img, PASTEPART of the view at most, as large
+		as it is shown at the zoom (see pastedrawings)"""
+		vr = self.mapToScene(self.viewport().rect()).boundingRect()
+		k = self.transform().m11() or 1
+		w, h = img.width() / k, img.height() / k
+		fit = min(1.0, PASTEPART * vr.width() / max(w, 1), PASTEPART * vr.height() / max(h, 1))
+		return ImageShape(QRectF(0, 0, w * fit, h * fit), img)
+
 	def pastedrawings(self, at=None):
-		"""add the drawings on the clipboard, centered at scene point at (the
-		mouse, when it is on the image), selected; whether there were any"""
+		"""add the drawings on the clipboard (or an image there, see
+		clipimage), centered at scene point at (the mouse, when it is on
+		the image), selected; whether there were any"""
 		if self.pixitem is None:
 			return False
 		items = [it for it in map(fromdict, self.clipdrawings()) if it is not None]
+		img = self.clipimage() if not items else None
+		if img is not None:
+			items = [self.pasteimage(img)]
 		if not items:
 			return False
 		if self.hidden:
@@ -2146,7 +2172,8 @@ class ImageView(QGraphicsView):
 			v = self.viewport().mapFromGlobal(QCursor.pos())
 			at = self.mapToScene(v) if self.viewport().rect().contains(v) else None
 		if at is None or not self.sceneRect().contains(at):
-			at = box.center() + QPointF(20, 20)	# next to where it was
+			at = (self.mapToScene(self.viewport().rect().center()) if img is not None	# an image: in the middle
+				else box.center() + QPointF(20, 20))	# next to where it was
 		off = at - box.center()
 		self.scene().clearSelection()
 		self.undo.beginMacro("Paste")
@@ -2192,7 +2219,7 @@ class ImageView(QGraphicsView):
 			c = self.clipkey(ev)
 			if not (isinstance(f, TextShape) and f.editing()) and (
 					(c == "copy" and any(it.isSelected() for it in self.shapes()))
-					or (c == "paste" and self.pixitem is not None and self.clipdrawings())):
+					or (c == "paste" and self.pixitem is not None and (self.clipdrawings() or self.clipimage() is not None))):
 				ev.accept()
 				return True
 		return super().event(ev)

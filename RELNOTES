@@ -1,3 +1,7 @@
+	- Paste (⌘V) of a picture on the clipboard (a screenshot, an image
+	  copied elsewhere) on an image or chart: a drawing of it, moved
+	  and stretched by its corners and sides as a rectangle, kept in the
+	  drawings as its PNG (util/drawing.py ImageShape, shared).
 	- Help ▸ Tutorials: interactive lessons on the real window (Getting
 	  started, Adding a trade, Finding trades, The calendar, The
 	  graphics window, Statistics, Setups, features and instruments, and

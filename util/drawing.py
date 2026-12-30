@@ -4,13 +4,14 @@
 # image coordinates, with the undo commands that change them and their
 # JSON form, kept in a file next to the image (see Journal.drawpath)
 #
+import base64
 import json
 import math
 import os
 
-from PySide6.QtCore import QLineF, QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QLineF, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
-	QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QRegion, QUndoCommand,
+	QBrush, QColor, QFont, QFontMetricsF, QImage, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QRegion, QUndoCommand,
 	QUndoStack
 )
 from PySide6.QtWidgets import (
@@ -22,7 +23,7 @@ from util import look
 
 DRAWVERSION = 1
 DRAWEXT = ".drw"	# the files the drawings of an image are kept in, next to it
-KINDS = ("line", "arrow", "circle", "rect", "text", "pencil", "fib", "trade")
+KINDS = ("line", "arrow", "circle", "rect", "text", "pencil", "fib", "trade", "image")
 FLAGS = (QGraphicsItem.GraphicsItemFlag.ItemIsSelectable | QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
 ZDRAW = 10
 
@@ -833,6 +834,54 @@ class RectShape(QGraphicsRectItem):
 		put; straight moves it only across or only up and down, as the mouse
 		goes most. Handles 4 to 7 move just the left, right, top or bottom side."""
 		self.setgeom(reshaped(start, i, self.mapFromScene(p), straight))
+
+def pngtext(img):
+	"""image img (a QImage) as the text of a PNG (base64), to keep in a drawing"""
+	buf = QBuffer()
+	buf.open(QIODevice.OpenModeFlag.WriteOnly)
+	img.save(buf, "PNG")
+	return base64.b64encode(bytes(buf.data())).decode("ascii")
+
+def pngimage(text):
+	"""the QImage of the text of a PNG made by pngtext (null if it isn't one)"""
+	img = QImage()
+	img.loadFromData(QByteArray(base64.b64decode(text)), "PNG")
+	return img
+
+class ImageShape(RectShape):
+	"""an image pasted on the picture, in rectangle rect: moved and
+	stretched by its corners and sides as a rectangle is; kept in the
+	drawing as the text of its PNG (see pngtext), so it goes wherever
+	the drawing goes"""
+	PROPS = ()
+
+	def __init__(self, rect, img):
+		super().__init__(rect, "#000000", 0)
+		self.kind = "image"
+		self.img = img
+
+	def boundingRect(self):
+		return self.rect().adjusted(-4, -4, 4, 4)
+
+	def shape(self):
+		path = QPainterPath()
+		path.addRect(self.rect())
+		return path
+
+	def intoroom(self, x):
+		return False
+
+	@inplot
+	def paint(self, painter, option, widget=None):
+		painter.setRenderHint(painter.RenderHint.SmoothPixmapTransform)
+		painter.drawImage(self.rect(), self.img)
+		if self.isSelected():
+			selpen(painter, None)
+			painter.setBrush(Qt.BrushStyle.NoBrush)
+			painter.drawRect(self.rect().adjusted(-3, -3, 3, 3))
+
+	def todict(self):
+		return {"kind": "image", "rect": rct(self.mapRectToScene(self.rect())), "png": pngtext(self.img)}
 
 class PencilShape(QGraphicsPathItem):
 	"""a free hand stroke"""
@@ -1702,6 +1751,9 @@ def fromdict(d):
 			return RectShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), d.get("fill"),
 				int(d.get("alpha", 64)), bool(d.get("middle")), str(d.get("label", "")), str(d.get("align", "center")),
 				d.get("midcolor"), d.get("labelcolor"), dash, float(d.get("size", LABELSIZE)), str(d.get("style", LABELSTYLE)))
+		if k == "image":
+			img = pngimage(str(d["png"]))
+			return ImageShape(QRectF(*d["rect"]), img) if not img.isNull() else None
 		if k == "pencil":
 			pts = [QPointF(*p) for p in d["points"]]
 			return PencilShape(pts, color, float(d.get("width", 3)), dash) if pts else None
