@@ -14,7 +14,7 @@ to do, and an orange ring points at the button or the part of the window
 meant. When you have done it the step ends by itself; **Next** goes on
 without doing it, and **Back** goes back.
 
-The lessons are best followed on the **practice roadbook**: a month of
+The lessons are best followed on the **practice roadbook**: six weeks of
 made-up trades in a temporary folder, so nothing of your roadbooks
 changes. When the window is not on it, the button below opens it (Help ▸
 Tutorials has it too); the buttons of your roadbooks in the toolbar take
@@ -97,7 +97,7 @@ or in the filter window.
 ### The box of the trades
 @point quicktext
 @wait change quickfilter
-Type in the box under the trades: `#patience` (a tag), `setup:ICT2022`,
+Type in the box under the trades: `#revisar` (a tag), `setup:ICT2022`,
 `instrument:DAX`, `!type:B`. Esc empties it. A wrong expression turns
 red and its tooltip says why.
 

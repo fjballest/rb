@@ -32,6 +32,7 @@ from data import RoadBook
 from datawin import DataWindow
 import menus
 import practice
+import sample
 from util import tutor
 
 def settle(n=20):
@@ -44,9 +45,9 @@ practice.dir = os.path.join(D, practice.NAME)
 p = practice.make()
 rb = RoadBook()
 rb.load(p)
-check(len(rb.trades) > practice.DAYS, f"the practice roadbook has {len(rb.trades)} trades")
+check(len(rb.trades) > practice.WEEKS * 3, f"the practice roadbook has {len(rb.trades)} trades")
 withcharts = [t for t in rb.trades if os.path.exists(rb.graphpaths(t)[0])]
-check(len(withcharts) == practice.CHARTS, "the last ones with a chart")
+check(len(withcharts) == sample.CHARTS and withcharts == rb.trades[-sample.CHARTS:], "the last ones with a chart")
 check(len({t.type for t in rb.trades}) > 1 and any(t.euros for t in rb.trades), "of several types, with their euros")
 check(practice.make() == p, "made once")
 mine, practice.dir = practice.dir, None

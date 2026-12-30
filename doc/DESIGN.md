@@ -63,8 +63,9 @@ for personal notes and is ignored by git.
 
 The screenshots of the README and the manual are taken again, after the
 UI changes, by `QT_QPA_PLATFORM=offscreen python3 doc/mkshots.py [shot...]`
-(`doc/mkshots.py`): it makes up a sample roadbook (`sample`, `sampletrades`,
-charts drawn by `chart`), opens each window on it and grabs it; `SHOTS`
+(`doc/mkshots.py`): it makes up a sample roadbook (`mksample`, with
+`sample.make` of `sample.py`, as the tutorials' practice roadbook:
+`sampletrades`, charts drawn by `chart`), opens each window on it and grabs it; `SHOTS`
 names each one and what takes it. The capture of a trade imported is
 DayJournal's, from its own `doc/mkshots.py`.
 
@@ -126,6 +127,7 @@ downward: the data layer knows nothing about Qt widgets.
 | | `addedtrades.py` | the trades added and not yet known to be saved (`note`, `lost`, `putback`, `settle`, `drop`) |
 | | `csv_mapper.py` | generic dataclass ↔ CSV mapping with atomic writes |
 | | `newdata.py` | the CSV contents of a new roadbook |
+| | `sample.py` | a made up roadbook: the tutorials' practice roadbook (`practice.py`, Help ▸ Tutorials) and the screenshots' sample |
 
 `util/` holds the code shared with DayJournal: the same files in both
 apps, which must stay the same (`util/README.md` has the rules;
@@ -133,7 +135,8 @@ apps, which must stay the same (`util/README.md` has the rules;
 imported as the package `util`: `appconf.py` (settings in `~/lib`),
 `upath.py` (paths shown), `applink.py` (the apps talking), `ocr.py` and
 `ocrworker.py` (OCR in a process of its own), `viewer.py`, `drawing.py`,
-`drawbar.py` (drawing), `winlayout.py`, `helpwin.py`, `tvops.py` and
+`drawbar.py` (drawing), `winlayout.py`, `helpwin.py`, `tutor.py` (Help ▸
+Tutorials), `tvops.py` and
 `busy.py` (the busy cursor: `busy()` around work that holds the app,
 `Busy` for work in the background, as the OCR of the charts; the only
 code that sets the cursor).
@@ -858,7 +861,15 @@ A step done shows ✓ and goes on after `DONEWAIT`. `addmenu` makes Help
 action, attribute and check the lessons name is there, so renaming a
 button or a menu entry fails the test rather than a lesson.
 
-`practice.py` makes the practice roadbook: `RoadBook.mknew` with its examples, made up `trades` for the last `DAYS` trading days (their euros by `recomputeeuros`) and, for the last `CHARTS` of them, a chart drawn by `drawchart` at `mkgraphpath`, in `rbpractice` in the temporary directory. `menus.addrecent` leaves temporary folders out (`upath.istemp`), so it never becomes the roadbook RoadBook starts with. `practice.show` opens it in the window with `openroadbook1`, which asks first about unsaved changes.
+`practice.py` makes the practice roadbook with `sample.make`
+(`sample.py`, the sample of `doc/mkshots.py` too: `RoadBook.mknew` with
+its examples, `sampletrades` of the last `WEEKS`, their euros by
+`recomputeeuros`, charts drawn by `chart` for the last `CHARTS`,
+`drawings` on the last one), in `rbpractice` in the temporary directory.
+`menus.addrecent` leaves temporary folders out (`upath.istemp`), so it
+never becomes the roadbook RoadBook starts with. `practice.show` opens
+it in the window with `openroadbook1`, which asks first about unsaved
+changes.
 
 ## Conventions
 
