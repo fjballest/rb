@@ -1,3 +1,7 @@
+	- The screenshots of the README and the manual taken again with
+	  the new look, by doc/mkshots.py: a sample roadbook made up (trades
+	  of 2026, charts drawn for the last ones), each window opened on it
+	  and grabbed. Run it again after UI changes.
 	- Settings ▸ Open Recent: roadbooks whose folder names match a list of
 	  patterns (*back*, *tmp*, ...; commas between them, case ignored) are
 	  left out of Open Recent and the toolbar. By default backups, temporary

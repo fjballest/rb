@@ -59,6 +59,13 @@ the canonical ones in `~/bin`, the same in both repositories, and
 their own, and use only `gh api` for GitHub. A file `guide` at the top is
 for personal notes and is ignored by git.
 
+The screenshots of the README and the manual are taken again, after the
+UI changes, by `QT_QPA_PLATFORM=offscreen python3 doc/mkshots.py [shot...]`
+(`doc/mkshots.py`): it makes up a sample roadbook (`sample`, `sampletrades`,
+charts drawn by `chart`), opens each window on it and grabs it; `SHOTS`
+names each one and what takes it. The capture of a trade imported is
+DayJournal's, from its own `doc/mkshots.py`.
+
 Tests run without a display and without easyocr:
 `for t in tests/test_*.py; do QT_QPA_PLATFORM=offscreen python3 $t; done`
 (each prints ALL OK). `test_model.py` checks a roadbook on disk (new,

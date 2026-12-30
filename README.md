@@ -39,7 +39,7 @@ pyinstaller --noconfirm rb.spec
 
 Or checkout [releases](https://github.com/fjballest/rb/releases) for binaries built at github.
 
-Some screenshots:
+Some screenshots, of a sample roadbook made up by `doc/mkshots.py`:
 
 The trades, grouped by month and week, with the quick text filter
 (`fvg | ifvg`) and the features of the trade selected:
