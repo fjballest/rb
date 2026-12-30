@@ -23,8 +23,10 @@ edited through Qt table models, and written back on save.
 11. [Filters and statistics](#filters-and-statistics)
 12. [Backups](#backups)
 13. [Menus, toolbar and settings](#menus-toolbar-and-settings)
-14. [Conventions](#conventions)
-15. [Where to make common changes](#where-to-make-common-changes)
+14. [The user guide](#the-user-guide)
+15. [Tutorials](#tutorials)
+16. [Conventions](#conventions)
+17. [Where to make common changes](#where-to-make-common-changes)
 
 ## Running and building
 
@@ -820,6 +822,36 @@ Topics, an entry per section (levels 2 and 3, `guidetopics`) calling
 skipped without it), so the Help menu's search box lists the sections that
 have the words typed under Help Topics, opens one with `gotosection`, and
 Show All Help Topics opens the guide with that search.
+
+
+## Tutorials
+
+`util/tutor.py` (the same in DayJournal) runs the lessons of Help ▸
+Tutorials on the real window. The lessons are data, `doc/TUTORIAL.md`
+(`docpath` finds it as `guidepath` finds the guide, and the spec's
+`datas` bundles it): a `##` section per lesson, a `###` one per step,
+and `@` lines in a small notation read by `parse` and `directive`:
+`@do` an action (by its text) or a button, `@point` a widget (an
+attribute of the window, dotted, or `Class.attr` of another window
+shown), `@wait` a window shown or gone, or a check of the app true or
+changed, and `@practice` for a lesson meant for the practice roadbook.
+The checks are the app's, `TUTORCHECKS` in `menus.py`: small functions of the window, so
+the tutor knows nothing of the app.
+
+`Tutor` is a tool window that stays on top. `go` shows a step:
+`hint` says where its action is (`buttonof`, `menupath`, its keys),
+`waitfor` connects to its actions' `triggered` (or a button's
+`clicked`), and `poll`, every `POLL` ms, sees whether the wait is over,
+keeps the `Ring` (a frameless window the mouse goes through) on the
+widget meant, connects to a window's button once it is shown, and
+`overmodal` makes the tutor the child of a modal dialog while it is up
+(else the dialog blocks it), and its own again when the dialog hides.
+A step done shows ✓ and goes on after `DONEWAIT`. `addmenu` makes Help
+▸ Tutorials. `tests/test_tutorial.py` checks with `problems` that every
+action, attribute and check the lessons name is there, so renaming a
+button or a menu entry fails the test rather than a lesson.
+
+`practice.py` makes the practice roadbook: `RoadBook.mknew` with its examples, made up `trades` for the last `DAYS` trading days (their euros by `recomputeeuros`) and, for the last `CHARTS` of them, a chart drawn by `drawchart` at `mkgraphpath`, in `rbpractice` in the temporary directory. `menus.addrecent` leaves temporary folders out (`upath.istemp`), so it never becomes the roadbook RoadBook starts with. `practice.show` opens it in the window with `openroadbook1`, which asks first about unsaved changes.
 
 ## Conventions
 

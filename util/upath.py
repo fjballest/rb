@@ -3,11 +3,15 @@
 # same place (a symbolic link), so they are shorter; and places compared
 # with symbolic links resolved. Every path shown to the user goes through
 # showpath. Folders whose names match the patterns of a setting are left
-# out of the Open Recent lists (isignored). The same file is in RoadBook
+# out of the Open Recent lists (isignored), and so are temporary
+# folders (istemp). The same file is in RoadBook
 # and DayJournal.
 #
 import fnmatch
 import os
+import tempfile
+
+TEMPDIRS = ("/tmp", "/var/tmp", "/var/folders")	# where temporary directories are made (/var/folders: macOS)
 
 def showpath(p):
 	"""p as shown (and kept in recent lists): a full path, and /u/... rather
@@ -24,6 +28,13 @@ def showpath(p):
 		except OSError:
 			pass
 	return p
+
+def istemp(p):
+	"""whether p is in a temporary directory (a test's, a practice
+	journal's or roadbook's), never a recent one to open"""
+	real = os.path.realpath(p)
+	tmps = {os.path.realpath(t) for t in TEMPDIRS + (tempfile.gettempdir(),)}
+	return any(real == t or real.startswith(t.rstrip(os.sep) + os.sep) for t in tmps)
 
 def samepath(a, b):
 	"""whether paths a and b are the same place, symbolic links resolved"""

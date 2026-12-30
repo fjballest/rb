@@ -15,9 +15,9 @@ import prefs
 from icons import icon
 from util.winlayout import windowmenu
 from version import VERSION
-from util import keyhelp, look
+from util import keyhelp, look, tutor
 from util.helpwin import addtopics, showguide
-from util.upath import IGNOREDEFAULT, ignorepatterns, isignored, uniqpaths
+from util.upath import IGNOREDEFAULT, ignorepatterns, isignored, istemp, uniqpaths
 
 RECENTMAX = 10
 QUICKMAX = 6	# roadbooks with their own toolbar button
@@ -51,6 +51,8 @@ def shownrbs():
 	return [p for p in recentrbs() if not isignored(p, ignore)]
 
 def addrecent(path):
+	if istemp(path):	# a test's, or the practice roadbook
+		return
 	l = uniqpaths([path] + recentrbs())
 	saverecent(l[:RECENTMAX])
 
@@ -112,6 +114,30 @@ def typecolors(obj, field):
 		return None
 	c = TYPECOLORS.get(obj.type or "D", "#56606b")
 	return QColor(c), QColor("white")
+
+def selected(tbl):
+	"""the object of the row selected in table tbl, or None"""
+	rows = tbl.view.selectionModel().selectedRows()
+	return tbl.model.objat(rows[0].row()) if rows else None
+
+def graphwin(d):
+	"""the graphics window of RoadBook's window d, when shown"""
+	g = d.graphwindow
+	return g if g is not None and g.isVisible() else None
+
+# what the steps of the tutorials wait for (doc/TUTORIAL.md, @wait check)
+TUTORCHECKS = {
+	"trade": lambda d: getattr(selected(d.tradestbl), "trade", None),
+	"trades": lambda d: len(d.rb.trades) if d.rb else 0,
+	"unsaved": lambda d: d.rb is not None and d.rb.dirty,
+	"saved": lambda d: d.rb is not None and not d.rb.dirty,
+	"features": lambda d: tuple(sorted(getattr(selected(d.tradestbl), "has", None) or ())),
+	"quickfilter": lambda d: d.quicktext.text(),
+	"types": lambda d: tuple(sorted(d.hiddentypes)),
+	"graphtrade": lambda d: getattr(graphwin(d) and graphwin(d).trade, "trade", None),
+	"drawings": lambda d: len(graphwin(d).view.shapes()) if graphwin(d) else 0,
+	"filtered": lambda d: d.winfilter is not None,
+}
 
 class MainMenus:
 	"""builds the menu bar and toolbar of the DataWindow dwin.
@@ -229,6 +255,8 @@ class MainMenus:
 		guide.setShortcut(QKeySequence.StandardKey.HelpContents)
 		guide.triggered.connect(lambda: showguide("RoadBook"))
 		addtopics(h, "RoadBook")
+		import practice
+		tutor.addmenu(h, d, TUTORCHECKS, practice)
 		keyhelp.install(d, None, h)
 		h.addAction(mkaction(d, "&About RoadBook", self.about, role=QAction.MenuRole.AboutRole))
 		noroles(mb)

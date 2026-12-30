@@ -27,15 +27,19 @@ class GuideView(QTextBrowser):
 			return img if img is not None else r
 		return r
 
-def guidepath():
-	"""where MANUAL.md is: next to the program, or in its bundle"""
+def docpath(name):
+	"""where doc/name is: next to the program, or in its bundle"""
 	top = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))	# above util/
 	for base in (getattr(sys, "_MEIPASS", None), top):
 		if base:
-			p = os.path.join(base, "doc", "MANUAL.md")
+			p = os.path.join(base, "doc", name)
 			if os.path.exists(p):
 				return p
 	return None
+
+def guidepath():
+	"""where MANUAL.md is"""
+	return docpath("MANUAL.md")
 
 def sections(text):
 	"""[(level, title, body)] of the markdown text, split at its headings
