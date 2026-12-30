@@ -848,9 +848,12 @@ def pngimage(text):
 	img.loadFromData(QByteArray(base64.b64decode(text)), "PNG")
 	return img
 
+IMAGEMIN = 8	# the width an image pasted keeps at least
+
 class ImageShape(RectShape):
-	"""an image pasted on the picture, in rectangle rect: moved and
-	stretched by its corners and sides as a rectangle is; kept in the
+	"""an image pasted on the picture, in rectangle rect: moved as a
+	rectangle is, made larger or smaller by its corners keeping its
+	aspect; kept in the
 	drawing as the text of its PNG (see pngtext), so it goes wherever
 	the drawing goes"""
 	PROPS = ()
@@ -879,6 +882,22 @@ class ImageShape(RectShape):
 			selpen(painter, None)
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 			painter.drawRect(self.rect().adjusted(-3, -3, 3, 3))
+
+	# only its corners can be dragged, keeping its aspect (see handles)
+	def handles(self):
+		return [self.mapToScene(c) for c in corners(self.rect())]
+
+	def movehandle(self, i, p, start, straight=False):
+		"""move corner i (0 to 3) towards scene point p, the opposite one
+		staying put, as wide as p says and as high as its aspect wants"""
+		fixed = corners(start)[(i + 2) % 4]
+		q = self.mapFromScene(p)
+		aspect = self.img.width() / max(self.img.height(), 1)
+		w = max(abs(q.x() - fixed.x()), IMAGEMIN)
+		h = w / aspect
+		x = fixed.x() - w if q.x() < fixed.x() else fixed.x()
+		y = fixed.y() - h if q.y() < fixed.y() else fixed.y()
+		self.setgeom(QRectF(x, y, w, h))
 
 	def todict(self):
 		return {"kind": "image", "rect": rct(self.mapRectToScene(self.rect())), "png": pngtext(self.img)}

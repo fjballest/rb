@@ -690,8 +690,10 @@ A picture on the clipboard (a screenshot copied, an image copied from
 another program) is pasted the same way, with ⌘V on the image: it becomes
 a drawing of that picture under the mouse (in the middle with the mouse
 off the image), as large as it is, or less than half the view each way
-when it is larger. Drag it to move it, and its corners and sides to
-stretch it, as a rectangle; Del and **Undo** remove it. It is kept with
+when it is larger. Drag it to move it, and a corner to make it larger
+or smaller, its aspect kept; Del and **Undo** remove it. On a data chart
+its top left corner stays at the time and price where you put it, and
+it keeps its size as the chart is zoomed. It is kept with
 the drawings (the picture itself, in the drawing's file), so it goes
 wherever they go: copied, saved, in captures. Files copied in the Finder
 are not pictures to paste: ⌘V in the list still pastes them as captures.
