@@ -1,3 +1,5 @@
+	- util: ImageView.shadefn, an app's rects shaded as if behind the
+	  image (DayJournal shades a held candle on lower time frames).
 	- util: a new image ends any mode begun from a menu (picking, Scale,
 	  Crop: Router.endmode), and cancels a gesture changing drawings; a
 	  drag moving the image goes on (shared with DayJournal).

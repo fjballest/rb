@@ -192,6 +192,7 @@ class ImageView(QGraphicsView):
 		# None: fn(ok) -> [undo commands], made part of the change
 		self.formfn = None
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
+		self.shadefn = None	# an app's: () -> [QRectF], scene rects shaded as if behind the image (see SHADE)
 		self.renderfn = None	# an app's: (img) -> image img of renderimage with what it shows over the view added
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -1905,6 +1906,18 @@ class ImageView(QGraphicsView):
 			p.setX(self.crossxfn(p.x()))
 		return QPointF(p)
 
+	def drawshade(self, painter):
+		"""the app's shaded rects (see shadefn), as a shadow behind what
+		the image shows"""
+		rs = self.shadefn() if self.shadefn is not None else []
+		if not rs:
+			return
+		painter.save()
+		painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+		for r in rs:
+			painter.fillRect(r, self.SHADE)
+		painter.restore()
+
 	def setcross(self, p):
 		if p == self.cross:
 			return
@@ -1920,8 +1933,11 @@ class ImageView(QGraphicsView):
 				for r, *_ in self.moretags(q):	# and the app's
 					self.viewport().update(self.mapFromScene(r).boundingRect().adjusted(-3, -3, 3, 3))
 
+	SHADE = QColor(222, 222, 232)	# multiplied over the image: its white goes grey, its black stays
+
 	def drawForeground(self, painter, rect):
 		super().drawForeground(painter, rect)
+		self.drawshade(painter)
 		self.drawhandles(painter)
 		if self.picker is not None:
 			self.drawpicker(painter)
