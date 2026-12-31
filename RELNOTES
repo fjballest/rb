@@ -1,15 +1,20 @@
+	- The mouse on the images works in gestures, one flow of code each
+	  (util/gesture.py, shared with DayJournal, as acme reads its
+	  mouse): a press (or picking, Scale and Crop Panel) starts one, and
+	  it gets every mouse event and key of its window until it is done;
+	  shift, space and Esc while placing a point go to the drawing
+	  whatever has the focus, and a second click that comes as a double
+	  click places the point.
 	- A click at the first point of a fib (or a line, arrow, ellipse or
 	  rectangle) with the mouse moving a pixel or two before the button
 	  went up was taken as a drag to the second point when the magnet
 	  was on, as the end snapped to another candle: the next click only
 	  ended the fib's lines. It is a drag now only when the mouse goes
-	  the drag distance on the screen (ImageView.dragged).
+	  the drag distance on the screen (ImageView.isclick).
 	- releaseprj: after a release the older releases lose their downloads
 	  (notes and tags stay) and the workflow's build artifacts go but
 	  for this release's, so they no longer fill the Actions storage.
 	  -s vOLD is gone (every older release loses its downloads now).
-	- util/viewer.py takesshift: whether a shift press is for the
-	  drawings (DayJournal's multi-TF view asks it).
 	- A picture pasted keeps its aspect: only its corners resize it.
 	- Paste (⌘V) of a picture on the clipboard (a screenshot, an image
 	  copied elsewhere) on an image or chart: a drawing of it, moved

@@ -43,6 +43,11 @@ its idioms. Simplicity, clarity and generality win over cleverness.
   a function in the repo or util/ before writing a near copy.
 - Prefer data-driven code (tables, dicts of handlers) over long
   chains of special cases.
+- Read the mouse and keys as acme does: idle until a press (or a mode
+  picked from a menu) starts a gesture, written as one flow of code that
+  gets every event of its window until it is done. No layers of filters
+  each guessing at the same events with "held" flags; nothing redrawn
+  under a gesture.
 
 ## Notation
 - When a job repeats, write a tool: a little language, a table, a

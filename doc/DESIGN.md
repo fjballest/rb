@@ -577,7 +577,12 @@ Drawing is the same code as in DayJournal (pyjou); keep `viewer.py`,
 - `drawbar.DrawBar` is the toolbar: tools, color, width, undo, redo, delete,
   and the menu of fib levels (OTE, Quadrants, PO3, Custom; the custom ones
   are kept in `~/lib/drawing` (`appconf.drawsettings`), shared with DayJournal).
-- A fib is drawn in steps (`ImageView.fibstep`): the two points, by dragging
+- The mouse works in gestures (`util/gesture.py`, shared with DayJournal,
+  as acme reads its mouse): a press on the image (or picking, Scale and
+  Crop Panel) starts one, a generator that gets every mouse event and key
+  of its window until it is done (`ImageView.starters`: `drawgesture`,
+  `copygesture`, `shiftgesture`, `reshapegesture`, `selectgesture`).
+- A fib is drawn in steps (`ImageView.drawfib`, `drawstep`): the two points, by dragging
   or clicking, then a click for the right end of the lines, or a double
   click on the second point to take them to the right edge; the right
   button or Esc drops it. The custom form (`FibDialog`) has 20 rows

@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import (
 	QPushButton, QSlider, QTextEdit
 )
 
-from util import look
+from util import gesture, look
 from util.drawing import (
 	DRAWCOLOR, DRAWVERSION, DRAWWIDTH, EXTENDS, FIBSETS, AddCmd, History, CircleShape, DeleteCmd, FibShape, GeomCmd, ImageShape, LevelsCmd, LineShape, MoveCmd, PencilShape,
 	PropsCmd, RECTSETS, TEXTBG, TEXTSTYLES, TEXTSIZE, RectShape, StyleCmd, TextCmd, TextShape, TradeShape, allprops, fromdict,
@@ -99,7 +100,7 @@ class ImageView(QGraphicsView):
 		self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 		self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
 		self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-		spaceatmouse()
+		gesture.router().idlekey = spaceatmouse
 		self.pixitem = None
 		self.path = None
 		self.mode = "fit"	# "fit", "real", or "zoom" to keep the scale
@@ -109,18 +110,27 @@ class ImageView(QGraphicsView):
 		self.width = DRAWWIDTH
 		self.textsize = TEXTSIZE	# for text boxes, labels and fib levels
 		self.dash = "solid"
-		self.drawing = None		# the item being drawn
-		# lines, arrows, circles and rectangles are drawn in steps, as fibs:
-		# "drag" from the first point; "p2" when that was a click, following
-		# the mouse until a click at the second point; then "done" for a
-		# moment, unless it was a double click (which extends it)
+		# the mouse works in gestures (see gesture.py and starters): those of
+		# the app go before (prestarters) and after (poststarters) those of the
+		# drawings; pressfn(ev), the app's, sees each press first
+		self.prestarters = []
+		self.poststarters = []
+		self.pressfn = None
+		self.hoverfn = None	# the app's: hoverfn(ev) after the view's own, for a move with no gesture and no button
+		self.gestureend = None	# the app's: called when a gesture on the view is over
+		# what a gesture is changing, while it does (see keepsimage): the item
+		# being drawn, the drawing reshaped, the copy dragged, the drawings moved
+		self.drawing = None
+		self.reshaping = None
+		self.copying = None
+		self.moving = False
+		# the step of the drawing being drawn, for the hints and the tests:
+		# "drag" from the first point; "p2" when that was a click, the second
+		# following the mouse till clicked; "right" for where the lines of a
+		# fib end; "stop" and "target" of a position; "done" for a moment,
+		# unless it was a double click (which extends it)
 		self.drawstep = None
 		self.lasttool = None	# the tool of the last drawing: Tab takes it again
-		self.nomenu = False		# a right click dropped a drawing: no menu for it
-		# a fib is drawn in steps: "drag" from the first point, then "p2" when
-		# that was a click, then "right" for where the lines end
-		self.fibstep = None
-		self.drawpress = None	# the viewport point a drawing was started at (see dragged)
 		self.pricefn = None	# pricefn(y): the price at y of the image, on a data chart (for trade positions)
 		self.fiblevels = list(FIBSETS["OTE"])
 		self.fibdiagonal = False
@@ -128,21 +138,7 @@ class ImageView(QGraphicsView):
 		self.fibstyle = {}		# the width and dash of the next fibs, when their set has them
 		self.rectpreset = None	# the RECTSETS entry for the next rectangles, None for a plain one
 		self.presets = {}		# kind -> the look for the next shapes of it (see setpreset)
-		self.fibdone = QTimer(self, singleShot=True)	# a click ends it, unless it was a double click
-		self.fibdone.setInterval(QApplication.doubleClickInterval())
-		self.fibdone.timeout.connect(lambda: self.endfib(False))
-		self.shapedone = QTimer(self, singleShot=True)	# the same for the other shapes
-		self.shapedone.setInterval(QApplication.doubleClickInterval())
-		self.shapedone.timeout.connect(lambda: self.endshape(False))
-		self.viewport().setMouseTracking(True)	# fib steps follow the mouse with no button down
-		self.pressed = {}		# selected item -> its position when the mouse was pressed
-		self.reshaping = None	# (item, handle, its geometry before) while dragging a handle
-		self.spaceheld = False	# space held while placing a point: kept level or plumb (see holdspace)
-		self.copying = None		# (copy, scene point pressed, its position) while a cmd-click drags a copy
-		self.textclick = None	# (where, text box) pressed while selected: held, it is written (holdtext)
-		self.texthold = QTimer(self, singleShot=True)
-		self.texthold.setInterval(TEXTHOLDMS)
-		self.texthold.timeout.connect(self.holdtext)
+		self.viewport().setMouseTracking(True)	# the hover cursors, and the points placed follow the mouse
 		self.mouseat = None		# the viewport point of the last mouse move
 		self.scene().selectionChanged.connect(self.viewport().update)	# the handles
 		# Del deletes the drawings selected, unless delkey, set by the window,
@@ -218,7 +214,7 @@ class ImageView(QGraphicsView):
 		"""show or hide all the drawings; they are kept, and saved, either way"""
 		self.hidden = not on
 		if self.hidden:
-			self.cancelfib()
+			self.canceldrawing()
 			self.commitedit()
 			self.scene().clearSelection()
 		for it in self.shapes():
@@ -237,17 +233,10 @@ class ImageView(QGraphicsView):
 		self.scaler = None
 		self.cropper = None
 		self.picker = None
+		gesture.router().cancel(self)	# what it was doing was on the image going
 		self.commitedit()
 		self.loading = True
-		self.drawing = None
 		self.cross = None
-		self.fibstep = None
-		self.drawstep = None
-		self.fibdone.stop()
-		self.shapedone.stop()
-		self.reshaping = None
-		self.copying = None
-		self.pressed = {}
 		self.scene().clear()
 		self.pixitem = None
 		self.path = path
@@ -280,12 +269,9 @@ class ImageView(QGraphicsView):
 		"""put back the drawings of data, from canonical, for undo"""
 		if self.canon is not None and data:
 			data = self.canon[1](data)
-		self.cancelfib()
+		gesture.router().cancel(self)	# the drawings it was changing go
 		self.commitedit()
 		self.scene().clearSelection()
-		self.reshaping = None
-		self.copying = None
-		self.pressed = {}
 		for it in self.shapes():
 			self.scene().removeItem(it)
 		for d in (data or {}).get("shapes", []):
@@ -548,7 +534,7 @@ class ImageView(QGraphicsView):
 	def clearall(self):
 		"""delete every drawing of the image, as one step that can be
 		undone; those of others shown on it stay (see ownedshape)"""
-		self.cancelfib()
+		self.canceldrawing()
 		shapes = [it for it in self.shapes() if not getattr(it, "owner", None)]
 		if shapes:
 			self.undo.push(DeleteCmd(self.scene(), shapes))
@@ -668,7 +654,7 @@ class ImageView(QGraphicsView):
 
 	# ---- tools ----
 	def settool(self, tool):
-		self.cancelfib()
+		self.canceldrawing()
 		self.tool = tool
 		if tool != "select":
 			self.lasttool = tool
@@ -740,29 +726,22 @@ class ImageView(QGraphicsView):
 		self.settool("select")
 		self.lasttool = t
 
-	def cancelfib(self):
-		"""drop a drawing not finished: a fib, a trade or a shape drawn in steps"""
-		if self.drawstep is not None and self.drawing is not None:
-			self.shapedone.stop()
-			self.drawstep = None
-			self.scene().removeItem(self.drawing)
-			self.drawing = None
-			return
-		if isinstance(self.drawing, TradeShape):
-			self.scene().removeItem(self.drawing)
-			self.drawing = None
-			return
-		if isinstance(self.drawing, FibShape):
-			self.fibdone.stop()
-			self.scene().removeItem(self.drawing)
-			self.drawing = None
-			self.fibstep = None
+	def canceldrawing(self):
+		"""drop a drawing not finished"""
+		if self.drawing is not None:
+			gesture.router().cancel(self)
+
+	def keepsimage(self):
+		"""whether a gesture is changing drawings on the image (see
+		drawing, reshaping, copying, moving): the app draws the image
+		again only once it is over (gestureend), or they would go"""
+		return (self.drawing is not None or self.reshaping is not None or self.copying is not None
+			or self.moving)
 
 	def endfib(self, extend):
 		"""the fib is done: its lines end where the mouse was, or at the
 		right edge of the image when extend"""
-		self.fibdone.stop()
-		it, self.drawing, self.fibstep = self.drawing, None, None
+		it, self.drawing = self.drawing, None
 		if not isinstance(it, FibShape):
 			return
 		it.setlive(False)
@@ -775,8 +754,7 @@ class ImageView(QGraphicsView):
 		"""a line, arrow, circle or rectangle is done; extend (a double click
 		on its second point) takes a line across the image, an arrow on to the
 		edge, and a rectangle to the right edge"""
-		self.shapedone.stop()
-		it, self.drawing, self.drawstep = self.drawing, None, None
+		it, self.drawing = self.drawing, None
 		if it is None:
 			return
 		if it.small():
@@ -796,16 +774,6 @@ class ImageView(QGraphicsView):
 			it.setgeom(r.normalized())
 		self.pushadd(it)
 		self.drawn()
-
-	def fibpress(self, p):
-		"""a click while drawing a fib, at p"""
-		it = self.drawing
-		if self.fibstep == "p2":
-			it.setend(p)
-			self.fibstep = "right"
-		elif self.fibstep == "right" and not self.fibdone.isActive():
-			it.setright(p.x())
-			self.fibdone.start()	# done, unless this is the first click of a double one
 
 	def deleteselected(self):
 		sel = self.scene().selectedItems()
@@ -829,161 +797,397 @@ class ImageView(QGraphicsView):
 		elif after != before:
 			self.undo.push(TextCmd(item, before, after))
 
-	# ---- mouse ----
-	def mousePressEvent(self, ev):
-		if self.picker is not None:
-			self.pickpress(ev)
+	# ---- the mouse: gestures (see gesture.py) ----
+	def starters(self):
+		"""the gestures a press on the image may start, tried in order: the
+		app's first ones (prestarters), those of the drawings, the app's
+		last ones (poststarters), then the select tool's own"""
+		return (self.prestarters + [self.writeclick, self.drawgesture, self.copygesture, self.shiftgesture,
+			self.reshapegesture] + self.poststarters + [self.selectgesture])
+
+	def ingesture(self):
+		"""whether a gesture on this view is going on"""
+		return gesture.router().active(self)
+
+	def scenept(self, at):
+		"""the point of the image at viewport point at, inside it"""
+		return self.clamp(self.mapToScene(at))
+
+	def isclick(self, press, at):
+		"""whether the mouse pressed at viewport point press and let go at
+		at made a click there, not a drag: it went less than the drag
+		distance, in pixels of the screen. Not the size of the drawing,
+		which the magnet makes big for a wobble of a pixel, and a zoom for
+		any small move"""
+		return (at - press).manhattanLength() < QApplication.startDragDistance()
+
+	def dropped(self, ev):
+		"""ev drops what is being drawn: the right button, or Esc (which
+		takes the select tool too)"""
+		if gesture.iskey(ev, Qt.Key.Key_Escape):
+			self.settool("select")
+			self.scene().clearSelection()
+			return True
+		return gesture.ispress(ev, Qt.MouseButton.RightButton)
+
+	def holdon(self, ev):
+		"""a gesture taking the click of press ev and nothing else: the
+		moves and the release of it"""
+		while not gesture.letgo(ev):
+			ev = yield
+
+	def writeclick(self, ev):
+		"""a click while a text box is written: in it (even on another
+		drawing), the caret goes there; elsewhere the writing ends and the
+		click does as always"""
+		t = self.writing()
+		if t is None or not gesture.isfirst(ev):
+			return False
+		q = self.mapToScene(gesture.at(ev))
+		if not t.sceneBoundingRect().contains(q):
+			t.endedit()
+			return False
+		t.movecaret(t.mapFromScene(q))
+		yield from self.holdon(ev)
+
+	def drawgesture(self, ev):
+		"""a press with a drawing tool: draws it, as the tool does (see
+		drawtwo, drawfib, drawtrade, drawpencil); text puts a box to write in"""
+		if self.tool == "select" or self.pixitem is None or ev.type() != QEvent.Type.MouseButtonPress:
+			return False
+		if ev.button() != Qt.MouseButton.LeftButton:
+			return False
+		p = self.mapToScene(gesture.at(ev))
+		if not self.sceneRect().contains(p):
+			yield from self.holdon(ev)	# drawings go on the image
 			return
-		if self.scaler is not None:
-			self.scalepress(ev)
-			return
-		if self.cropper is not None:
-			self.croppress(ev)
-			return
-		self.nomenu = False
-		if self.drawing is not None and ev.button() == Qt.MouseButton.RightButton:
-			self.cancelfib()	# the right button drops what is being drawn
-			self.nomenu = True	# and shows no menu
-			return
-		if self.pixitem is None or ev.button() != Qt.MouseButton.LeftButton:
-			super().mousePressEvent(ev)
-			return
-		if self.writeclick(ev.position().toPoint()):
-			return
-		p = self.mapToScene(ev.position().toPoint())
-		if self.tool not in ("select", "pencil", "text") and self.sceneRect().contains(p):
-			p = self.snap(p)
-		if isinstance(self.drawing, FibShape):
-			self.fibpress(self.clamp(p))
-			return
-		if self.drawstep == "p2":	# the second point: done, unless this is the first click of a double one
-			self.drawto(ev.position().toPoint(), ev.modifiers())
-			self.drawstep = "done"
-			self.shapedone.start()
-			return
-		if self.drawstep == "done":
-			return
-		if isinstance(self.drawing, TradeShape):	# the stop, then the target
-			it = self.drawing
-			if it.step == "stop":
-				it.setpoint(1, self.clamp(p))
-				it.step = "target"
-			else:
-				it.setpoint(2, self.clamp(p))
-				it.step = None
-				self.drawing = None
-				if it.small():
-					self.scene().removeItem(it)
-				else:
-					self.pushadd(it)
-					self.drawn()
-			return
-		if self.tool != "select" and not self.sceneRect().contains(p):
-			return	# drawings go on the image
-		if self.tool != "select" and self.hidden:
+		if self.hidden:
 			self.setdrawingsshown(True)	# drawing shows them again
-		if self.tool == "select" and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
-			if self.startcopy(ev.position().toPoint()):
-				return
-		if self.tool == "select" and ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-			it = self.shapeat(ev.position().toPoint())
-			if it is not None and not it.isSelected():	# added to those selected (on one selected: reshaped level)
-				it.setSelected(True)
-				self.shiftadded = True	# its release leaves the selection as it is
-				return
-		if self.tool == "select":
-			self.cycling = self.nextunder(ev.position().toPoint())
-			self.textclick = self.textat(ev.position().toPoint())
-			if self.textclick is not None:
-				self.mouseat = ev.position().toPoint()	# held still from here
-				self.texthold.start()
-			h = self.handleat(ev.position().toPoint(), grab=True)
-			if h is not None:	# a drag near a point reshapes there, selected or not; it doesn't move it all
-				if not h[0].isSelected():
-					self.scene().clearSelection()
-					h[0].setSelected(True)
-				self.reshaping = (h[0], h[1], h[0].geom())
-				self.reshapex = h[2] if len(h) > 2 else None
-				return
-			super().mousePressEvent(ev)
-			self.pressed = {it: it.pos() for it in self.scene().selectedItems()}
-			return
 		focus = self.scene().focusItem()
 		if focus is not None:
 			focus.clearFocus()	# ends editing a text
 		self.scene().clearSelection()
-		self.drawpress = ev.position().toPoint()
-		if self.tool in ("line", "arrow"):
-			d = {"dash": self.dash, "size": self.textsize}
+		if self.tool not in ("pencil", "text"):
+			p = self.snap(p)
+		it = self.newshape(p)
+		if it is None:
+			return
+		self.drawing = it
+		self.additem(it)
+		self.setcross(None)	# no crosshair while drawing
+		try:
+			if isinstance(it, FibShape):
+				r = yield from self.drawfib(ev, it)
+			elif isinstance(it, TradeShape):
+				r = yield from self.drawtrade(ev, it)
+			elif isinstance(it, PencilShape):
+				r = yield from self.drawpencil(ev, it)
+			else:
+				r = yield from self.drawtwo(ev, it)
+		finally:
+			self.drawstep = None
+			if self.drawing is it:	# dropped, not done
+				self.drawing = None
+				if it.scene() is not None:
+					self.scene().removeItem(it)
+		return r
+
+	def newshape(self, p):
+		"""the drawing the tool starts at scene point p, its look the next
+		one's; None for a text box, put there to write in"""
+		d = {"dash": self.dash, "size": self.textsize}
+		if self.tool in ("line", "arrow", "circle"):
 			d.update(self.presets.get(self.tool) or {})
-			self.drawing = LineShape(p, p, d.pop("color", self.color), d.pop("width", self.width),
-				self.tool == "arrow", **d)
-		elif self.tool == "pencil":
-			self.drawing = PencilShape([p], self.color, self.width, self.dash)
-		elif self.tool == "circle":
-			d = {"dash": self.dash, "size": self.textsize}
-			d.update(self.presets.get("circle") or {})
-			self.drawing = CircleShape(QRectF(p, p), d.pop("color", self.color), d.pop("width", self.width), **d)
-		elif self.tool == "rect":
-			d = {"dash": self.dash, "size": self.textsize}
+		if self.tool in ("line", "arrow"):
+			return LineShape(p, p, d.pop("color", self.color), d.pop("width", self.width), self.tool == "arrow", **d)
+		if self.tool == "pencil":
+			return PencilShape([p], self.color, self.width, self.dash)
+		if self.tool == "circle":
+			return CircleShape(QRectF(p, p), d.pop("color", self.color), d.pop("width", self.width), **d)
+		if self.tool == "rect":
 			d.update(self.rectpreset or {})
-			self.drawing = RectShape(QRectF(p, p), d.pop("color", self.color), d.pop("width", self.width), **d)
-		elif self.tool == "fib":
+			return RectShape(QRectF(p, p), d.pop("color", self.color), d.pop("width", self.width), **d)
+		if self.tool == "fib":
 			st = self.fibstyle	# the set's own look, else the bar's
-			self.drawing = FibShape(p, p, self.fiblevels, st.get("color", self.color), st.get("width", self.width),
+			it = FibShape(p, p, self.fiblevels, st.get("color", self.color), st.get("width", self.width),
 				diagonal=self.fibdiagonal, dash=st.get("dash", self.dash), size=st.get("size", self.textsize),
 				from2=self.fibfrom2, labelat=st.get("labelat", "right"), style=st.get("style", FibShape.STYLE),
 				label=st.get("label", ""))
-			self.drawing.setlive(True)
-			self.fibstep = "drag"
-		elif self.tool == "trade":	# a click at the entry; then one at the stop and one at the target
-			self.drawing = TradeShape([p, p, p])
-			self.drawing.step = "stop"
-		elif self.tool == "text":
-			d = {"size": self.textsize}
-			d.update(self.presets.get("text") or {})
-			it = TextShape(p, "", d.pop("color", self.color), d.pop("size"), **d)
-			it.new = True
-			self.additem(it)
-			it.startedit()
-			self.drawn()
+			it.setlive(True)
+			return it
+		if self.tool == "trade":
+			return TradeShape([p, p, p])
+		d = {"size": self.textsize}
+		d.update(self.presets.get("text") or {})
+		it = TextShape(p, "", d.pop("color", self.color), d.pop("size"), **d)
+		it.new = True
+		self.additem(it)
+		it.startedit()
+		self.drawn()
+		return None
+
+	def follow(self, ev, tr, place, until, placeend=True):
+		"""the point being placed follows the mouse: place(viewport point,
+		straight) for each move or key that changes it (see Track), until
+		an event until(ev) holds, placed there too (unless placeend is
+		False and it is a release); that event, or None when the drawing
+		was dropped"""
+		while not until(ev):
+			if self.dropped(ev):
+				return None
+			if tr.see(ev):
+				place(tr.at, tr.straight())
+			ev = yield
+		tr.see(ev)
+		if placeend or ev.type() in gesture.PRESSES:
+			place(tr.at, tr.straight())
+		return ev
+
+	def lastclick(self, ev):
+		"""after the press ev that placed the last point: True when it is (or
+		turns out to be) a double click, False when none comes in time,
+		AGAIN for a press that is not one (for a gesture of its own)"""
+		end = time.monotonic() + QApplication.doubleClickInterval() / 1000
+		while not gesture.isdouble(ev):
+			ev = yield gesture.Wait((end - time.monotonic()) * 1000)
+			if ev is gesture.TIMEOUT:
+				return False
+			if gesture.ispress(ev) and not gesture.isdouble(ev):
+				return gesture.AGAIN
+		return True	# its release goes as with no gesture: nothing
+
+	def drawtwo(self, ev, it):
+		"""a line, arrow, circle or rectangle, drawn as fibs: a drag from the
+		first point to the second, or a click at each, the second following
+		the mouse till then; a double click on the second extends it (see
+		endshape)"""
+		tr = gesture.Track(ev)
+		press = tr.at
+		self.drawstep = "drag"
+		ev = yield
+		ev = yield from self.follow(ev, tr, self.drawto, gesture.letgo)
+		if ev is None:
 			return
-		if self.tool in ("line", "arrow", "circle", "rect"):
-			self.drawstep = "drag"
-		self.additem(self.drawing)
+		if not self.isclick(press, tr.at) and not it.small():
+			self.endshape(False)	# dragged to the second point
+			return
+		self.drawstep = "p2"	# a click at the first point: then a click at the second
+		ev = yield
+		ev = yield from self.follow(ev, tr, self.drawto, gesture.ispress)
+		if ev is None:
+			return
+		self.drawstep = "done"
+		r = yield from self.lastclick(ev)
+		self.endshape(r is True)
+		return r
+
+	def drawfib(self, ev, it):
+		"""a fib: a drag from its first point to its second, or a click at
+		each; then a click where its lines end, a double click there taking
+		them to the right edge"""
+		tr = gesture.Track(ev)
+		press = tr.at
+		def toend(at, _):
+			it.setend(self.snap(self.scenept(at)))
+		def toright(at, _):
+			it.setright(self.snap(self.scenept(at)).x())
+		self.drawstep = "drag"
+		ev = yield
+		ev = yield from self.follow(ev, tr, toend, gesture.letgo)
+		if ev is None:
+			return
+		if self.isclick(press, tr.at) or it.small():
+			self.drawstep = "p2"	# clicked the first point: then click the second
+			ev = yield
+			ev = yield from self.follow(ev, tr, toend, gesture.ispress)
+			if ev is None:
+				return
+		self.drawstep = "right"
+		ev = yield
+		ev = yield from self.follow(ev, tr, toright, gesture.ispress)
+		if ev is None:
+			return
+		self.drawstep = "done"
+		r = yield from self.lastclick(ev)
+		self.endfib(r is True)
+		return r
+
+	def drawtrade(self, ev, it):
+		"""a position: a click at the entry, one at the stop, one at the
+		target, each following the mouse till then"""
+		tr = gesture.Track(ev)
+		for i, step in ((1, "stop"), (2, "target")):
+			it.step = self.drawstep = step
+			def place(at, _, i=i):
+				it.setpoint(i, self.snap(self.scenept(at)))
+			ev = yield
+			ev = yield from self.follow(ev, tr, place, gesture.ispress)
+			if ev is None:
+				return
+		it.step = None
+		self.drawing = None
+		if it.small():
+			self.scene().removeItem(it)
+		else:
+			self.pushadd(it)
+			self.drawn()
+		yield from self.holdon(ev)
+
+	def drawpencil(self, ev, it):
+		"""a free line, along the drag"""
+		tr = gesture.Track(ev)
+		ev = yield
+		ev = yield from self.follow(ev, tr, lambda at, _: it.setend(self.scenept(at)), gesture.letgo)
+		if ev is None:
+			return
+		self.drawing = None
+		if it.small():
+			self.scene().removeItem(it)
+		else:
+			self.pushadd(it)
+			self.drawn()
+
+	def copygesture(self, ev):
+		"""a cmd-click on a drawing: a copy of it, selected, follows the
+		mouse till let go; kept where it was let go, one undo step, dropped
+		if it wasn't moved. The copy is this image's own (no owner)"""
+		ctrl = ev.modifiers() & Qt.KeyboardModifier.ControlModifier
+		if self.tool != "select" or not gesture.isfirst(ev) or not ctrl or self.pixitem is None:
+			return False
+		it = self.shapeat(gesture.at(ev))
+		c = fromdict(it.todict()) if it is not None else None
+		if c is None:
+			return False
+		if self.hidden:
+			self.setdrawingsshown(True)
+		self.scene().clearSelection()
+		self.additem(c)
+		c.setSelected(True)
+		start, pos = self.mapToScene(gesture.at(ev)), c.pos()
+		self.copying = c
+		try:
+			while not gesture.letgo(ev):
+				ev = yield
+				if gesture.ismove(ev):
+					c.setPos(pos + self.mapToScene(gesture.at(ev)) - start)
+					self.viewport().update()
+		finally:
+			self.copying = None
+		if c.pos() == pos:
+			self.scene().removeItem(c)
+		else:
+			self.pushadd(c, "Copy")
+		self.viewport().update()
+
+	def shiftgesture(self, ev):
+		"""a shift-click on a drawing not selected adds it to those selected
+		(on one selected, a drag reshapes it straight: see reshapegesture)"""
+		shift = ev.modifiers() & Qt.KeyboardModifier.ShiftModifier
+		if self.tool != "select" or not gesture.isfirst(ev) or not shift or self.pixitem is None:
+			return False
+		it = self.shapeat(gesture.at(ev))
+		if it is None or it.isSelected():
+			return False
+		it.setSelected(True)
+		yield from self.holdon(ev)
+
+	def reshapegesture(self, ev):
+		"""a drag near a point of a drawing reshapes it there, selected or
+		not (it doesn't move it all); shift or space keep it straight. A
+		click there that moved nothing picks the drawing under it"""
+		if self.tool != "select" or not gesture.isfirst(ev) or self.pixitem is None:
+			return False
+		at = gesture.at(ev)
+		h = self.handleat(at, grab=True)
+		if h is None:
+			return False
+		cycle = self.nextunder(at)
+		it, i = h[0], h[1]
+		keepx = h[2] if len(h) > 2 else None	# a level taken by its line: only up or down
+		if not it.isSelected():
+			self.scene().clearSelection()
+			it.setSelected(True)
+		start = it.geom()
+		tr = gesture.Track(ev)
+		def place(at, straight):
+			q = self.snap(self.scenept(at))
+			if keepx is not None:
+				q.setX(keepx)
+			it.movehandle(i, q, start, straight)
+			self.viewport().update()
+		self.reshaping = it
+		try:
+			ev = yield
+			ev = yield from self.follow(ev, tr, place, gesture.letgo, False)	# let go, it stays where dragged
+		finally:
+			self.reshaping = None
+		if ev is None:	# dropped: as it was
+			it.setgeom(start)
+		elif it.geom() != start:
+			self.undo.push(GeomCmd(it, start, it.geom()))
+		else:
+			self.cyclenext(cycle, tr.at)
+		self.viewport().update()
+
+	def selectgesture(self, ev):
+		"""the select tool, elsewhere: what QGraphicsView does (select and
+		move drawings, drag the image), one undo step for what was moved; a
+		click again on drawings overlapping picks the one under; the button
+		held still on a text box selected writes in it"""
+		if self.tool != "select" or not gesture.isfirst(ev):
+			return False
+		at = gesture.at(ev)
+		cycle = self.nextunder(at)
+		text = self.textat(at)
+		hold = time.monotonic() + TEXTHOLDMS / 1000 if text is not None else None
+		QGraphicsView.mousePressEvent(self, ev)
+		pressed = {it: it.pos() for it in self.scene().selectedItems()}
+		last = at
+		self.moving = bool(pressed)
+		try:
+			while not gesture.letgo(ev):
+				ev = yield (gesture.Wait((hold - time.monotonic()) * 1000) if hold is not None else None)
+				if ev is gesture.TIMEOUT:	# held still on the text: write in it, there; the drag moves nothing
+					hold = None
+					if (last - text[0]).manhattanLength() <= self.CYCLESLACK:
+						text[1].startedit(text[1].mapFromScene(self.mapToScene(text[0])))
+						pressed, cycle = {}, None
+					continue
+				if gesture.ismove(ev):
+					last = gesture.at(ev)
+					QGraphicsView.mouseMoveEvent(self, ev)
+					if self.scene().selectedItems():
+						self.viewport().update()	# the handles go with what is dragged
+			if gesture.isrelease(ev):
+				QGraphicsView.mouseReleaseEvent(self, ev)
+				last = gesture.at(ev)
+		finally:
+			self.moving = False
+		self.setcursor()	# the hand drag puts its own back
+		self.setcross(self.crossat(last, Qt.MouseButton.NoButton))
+		moves = [(it, old, it.pos()) for it, old in pressed.items() if it.pos() != old]
+		if moves:
+			self.undo.push(MoveCmd(moves))
+		else:
+			self.cyclenext(cycle, last)
+
+	def mousePressEvent(self, ev):
+		super().mousePressEvent(ev)	# what no gesture took: other buttons
 
 	def mouseMoveEvent(self, ev):
+		"""the mouse moved with no gesture going on: the cursor says what a
+		press there does, the crosshair follows"""
 		self.mouseat = ev.position().toPoint()
-		if self.picker is not None:
-			self.pickmove(ev)
-			self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
-			return
-		if self.scaler is not None:
-			self.scalemove(ev)
-			return
-		if self.cropper is not None:
-			self.cropmove(ev)
-			return
-		if self.copying is not None:
-			it, at, pos = self.copying
-			it.setPos(pos + self.mapToScene(ev.position().toPoint()) - at)
-			self.viewport().update()
-			return
-		if self.drawing is not None:
-			self.setcross(None)
-		if self.placing():
-			self.pointto(ev.position().toPoint(), ev.modifiers())
-			return
 		super().mouseMoveEvent(ev)
-		if ev.buttons() != Qt.MouseButton.NoButton and self.scene().selectedItems():
-			self.viewport().update()	# the handles go with what is dragged
-		elif self.tool == "select" and ev.buttons() == Qt.MouseButton.NoButton:
+		if self.tool == "select" and ev.buttons() == Qt.MouseButton.NoButton:
 			h = self.handleat(ev.position().toPoint(), grab=True)
 			if h is not None:	# what a drag from here does
 				self.viewport().setCursor(Qt.CursorShape.SizeVerCursor if len(h) > 2 else Qt.CursorShape.SizeAllCursor)
 			else:
 				self.setcursor()
 		self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
+		if self.hoverfn is not None and ev.buttons() == Qt.MouseButton.NoButton:
+			self.hoverfn(ev)
 
 	# ---- handles: the points of a drawing selected that can be dragged to reshape it ----
 	def handleat(self, at, grab=False):
@@ -1109,13 +1313,14 @@ class ImageView(QGraphicsView):
 			return False
 		if self.cropper is not None:
 			self.endcrop()
-		self.cancelfib()
+		self.canceldrawing()
 		self.settool("select")
 		self.setDragMode(QGraphicsView.DragMode.NoDrag)
 		self.scaler = {"step": "split", "x": None, "y": None, "side": None, "a": 1.0, "b": 0.0,
 			"anchor": None, "drag": None, "at": None, "orig": self.pixitem.pixmap().toImage(), "done": done}
 		self.setcursor()
 		self.hint.emit("Click where the two charts meet (Esc cancels)")
+		gesture.router().begin(self, self.modegesture(lambda: self.scaler is not None, self.scaleevent), wheel=True)
 		return True
 
 	def scalemap(self):
@@ -1259,6 +1464,7 @@ class ImageView(QGraphicsView):
 	def endscale(self, keep):
 		"""end scaling: keep the image scaled, or put the original back"""
 		sc, self.scaler = self.scaler, None
+		gesture.router().cancel(self)
 		if sc is not None and not keep and self.pixitem is not None:
 			self.pixitem.setPixmap(QPixmap.fromImage(sc["orig"]))
 		self.settool(self.tool)
@@ -1314,12 +1520,13 @@ class ImageView(QGraphicsView):
 		if self.pixitem is None:
 			return False
 		self.cancelscale()
-		self.cancelfib()
+		self.canceldrawing()
 		self.settool("select")
 		self.setDragMode(QGraphicsView.DragMode.NoDrag)
 		self.cropper = {"rect": None, "drag": None, "done": done}
 		self.setcursor()
 		self.hint.emit("Drag the rectangle to keep (Esc cancels)")
+		gesture.router().begin(self, self.modegesture(lambda: self.cropper is not None, self.cropevent))
 		return True
 
 	def croprect(self):
@@ -1419,6 +1626,7 @@ class ImageView(QGraphicsView):
 	def endcrop(self):
 		"""end cropping (the window has replaced the image, or not)"""
 		self.cropper = None
+		gesture.router().cancel(self)
 		self.settool(self.tool)
 		self.hint.emit("")
 		self.viewport().update()
@@ -1454,7 +1662,7 @@ class ImageView(QGraphicsView):
 		self.cancelscale()
 		if self.cropper is not None:
 			self.endcrop()
-		self.cancelfib()
+		self.canceldrawing()
 		self.commitedit()
 		self.settool("select")
 		self.scene().clearSelection()
@@ -1462,6 +1670,7 @@ class ImageView(QGraphicsView):
 		self.picker = {"items": [], "points": [], "spans": [], "press": None, "at": None, "last": None, "done": done}
 		self.setcursor()
 		self.hint.emit(hint)
+		gesture.router().begin(self, self.modegesture(lambda: self.picker is not None, self.pickevent))
 		return True
 
 	def endpick(self, keep):
@@ -1469,17 +1678,88 @@ class ImageView(QGraphicsView):
 		pk, self.picker = self.picker, None
 		if pk is None:
 			return
+		gesture.router().cancel(self)
 		self.settool(self.tool)
 		self.hint.emit("")
 		self.viewport().update()
 		if keep:
 			QTimer.singleShot(0, lambda: pk["done"](pk["items"], pk["points"], pk["spans"]))	# after the click
 
-	def pickpress(self, ev):
-		if ev.button() == Qt.MouseButton.RightButton:
+	def modegesture(self, live, handle):
+		"""a mode of the view (picking, scaling, cropping) as one gesture:
+		each event goes to handle(ev), which says whether it took it, while
+		live() holds; ended from elsewhere, the next event goes on"""
+		ev = yield
+		while live():
+			if ev is gesture.TIMEOUT:
+				taken = True
+			else:
+				taken = handle(ev)
+			if not live():
+				return
+			ev = yield (None if taken else gesture.PASS)
+		return gesture.AGAIN
+
+	def pickevent(self, ev):
+		"""an event while picking: a click on a drawing or a point picks it,
+		a drag picks a span; a double click or Return ends it, Esc or the
+		right button drop it"""
+		K = Qt.Key
+		if gesture.isdouble(ev):
+			self.endpick(True)
+		elif gesture.ispress(ev, Qt.MouseButton.RightButton) or gesture.iskey(ev, K.Key_Escape):
 			self.endpick(False)
-			self.nomenu = True	# and shows no menu
-			return
+		elif gesture.ispress(ev):
+			self.pickpress(ev)
+		elif gesture.ismove(ev):
+			self.pickmove(ev)
+			self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
+		elif gesture.isrelease(ev):
+			self.pickrelease(ev)
+		elif gesture.iskey(ev, K.Key_Return, K.Key_Enter):
+			self.endpick(True)
+		else:
+			return False
+		return True
+
+	def scaleevent(self, ev):
+		"""an event while scaling a panel (see startscale)"""
+		t = ev.type()
+		if gesture.isdouble(ev):
+			self.scaledouble()
+		elif t == QEvent.Type.MouseButtonPress:
+			self.scalepress(ev)
+		elif gesture.ismove(ev):
+			self.scalemove(ev)
+		elif t == QEvent.Type.MouseButtonRelease:
+			self.scalerelease(ev)
+		elif t == QEvent.Type.Wheel and self.scaler["step"] == "drag":
+			self.scalewheel(ev)
+		elif gesture.iskey(ev, Qt.Key.Key_Escape):
+			self.cancelscale()
+		else:
+			return False
+		return True
+
+	def cropevent(self, ev):
+		"""an event while cropping the image (see startcrop)"""
+		t = ev.type()
+		K = Qt.Key
+		if gesture.isdouble(ev) or gesture.iskey(ev, K.Key_Return, K.Key_Enter):
+			self.cropdone()
+		elif t == QEvent.Type.MouseButtonPress:
+			self.croppress(ev)
+		elif gesture.ismove(ev):
+			self.cropmove(ev)
+		elif t == QEvent.Type.MouseButtonRelease:
+			self.croprelease(ev)
+		elif gesture.iskey(ev, K.Key_Escape):
+			self.endcrop()
+		else:
+			return False
+		return True
+
+	def pickpress(self, ev):
 		if ev.button() == Qt.MouseButton.LeftButton:
 			self.picker["press"] = ev.position().toPoint()
 			self.picker["at"] = self.picker["press"]
@@ -1777,73 +2057,15 @@ class ImageView(QGraphicsView):
 		p.setY(min(max(p.y(), r.top()), r.bottom()))
 		return p
 
-	def placing(self):
-		"""a point is being placed: of what is being drawn, or a handle dragged"""
-		return self.drawing is not None or self.reshaping is not None
-
-	def takesshift(self, at):
-		"""a shift press at viewport point at is for the drawings: one being
-		drawn or a tool to draw one (shift keeps it straight), or a drawing
-		there (shift adds it to those selected, or reshapes it straight)"""
-		return self.placing() or self.tool != "select" or self.shapeat(at) is not None
-
-	def straight(self, mods):
-		"""the point placed is kept level or plumb with the other one: shift
-		(modifiers mods) or space held"""
-		return self.spaceheld or bool(mods & Qt.KeyboardModifier.ShiftModifier)
-
-	def pointto(self, at, mods):
-		"""the point being placed (see placing) goes to viewport point at"""
-		if self.drawing is not None:
-			self.drawto(at, mods)
-			return
-		it, i, start = self.reshaping
-		q = self.snap(self.clamp(self.mapToScene(at)))
-		if getattr(self, "reshapex", None) is not None:	# a level taken by its line: only up or down
-			q.setX(self.reshapex)
-		it.movehandle(i, q, start, self.straight(mods))
-		self.viewport().update()
-
-	def holdspace(self, on):
-		"""space pressed (on) or let go while placing a point: held, it
-		keeps the point level or plumb with the other one, as shift does,
-		instead of showing the tools"""
-		if on == self.spaceheld:
-			return
-		self.spaceheld = on
-		if on:
-			self.setFocus(Qt.FocusReason.OtherFocusReason)	# to see it let go
-		if self.placing() and self.mouseat is not None:
-			self.pointto(self.mouseat, QApplication.keyboardModifiers())
-
-	def focusOutEvent(self, ev):
-		self.spaceheld = False	# its release goes elsewhere
-		super().focusOutEvent(ev)
-
-	def drawto(self, at, mods):
+	def drawto(self, at, straight):
 		"""move the end of what is being drawn to viewport point at, inside
-		the image. Kept straight (see straight), lines and arrows are
-		horizontal or vertical and circles round."""
-		p = self.clamp(self.mapToScene(at))
-		if not isinstance(self.drawing, PencilShape):
-			p = self.snap(p)
-		if isinstance(self.drawing, TradeShape):
-			if self.drawing.step:
-				self.drawing.setpoint(1 if self.drawing.step == "stop" else 2, p)
-			return
-		if isinstance(self.drawing, FibShape):
-			if self.fibstep in ("drag", "p2"):
-				self.drawing.setend(p)
-			elif self.fibstep == "right" and not self.fibdone.isActive():
-				self.drawing.setright(p.x())
-			return
-		if self.drawstep == "done":
-			return	# clicked at its end
-		shift = self.straight(mods)
+		the image. Kept straight (shift or space held), lines and arrows
+		are horizontal or vertical and circles round."""
+		p = self.snap(self.scenept(at))
 		if isinstance(self.drawing, CircleShape):
-			self.drawing.setend(p, shift)	# straight: a circle
+			self.drawing.setend(p, straight)	# straight: a circle
 			return
-		if isinstance(self.drawing, LineShape) and shift:
+		if isinstance(self.drawing, LineShape) and straight:
 			a = self.drawing.mapToScene(self.drawing.line().p1())
 			if abs(p.x() - a.x()) >= abs(p.y() - a.y()):
 				p.setY(a.y())
@@ -1851,108 +2073,15 @@ class ImageView(QGraphicsView):
 				p.setX(a.x())
 		self.drawing.setend(p)
 
-	def dragged(self, ev):
-		"""whether the release ev ends a drag from where the drawing was
-		started, not a click there: the mouse went the drag distance, in
-		pixels of the screen. Not the size of the drawing, which the magnet
-		makes big for a wobble of a pixel, and a zoom for any small move"""
-		if self.drawpress is None:
-			return True
-		d = ev.position().toPoint() - self.drawpress
-		return d.manhattanLength() >= QApplication.startDragDistance()
-
-	def mouseReleaseEvent(self, ev):
-		if self.picker is not None:
-			self.pickrelease(ev)
-			return
-		if self.scaler is not None:
-			self.scalerelease(ev)
-			return
-		if self.cropper is not None:
-			self.croprelease(ev)
-			return
-		if self.copying is not None:
-			self.endcopy()
-			return
-		if getattr(self, "shiftadded", False):
-			self.shiftadded = False
-			return
-		if isinstance(self.drawing, TradeShape):
-			return	# drawn with clicks
-		if isinstance(self.drawing, FibShape):
-			if self.fibstep == "drag":
-				# dragged to the second point, or clicked the first one: then click the second
-				self.fibstep = "right" if self.dragged(ev) and not self.drawing.small() else "p2"
-			return
-		if self.drawstep is not None:
-			if self.drawstep == "drag":
-				self.drawto(ev.position().toPoint(), ev.modifiers())
-				if not self.dragged(ev) or self.drawing.small():
-					self.drawstep = "p2"	# a click at the first point: then click the second one
-				else:
-					self.endshape(False)	# dragged to the second one
-			return
-		if self.drawing is not None:
-			it, self.drawing = self.drawing, None
-			if it.small():
-				self.scene().removeItem(it)
-			else:
-				self.pushadd(it)
-				self.drawn()
-			return
-		if self.reshaping is not None:
-			it, _, start = self.reshaping
-			self.reshaping = None
-			if it.geom() != start:
-				self.undo.push(GeomCmd(it, start, it.geom()))
-			else:
-				self.cyclenext(ev)
-			self.viewport().update()
-			return
-		super().mouseReleaseEvent(ev)
-		if self.tool == "select":
-			self.setcursor()	# the hand drag puts its own back
-			self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
-		moves = []
-		if self.tool == "select" and self.pressed:
-			moves = [(it, old, it.pos()) for it, old in self.pressed.items() if it.pos() != old]
-			self.pressed = {}
-			if moves:
-				self.undo.push(MoveCmd(moves))
-		self.texthold.stop()
-		self.textclick = None
-		if not moves:
-			self.cyclenext(ev)
-
 	def wheelEvent(self, ev):
-		if self.scaler is not None and self.scaler["step"] == "drag":
-			self.scalewheel(ev)
-			return
 		if self.datawheel(ev):
 			return
 		super().wheelEvent(ev)
 
 	def mouseDoubleClickEvent(self, ev):
-		if isinstance(self.drawing, TradeShape):	# two quick clicks while drawing a trade: the second one is a click
-			self.mousePressEvent(ev)
-			return
-		if self.picker is not None:
-			self.endpick(True)
-			return
-		if self.scaler is not None:
-			self.scaledouble()
-			return
-		if self.cropper is not None:
-			self.cropdone()
-			return
-		if isinstance(self.drawing, FibShape):
-			if self.fibstep == "right":
-				self.endfib(True)	# a double click on the second point: lines to the right edge
-			return
-		if self.drawstep is not None:
-			if self.drawstep == "done":
-				self.endshape(True)	# a double click on the second point: extended
-			return
+		"""a double click with no gesture going on (those drawing or picking
+		take theirs): on a drawing, what it does; on the image, a zoom, or by
+		an edge as tall as wide again"""
 		at = ev.position().toPoint()
 		if self.tool != "select" or self.itemAt(at) not in (None, self.pixitem):
 			super().mouseDoubleClickEvent(ev)
@@ -1970,9 +2099,6 @@ class ImageView(QGraphicsView):
 		where an extended one stops (see endmenu), the configurations of
 		its kind (the fib levels, the looks saved), to change it, and the
 		other ones of its kind selected, to the one picked"""
-		if self.nomenu:
-			self.nomenu = False
-			return
 		if self.drawing is not None or self.presetmenu is None:
 			return super().contextMenuEvent(ev)
 		shapes = set(self.shapes())
@@ -2056,43 +2182,18 @@ class ImageView(QGraphicsView):
 			return None
 		return (QPoint(at), sel[0]) if sel[0] in self.items(at) else None
 
-	def holdtext(self):
-		"""the button held still on a text box selected (see textat): write
-		in it, there; the release does nothing more"""
-		t, self.textclick = self.textclick, None
-		if t is None or self.mouseat is not None and (self.mouseat - t[0]).manhattanLength() > self.CYCLESLACK:
-			return
-		self.cycling = None
-		self.pressed = {}
-		t[1].startedit(t[1].mapFromScene(self.mapToScene(t[0])))
-
 	def writing(self):
 		"""the text box being written, or None"""
 		f = self.scene().focusItem()
 		return f if isinstance(f, TextShape) and f.editing() else None
 
-	def writeclick(self, at):
-		"""a click at viewport point at while a text box is written: in it
-		(even on another drawing), the caret goes there; elsewhere the
-		writing ends (the click does as always). Whether it was taken"""
-		t = self.writing()
-		if t is None:
-			return False
-		q = self.mapToScene(at)
-		if not t.sceneBoundingRect().contains(q):
-			t.endedit()
-			return False
-		t.movecaret(t.mapFromScene(q))
-		return True
-
-	def cyclenext(self, ev):
-		"""the click that ends at ev picks the drawing under the one
-		selected (see nextunder), if it was a click"""
-		c, self.cycling = getattr(self, "cycling", None), None
-		if c is None or (ev.position().toPoint() - c[0]).manhattanLength() > self.CYCLESLACK:
+	def cyclenext(self, cycle, at):
+		"""a click that ends at viewport point at picks the drawing under the
+		one selected, cycle (see nextunder), if it was a click there"""
+		if cycle is None or (at - cycle[0]).manhattanLength() > self.CYCLESLACK:
 			return
 		self.scene().clearSelection()
-		c[1].setSelected(True)
+		cycle[1].setSelected(True)
 
 	def shapeat(self, at):
 		"""the drawing at viewport point at, or near one of its points, or None"""
@@ -2101,34 +2202,6 @@ class ImageView(QGraphicsView):
 			return h[0]
 		it = self.itemAt(at)
 		return it if it is not None and it in self.shapes() else None
-
-	def startcopy(self, at):
-		"""a cmd-click at viewport point at: a copy of the drawing there,
-		selected, follows the mouse till let go (see endcopy); whether
-		there was one. The copy is this image's own (no owner)"""
-		it = self.shapeat(at)
-		c = fromdict(it.todict()) if it is not None else None
-		if c is None:
-			return False
-		if self.hidden:
-			self.setdrawingsshown(True)
-		self.scene().clearSelection()
-		self.additem(c)
-		c.setSelected(True)
-		self.copying = (c, self.mapToScene(at), c.pos())
-		return True
-
-	def endcopy(self):
-		"""the copy of startcopy let go: kept where it was taken, one undo
-		step; dropped if it wasn't moved"""
-		it, _, pos = self.copying
-		self.copying = None
-		if it.pos() == pos:
-			self.scene().removeItem(it)
-			self.viewport().update()
-			return
-		self.pushadd(it, "Copy")
-		self.viewport().update()
 
 	def copydrawings(self):
 		"""put the drawings selected on the clipboard; whether there were any"""
@@ -2251,9 +2324,6 @@ class ImageView(QGraphicsView):
 			else:
 				super().keyPressEvent(ev)	# typing in a text box
 			return
-		if self.picker is not None and ev.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Return, Qt.Key.Key_Enter):
-			self.endpick(ev.key() != Qt.Key.Key_Escape)
-			return
 		c = self.clipkey(ev)
 		if (c == "copy" and self.copydrawings()) or (c == "paste" and self.pastedrawings()):
 			return
@@ -2266,23 +2336,13 @@ class ImageView(QGraphicsView):
 		if k in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
 			if self.delkey is None or not self.delkey():
 				self.deleteselected()
-		elif (k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.cropper is None
-				and self.enterkey is not None and self.enterkey()):
+		elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.enterkey is not None and self.enterkey():
 			pass
-		elif k == Qt.Key.Key_Escape and self.scaler is not None:
-			self.cancelscale()
-		elif k == Qt.Key.Key_Escape and self.cropper is not None:
-			self.endcrop()
-		elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.cropper is not None:
-			self.cropdone()
 		elif k == Qt.Key.Key_Escape:
-			self.cancelfib()
 			self.scene().clearSelection()
 			self.settool("select")
 		elif k == Qt.Key.Key_Tab and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.tabkey()
-		elif k == Qt.Key.Key_Space and self.placing():
-			self.holdspace(True)
 		elif k == Qt.Key.Key_Space and plain and self.spacekey is not None:
 			if not ev.isAutoRepeat():
 				self.spacekey(QCursor.pos())
@@ -2328,12 +2388,6 @@ class ImageView(QGraphicsView):
 		self.hint.emit(f"Typed: {self.typed}  (Return to take it, Esc to drop it)" if self.typed else "")
 		return True
 
-	def keyReleaseEvent(self, ev):
-		if ev.key() == Qt.Key.Key_Space and not ev.isAutoRepeat() and self.spaceheld:
-			self.holdspace(False)
-			return
-		super().keyReleaseEvent(ev)
-
 ALIGNS = (("Center", "center"), ("Left", "left"), ("Right", "right"))
 SNAPREACH = 16	# pixels of the screen the magnet takes a point at most
 CROPREACH = 6	# pixels of the screen an edge of the crop rectangle takes the mouse at
@@ -2346,54 +2400,47 @@ CROPCURSORS = {"l": Qt.CursorShape.SizeHorCursor, "r": Qt.CursorShape.SizeHorCur
 
 TYPING = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)	# where space is typed, and stays
 
-class SpaceAtMouse(QObject):
-	"""the space bar with the mouse on an image (ImageView) that hasn't the
-	focus: it takes it and shows the tools there (spacekey), as if it had
-	been clicked first; unless something is being typed, or a menu or a
-	dialog is up. While a point is being placed there, space keeps it
-	level or plumb instead (ImageView.holdspace), till let go"""
-	def eventFilter(self, obj, ev):
-		t = ev.type()
-		if t not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) or ev.key() != Qt.Key.Key_Space:
-			return False
-		app = QApplication.instance()
-		win = app.activeWindow()
-		views = win.findChildren(ImageView) if win is not None else []
-		if t == QEvent.Type.KeyRelease:
-			held = [x for x in views if x.spaceheld]
-			for x in held:
-				if not ev.isAutoRepeat():
-					x.holdspace(False)
-			return bool(held)
-		if ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier:
-			return False
-		focus = app.focusWidget()
-		if isinstance(focus, TYPING) or (isinstance(focus, QComboBox) and focus.isEditable()):
-			return False
-		if isinstance(focus, ImageView) and focus.scene().focusItem() is not None:
-			return False	# a text box being written
-		if app.activePopupWidget() is not None or app.activeModalWidget() is not None:
-			return False
-		at = QCursor.pos()
-		v = next((x for x in views if x.placing()), None)	# its point may be dragged off it
-		if v is not None:
-			v.holdspace(True)
-			return True
-		v = next((x for x in views
-			if x.isVisible() and x.viewport().rect().contains(x.viewport().mapFromGlobal(at))), None)
-		if v is None or v is focus or v.spacekey is None:
-			return False
-		if not ev.isAutoRepeat():
-			v.setFocus(Qt.FocusReason.MouseFocusReason)
-			v.spacekey(QCursor.pos())
-		return True
+def viewat(at):
+	"""the image view of the active window under global point at, the one
+	on top (a graph in a graph, not the chart it is on), or None"""
+	win = QApplication.instance().activeWindow()
+	views = [v for v in (win.findChildren(ImageView) if win is not None else [])
+		if v.isVisible() and v.viewport().rect().contains(v.viewport().mapFromGlobal(at))]
+	def depth(w):
+		n = 0
+		while w is not None:
+			n, w = n + 1, w.parentWidget()
+		return n
+	return max(views, key=depth, default=None)
 
-def spaceatmouse():
-	"""install SpaceAtMouse in the app, once"""
+def spaceatmouse(obj, ev):
+	"""the keys with no gesture going on (see gesture.Router.idlekey): the
+	space bar with the mouse on an image view that hasn't the focus takes
+	it and shows the tools there (spacekey), as if it had been clicked
+	first; unless something is being typed, or a menu or a dialog is up.
+	Whether it took the key. (While a point is placed, space is the
+	gesture's: it keeps the point straight.)"""
+	if ev.type() != QEvent.Type.KeyPress or ev.key() != Qt.Key.Key_Space:
+		return False
+	if ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier:
+		return False
 	app = QApplication.instance()
-	if app is not None and getattr(app, "spaceatmouse", None) is None:
-		app.spaceatmouse = SpaceAtMouse(app)
-		app.installEventFilter(app.spaceatmouse)
+	focus = app.focusWidget()
+	if obj is not focus:
+		return False	# once, for the widget it goes to
+	if isinstance(focus, TYPING) or (isinstance(focus, QComboBox) and focus.isEditable()):
+		return False
+	if isinstance(focus, ImageView) and focus.scene().focusItem() is not None:
+		return False	# a text box being written
+	if app.activePopupWidget() is not None or app.activeModalWidget() is not None:
+		return False
+	v = viewat(QCursor.pos())
+	if v is None or v is focus or v.spacekey is None:
+		return False
+	if not ev.isAutoRepeat():
+		v.setFocus(Qt.FocusReason.MouseFocusReason)
+		v.spacekey(QCursor.pos())
+	return True
 
 def mapdrawing(data, side, split, base, a, b):
 	"""data, the drawings as saved, with the shapes on the panel side
