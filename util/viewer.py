@@ -182,6 +182,7 @@ class ImageView(QGraphicsView):
 		self.plotfn = None	# a data chart's: () -> the rect of its plot, where lines extended end
 		self.roomfn = None	# and () -> the x where the room past its last candle starts
 		self.crossfn = None	# an app's: (p) -> [(rect, text, font, fg, bg)] more tags shown with the crosshair at p
+		self.crossxfn = None	# an app's: (x) -> the x the crosshair's vertical goes to for the mouse at x (a candle's middle)
 		self.addedfn = None	# an app's: (item) called with each drawing made, before it is kept (see pushadd)
 		self.infofn = None	# an app's: (item) -> lines saying what a drawing is, first in its context menu,
 					# or (text, fn) for an entry doing fn()
@@ -1896,7 +1897,11 @@ class ImageView(QGraphicsView):
 		if isinstance(f, TextShape) and f.editing():
 			return None
 		p = self.mapToScene(at)
-		return QPointF(p) if self.sceneRect().contains(p) else None
+		if not self.sceneRect().contains(p):
+			return None
+		if self.crossxfn is not None:
+			p.setX(self.crossxfn(p.x()))
+		return QPointF(p)
 
 	def setcross(self, p):
 		if p == self.cross:
