@@ -231,8 +231,10 @@ class ImageView(QGraphicsView):
 		"""show the image at path (or pixmap, the image of path, made and
 		not saved) with the drawing saved for it; its undo goes on from
 		where it was, if it was shown before (key, else path)"""
-		if self.keepsimage() or self.scaler is not None or self.cropper is not None or self.picker is not None:
-			gesture.router().cancel(self)	# what it was doing was on the image going
+		if self.keepsimage():
+			gesture.router().cancel(self)	# the drawings it was changing go with the image
+		else:
+			gesture.router().endmode(self)	# a mode (picking, Scale, Crop, ...) was on the image going
 		self.scaler = None	# a gesture moving the chart (a drag panning it, its grips) goes on: it draws it
 		self.cropper = None
 		self.picker = None

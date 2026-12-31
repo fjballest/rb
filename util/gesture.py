@@ -118,6 +118,7 @@ class Router(QObject):
 		self.view = None	# the view of the gesture going on
 		self.gen = None
 		self.wheel = False	# it takes the wheel
+		self.mode = False	# it was begun (a mode picked from a menu), not started by a press
 		self.running = False	# the gesture is being run (a menu it opened shows)
 		self.eatmenu = False	# a right press was taken: no context menu for it
 		self.idlekey = None	# idlekey(obj, ev): the keys with no gesture (space at the mouse)
@@ -134,7 +135,7 @@ class Router(QObject):
 		"""run gesture gen on view now, the one going on cancelled; with
 		wheel it is sent the wheel events too"""
 		self.cancel()
-		self.view, self.gen, self.wheel = view, gen, wheel
+		self.view, self.gen, self.wheel, self.mode = view, gen, wheel, True
 		self.step(lambda: next(gen))
 
 	def cancel(self, view=None):
@@ -146,11 +147,18 @@ class Router(QObject):
 		self.drop()
 		gen.close()
 
+	def endmode(self, view):
+		"""end the mode going on on view (see begin), unfinished: its
+		image goes, with the items it was working on; a gesture started by
+		a press goes on (a drag panning the chart draws it again and again)"""
+		if self.mode:
+			self.cancel(view)
+
 	def drop(self):
 		v = self.view
 		self.timer.stop()
 		self.view = self.gen = None
-		self.wheel = False
+		self.wheel = self.mode = False
 		if v is not None and isValid(v) and v.gestureend is not None:
 			QTimer.singleShot(0, lambda: isValid(v) and not self.active(v) and v.gestureend())
 
@@ -191,7 +199,7 @@ class Router(QObject):
 			gen = fn(ev)
 			if gen is None or gen is False:
 				continue
-			self.view, self.gen, self.wheel = view, gen, False
+			self.view, self.gen, self.wheel, self.mode = view, gen, False, False
 			self.running = True
 			try:
 				r = next(gen)

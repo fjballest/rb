@@ -1,3 +1,6 @@
+	- util: a new image ends any mode begun from a menu (picking, Scale,
+	  Crop: Router.endmode), and cancels a gesture changing drawings; a
+	  drag moving the image goes on (shared with DayJournal).
 	- util: ImageView.crossxfn, an app's hook for where the vertical of
 	  the crosshair goes (DayJournal puts it on the candle's middle).
 	- A drag on a chart panned it one candle at a time: each time the
