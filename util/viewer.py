@@ -1779,6 +1779,12 @@ class ImageView(QGraphicsView):
 		"""a point is being placed: of what is being drawn, or a handle dragged"""
 		return self.drawing is not None or self.reshaping is not None
 
+	def takesshift(self, at):
+		"""a shift press at viewport point at is for the drawings: one being
+		drawn or a tool to draw one (shift keeps it straight), or a drawing
+		there (shift adds it to those selected, or reshapes it straight)"""
+		return self.placing() or self.tool != "select" or self.shapeat(at) is not None
+
 	def straight(self, mods):
 		"""the point placed is kept level or plumb with the other one: shift
 		(modifiers mods) or space held"""

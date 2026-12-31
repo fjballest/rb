@@ -1,3 +1,5 @@
+	- util/viewer.py takesshift: whether a shift press is for the
+	  drawings (DayJournal's multi-TF view asks it).
 	- A picture pasted keeps its aspect: only its corners resize it.
 	- Paste (⌘V) of a picture on the clipboard (a screenshot, an image
 	  copied elsewhere) on an image or chart: a drawing of it, moved
