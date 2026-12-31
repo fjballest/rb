@@ -1,3 +1,8 @@
+	- A drag on a chart panned it one candle at a time: each time the
+	  chart was drawn again as it moved, the new image cancelled the
+	  gesture going on (ImageView.setimage). It cancels now only those
+	  on what goes with the image (drawings being changed, Scale, Crop,
+	  picking); one moving the chart (a pan, its grips) goes on.
 	- The mouse on the images works in gestures, one flow of code each
 	  (util/gesture.py, shared with DayJournal, as acme reads its
 	  mouse): a press (or picking, Scale and Crop Panel) starts one, and
