@@ -1,3 +1,9 @@
+	- A click at the first point of a fib (or a line, arrow, ellipse or
+	  rectangle) with the mouse moving a pixel or two before the button
+	  went up was taken as a drag to the second point when the magnet
+	  was on, as the end snapped to another candle: the next click only
+	  ended the fib's lines. It is a drag now only when the mouse goes
+	  the drag distance on the screen (ImageView.dragged).
 	- releaseprj: after a release the older releases lose their downloads
 	  (notes and tags stay) and the workflow's build artifacts go but
 	  for this release's, so they no longer fill the Actions storage.

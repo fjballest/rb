@@ -120,6 +120,7 @@ class ImageView(QGraphicsView):
 		# a fib is drawn in steps: "drag" from the first point, then "p2" when
 		# that was a click, then "right" for where the lines end
 		self.fibstep = None
+		self.drawpress = None	# the viewport point a drawing was started at (see dragged)
 		self.pricefn = None	# pricefn(y): the price at y of the image, on a data chart (for trade positions)
 		self.fiblevels = list(FIBSETS["OTE"])
 		self.fibdiagonal = False
@@ -911,6 +912,7 @@ class ImageView(QGraphicsView):
 		if focus is not None:
 			focus.clearFocus()	# ends editing a text
 		self.scene().clearSelection()
+		self.drawpress = ev.position().toPoint()
 		if self.tool in ("line", "arrow"):
 			d = {"dash": self.dash, "size": self.textsize}
 			d.update(self.presets.get(self.tool) or {})
@@ -1849,6 +1851,16 @@ class ImageView(QGraphicsView):
 				p.setX(a.x())
 		self.drawing.setend(p)
 
+	def dragged(self, ev):
+		"""whether the release ev ends a drag from where the drawing was
+		started, not a click there: the mouse went the drag distance, in
+		pixels of the screen. Not the size of the drawing, which the magnet
+		makes big for a wobble of a pixel, and a zoom for any small move"""
+		if self.drawpress is None:
+			return True
+		d = ev.position().toPoint() - self.drawpress
+		return d.manhattanLength() >= QApplication.startDragDistance()
+
 	def mouseReleaseEvent(self, ev):
 		if self.picker is not None:
 			self.pickrelease(ev)
@@ -1870,12 +1882,12 @@ class ImageView(QGraphicsView):
 		if isinstance(self.drawing, FibShape):
 			if self.fibstep == "drag":
 				# dragged to the second point, or clicked the first one: then click the second
-				self.fibstep = "p2" if self.drawing.small() else "right"
+				self.fibstep = "right" if self.dragged(ev) and not self.drawing.small() else "p2"
 			return
 		if self.drawstep is not None:
 			if self.drawstep == "drag":
 				self.drawto(ev.position().toPoint(), ev.modifiers())
-				if self.drawing.small():
+				if not self.dragged(ev) or self.drawing.small():
 					self.drawstep = "p2"	# a click at the first point: then click the second one
 				else:
 					self.endshape(False)	# dragged to the second one
