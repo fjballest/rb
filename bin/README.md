@@ -30,14 +30,17 @@ builds TradeBar, the app in its menu bar, too); one in the menu bar only
 (LSUIElement) that was running is started again.
 `-b` only builds it (in `dist/`).
 
-## releaseprj [-n] [-i] [-s vOLD] [version] [notes.md] [dir]
+## releaseprj [-n] [-i] [version] [notes.md] [dir]
 
 Make a GitHub release from the default branch, clean and up to date:
 write the version to `version.py` and the release's header line on top
 of `RELNOTES`, commit and push them, run the release workflow, wait for
 it, check its downloads, and set the release notes (adding a paragraph on
 what each download holds). The notes are `notes.md` when given, else
-those of `RELNOTES` since the last release. A build that GitHub finds no
+those of `RELNOTES` since the last release. Then the older releases
+lose their downloads (their notes and tags stay), and the build
+artifacts of the workflow go but for this release's, so they do not
+fill the repo's Actions storage. A build that GitHub finds no
 machine for (it ends cancelled, often the macOS one) is run again, up to
 4 times.
 
@@ -50,7 +53,6 @@ is out already, it says so and does nothing.
 
 - `-n` dry run: only check, and say what it would do
 - `-i` then install it here with mkprj
-- `-s vOLD` the release fixes vOLD, which loses its downloads
 
 Fixes bump the third number, new features the second. The version is
 `v4.2` or `v4.1.1` as given, else the next one after the last release
@@ -68,14 +70,14 @@ notes above the first one are those since the last release:
 	v4.0 2026-12-10
 	<tab>- A change in 4.0.
 
-## syncprj [-I] [-r [version] [notes.md] [-s vOLD] [-n]] [dir]
+## syncprj [-I] [-r [version] [notes.md] [-n]] [dir]
 
 Pull (rebasing local commits on top, keeping uncommitted changes), push
 what GitHub does not have, then build and install with mkprj.
 
 - `-I` do not build and install
 - `-r` make a release with releaseprj (the next minor one, or as
-  `version` says) and install it (no second build); `-s` and `-n` go
+  `version` says) and install it (no second build); `-n` goes
   to releaseprj (with `-n` the sync is still done)
 
 ## md2pdf [file.md | dir]...   or   md2pdf file.md file.pdf

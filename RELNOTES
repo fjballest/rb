@@ -1,3 +1,7 @@
+	- releaseprj: after a release the older releases lose their downloads
+	  (notes and tags stay) and the workflow's build artifacts go but
+	  for this release's, so they no longer fill the Actions storage.
+	  -s vOLD is gone (every older release loses its downloads now).
 	- util/viewer.py takesshift: whether a shift press is for the
 	  drawings (DayJournal's multi-TF view asks it).
 	- A picture pasted keeps its aspect: only its corners resize it.

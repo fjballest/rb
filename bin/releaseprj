@@ -1,10 +1,12 @@
 #!/bin/bash
-# releaseprj [-n] [-i] [-s vOLD] [version] [notes.md] [dir]
+# releaseprj [-n] [-i] [version] [notes.md] [dir]
 #
 # make a GitHub release of a project: write the version to version.py, put a
 # header line for the release on top of RELNOTES, commit and push them, run
 # the release workflow, wait for it, check its downloads, and set the release
 # notes, adding the paragraph about the downloads when it is not there.
+# Then the older releases lose their downloads (they keep notes and tags)
+# and the workflow's build artifacts are removed, but for this release's.
 # A build GitHub finds no machine for (macOS, often) is run again, up to 4 times.
 # The notes are notes.md when given, else those of RELNOTES since the last
 # release.
@@ -33,7 +35,6 @@
 # header (when it exists).
 #	-n	dry run: only check that the release can be made, and say what it does
 #	-i	then install it here (macOS): mkprj, next to this script
-#	-s vOLD	the release fixes vOLD, which loses its downloads
 # fixes bump the third number, new features the second
 #
 # The project is dir, else the git repo holding this script (a copy of it in
@@ -48,16 +49,15 @@
 # (or tools/) dir, described by the README.md there.
 set -e
 
-usage() { echo "usage: $0 [-n] [-i] [-s vOLD] [version] [notes.md] [dir]" >&2; exit 2; }
+usage() { echo "usage: $0 [-n] [-i] [version] [notes.md] [dir]" >&2; exit 2; }
 fail() { echo "releaseprj: $*" >&2; exit 1; }
 
 # options go anywhere, as in releaseprj vX.Y notes.md -i
-dry= install= old= args=()
+dry= install= args=()
 while [ $# -gt 0 ]; do
 	case $1 in
 	-n) dry=y ;;
 	-i) install=y ;;
-	-s) [ $# -ge 2 ] || usage; old=$2; shift ;;
 	-*) usage ;;
 	*) args+=("$1") ;;
 	esac
@@ -157,9 +157,6 @@ if [ -n "$published" ] && [ -n "$(release "$tag" -q '.body // empty')" ]; then
 	echo "releaseprj: $tag is published already: https://github.com/$repo/releases/tag/$tag"
 	exit 0
 fi
-if [ -n "$old" ]; then
-	release "$old" >/dev/null 2>&1 || fail "$repo has no release $old"
-fi
 
 # the notes: RELNOTES since the last release (or under the header of this
 # one, when a release that failed wrote it), without their indent; exit 3
@@ -224,7 +221,7 @@ $todo
 	set the notes of $tag from ${notes:-RELNOTES}:
 EOF
 	sed 's/^/	| /' "$tmp"
-	[ -z "$old" ] || echo "	remove the downloads of $old"
+	echo "	remove the downloads of the older releases, and the build artifacts but its own"
 	[ -z "$install" ] || echo "	install $app here with $here/mkprj"
 	exit 0
 fi
@@ -313,13 +310,29 @@ fi
 gh api -X PATCH "repos/$repo/releases/$(release "$tag" -q .id)" -F "body=@$tmp" >/dev/null
 echo "released https://github.com/$repo/releases/tag/$tag"
 
-# the release it fixes keeps its notes but not its downloads
-if [ -n "$old" ]; then
-	for a in $(release "$old" -q '.assets[].id'); do
-		gh api -X DELETE "repos/$repo/releases/assets/$a"
-	done
-	echo "removed the downloads of $old"
-fi
+# the older releases keep their notes but not their downloads, and only
+# the run that built this release keeps its artifacts: they fill the
+# repo's Actions storage. Pages are read whole before anything goes.
+sha=$(gh api "repos/$repo/commits/$tag" -q .sha)
+old=() p=1
+while out=$(gh api "repos/$repo/releases?per_page=100&page=$p" \
+	-q '.[] | .tag_name + " " + ([.assets[].id | tostring] | join(" "))') && [ -n "$out" ]; do
+	old+=($(echo "$out" | awk -v tag="$tag" '$1 != tag { $1 = ""; print }'))
+	p=$((p + 1))
+done
+for a in "${old[@]}"; do
+	gh api -X DELETE "repos/$repo/releases/assets/$a"
+done
+built=() p=1
+while out=$(gh api "repos/$repo/actions/artifacts?per_page=100&page=$p" \
+	-q '.artifacts[] | "\(.id) \(.workflow_run.head_sha)"') && [ -n "$out" ]; do
+	built+=($(echo "$out" | awk -v sha="$sha" '$2 != sha { print $1 }'))
+	p=$((p + 1))
+done
+for a in "${built[@]}"; do
+	gh api -X DELETE "repos/$repo/actions/artifacts/$a"
+done
+echo "removed ${#old[@]} downloads of older releases and ${#built[@]} build artifacts"
 
 if [ -n "$install" ]; then
 	[ "$(uname)" = Darwin ] || fail "-i installs on macOS only"
