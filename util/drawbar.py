@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from util import look, phosphor
 from util.drawing import (
-	DRAWCOLOR, EXTENDS, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
+	DRAWCOLOR, EXTENDS, FILLALPHA, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
 )
 from util.viewer import (
 	ALIGNS, DASHNAMES, VALIGNS, ColorButton, NameBox, askreplace, combo, namekey, pickcolor, sortednames
@@ -129,9 +129,9 @@ def savefib(name, levels, diagonal, from2=False, style=None):
 SHAPEKEYS = {
 	"rect": ("color", "width", "fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash", "size", "style"),
 	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style", "extend", "mark"),
-	"text": ("color", "size", "style", "border", "bg"),
+	"text": ("color", "size", "style", "border", "bg", "alpha"),
 	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
-	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
+	"circle": ("color", "width", "fill", "alpha", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
 }
 SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Ellipse", "fib": "Fib", "text": "Text"}
 BUILTINLOOKS = {"rect": RECTSETS, "text": TEXTSETS}	# the built-in looks of the kinds that have them
@@ -939,9 +939,7 @@ class WheelPick(QObject):
 def rectswatch(d):
 	"""an icon for the rectangle preset d: its fill and border"""
 	pm = QPixmap(16, 12)
-	c = QColor(d.get("fill") or "#ffffff")
-	c.setAlpha(max(d.get("alpha", 64), 90) if d.get("fill") else 255)
-	pm.fill(c)
+	pm.fill(swatchfill(d) if d.get("fill") else QColor("#ffffff"))
 	p = QPainter(pm)
 	p.setPen(QColor(d["color"]))
 	p.drawRect(0, 0, 15, 11)
@@ -979,6 +977,12 @@ def lookswatch(d, kind):
 		return textswatch(d)
 	return lineswatch(d, kind)
 
+def swatchfill(d):
+	"""the fill of look d in its icon: seen however transparent it is"""
+	c = QColor(d["fill"])
+	c.setAlpha(max(d.get("alpha", FILLALPHA), 90))
+	return c
+
 def lineswatch(d, kind):
 	"""an icon for a saved line, arrow or circle: its color and style"""
 	pm = QPixmap(16, 12)
@@ -989,6 +993,8 @@ def lineswatch(d, kind):
 	pen.setStyle({"dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine}.get(d.get("dash"), Qt.PenStyle.SolidLine))
 	p.setPen(pen)
 	if kind == "circle":
+		if d.get("fill"):
+			p.setBrush(swatchfill(d))
 		p.drawEllipse(2, 1, 12, 10)
 	else:
 		p.drawLine(1, 10, 14, 2)
