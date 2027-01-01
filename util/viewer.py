@@ -14,7 +14,7 @@ import time
 
 from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
-	QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPalette,
+	QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeyEvent, QKeySequence, QPainter, QPainterPath, QPalette,
 	QPen, QPixmap
 )
 from PySide6.QtWidgets import (
@@ -113,7 +113,7 @@ class ImageView(QGraphicsView):
 		self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 		self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
 		self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-		gesture.router().idlekey = spaceatmouse
+		gesture.router().idlekey = keyatmouse
 		self.pixitem = None
 		self.path = None
 		self.mode = "fit"	# "fit", "real", or "zoom" to keep the scale
@@ -130,6 +130,7 @@ class ImageView(QGraphicsView):
 		self.poststarters = []
 		self.pressfn = None
 		self.hoverfn = None	# the app's: hoverfn(ev) after the view's own, for a move with no gesture and no button
+		self.focusfn = None	# the app's: focusfn() when it takes the focus (it is the current chart)
 		self.gestureend = None	# the app's: called when a gesture on the view is over
 		# what a gesture is changing, while it does (see keepsimage): the item
 		# being drawn, the drawing reshaped, the copy dragged, the drawings moved
@@ -1340,8 +1341,19 @@ class ImageView(QGraphicsView):
 			else:
 				self.setcursor()
 		self.setcross(self.crossat(ev.position().toPoint(), ev.buttons()))
+		if ev.buttons() == Qt.MouseButton.NoButton:
+			self.pointedat()
 		if self.hoverfn is not None and ev.buttons() == Qt.MouseButton.NoButton:
 			self.hoverfn(ev)
+
+	def pointedat(self):
+		"""the mouse is on it, no gesture going on: in the active window it
+		takes the focus, as acme's point to type: the chart pointed at is
+		the current one, the keys go to it, its border says so (inputframe).
+		Not from a box being typed in, nor with a menu or dialog up"""
+		if self.hasFocus() or not self.window().isActiveWindow() or not typingfree():
+			return
+		self.setFocus(Qt.FocusReason.MouseFocusReason)
 
 	# ---- handles: the points of a drawing selected that can be dragged to reshape it ----
 	def handleat(self, at, grab=False):
@@ -2521,6 +2533,8 @@ class ImageView(QGraphicsView):
 	def focusInEvent(self, ev):
 		super().focusInEvent(ev)
 		self.viewport().update()	# its border (see inputframe)
+		if self.focusfn is not None:
+			self.focusfn()
 
 	def focusOutEvent(self, ev):
 		super().focusOutEvent(ev)
@@ -2631,38 +2645,56 @@ def viewat(at):
 		return n
 	return max(views, key=depth, default=None)
 
-def spaceatmouse(obj, ev):
-	"""the keys with no gesture going on (see gesture.Router.idlekey): the
-	space bar shows the tools of the image view under the mouse there
-	(spacekey), whatever window it is in and whichever has the focus: its
-	window is made the active one and it takes the focus, as if it had
-	been clicked first; the tool picked is that view's. Not while
-	something is being typed, or a menu or a dialog is up. Whether it
-	took the key. (While a point is placed, space is the gesture's: it
-	keeps the point straight.)"""
-	if ev.type() != QEvent.Type.KeyPress or ev.key() != Qt.Key.Key_Space:
+def typingfree():
+	"""whether the keys may go to the chart at the mouse: nothing is being
+	typed (a box with the focus, a text box written), no menu or dialog up"""
+	app = QApplication.instance()
+	focus = app.focusWidget()
+	if isinstance(focus, TYPING) or (isinstance(focus, QComboBox) and focus.isEditable()):
 		return False
-	if ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier:
+	if isinstance(focus, ImageView) and focus.scene().focusItem() is not None:
+		return False	# a text box being written
+	return app.activePopupWidget() is None and app.activeModalWidget() is None
+
+def keyatmouse(obj, ev):
+	"""the keys with no gesture going on (see gesture.Router.idlekey): a
+	key goes to the image view under the mouse, whatever window it is in
+	and whichever has the focus, as acme's point to type: its window is
+	made the active one and it takes the focus, as if it had been clicked
+	first. The space bar shows its tools (spacekey); the tool picked is
+	that view's. Not the menus' shortcuts (Command, Control, Option), nor
+	while something is being typed, or a menu or a dialog is up. Whether
+	it took the key. (While a point is placed, space is the gesture's: it
+	keeps the point straight.)"""
+	if ev.type() != QEvent.Type.KeyPress:
+		return False
+	mods = ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+	if mods & ~Qt.KeyboardModifier.ShiftModifier:
 		return False
 	app = QApplication.instance()
 	focus = app.focusWidget()
 	if obj is not focus:
 		return False	# once, for the widget it goes to
-	if isinstance(focus, TYPING) or (isinstance(focus, QComboBox) and focus.isEditable()):
-		return False
-	if isinstance(focus, ImageView) and focus.scene().focusItem() is not None:
-		return False	# a text box being written
-	if app.activePopupWidget() is not None or app.activeModalWidget() is not None:
+	if not typingfree():
 		return False
 	v = viewat(QCursor.pos())
-	if v is None or v.spacekey is None:
+	if v is None:
 		return False
-	if not ev.isAutoRepeat():
-		if not v.window().isActiveWindow():
-			v.window().raise_()
-			v.window().activateWindow()
-		v.setFocus(Qt.FocusReason.MouseFocusReason)
+	space = ev.key() == Qt.Key.Key_Space and mods == Qt.KeyboardModifier.NoModifier
+	if space and v.spacekey is None:
+		return False
+	if not space and v is focus:
+		return False	# it has it: as always
+	if ev.isAutoRepeat() and space:
+		return True
+	if not v.window().isActiveWindow():
+		v.window().raise_()
+		v.window().activateWindow()
+	v.setFocus(Qt.FocusReason.MouseFocusReason)
+	if space:
 		v.spacekey(QCursor.pos())
+	else:
+		QApplication.sendEvent(v, QKeyEvent(ev.type(), ev.key(), ev.modifiers(), ev.text(), ev.isAutoRepeat(), ev.count()))
 	return True
 
 def mapdrawing(data, side, split, base, a, b):

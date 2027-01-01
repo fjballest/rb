@@ -749,7 +749,7 @@ class QuickBar(QWidget):
 	def picked(self, *_):
 		"""a tool or a look picked: they go, and its view's window is the
 		active one, the view with the focus (space may show them over a
-		window that wasn't active, see viewer.spaceatmouse); once the menu
+		window that wasn't active, see viewer.keyatmouse); once the menu
 		it was picked from is gone: closed, or another window made active,
 		while a menu is still closing, macOS leaves it stuck open, and the
 		app takes it for a popup up: the mouse went to it, not the chart"""

@@ -1,3 +1,6 @@
+	- util: point to type, as in acme: the image view under the mouse takes
+	  the focus in the active window, and a key typed with the mouse on a
+	  view of another window goes to it (ImageView.pointedat, keyatmouse).
 v4.7.1 2027-01-01
 	- Drawing: after a tool picked from a menu (space tools, EQHs), the
 	  line follows the mouse from the first click again. On macOS a menu
