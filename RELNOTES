@@ -1,3 +1,5 @@
+	- util/menufill: a menu kept filled that is gone is dropped again
+	  (drop was lost inside plain, an error printed as menus went).
 	- Menus of the menu bar that list things that change (Open Recent,
 	  the windows in the Window menu) are filled when those change, once
 	  no menu is open, not as they open: on macOS a menu whose items

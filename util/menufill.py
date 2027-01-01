@@ -43,6 +43,9 @@ class _Filler(QObject):
 			fill()
 			plain(m)
 
+	def drop(self, m):
+		self.menus = [(x, f) for x, f in self.menus if x is not m]
+
 def plain(m):
 	"""the actions under menu m that have no menu role set given none: on macOS Qt
 	guesses one from their text, and may take a name listed for About, Settings or Quit"""
@@ -51,9 +54,6 @@ def plain(m):
 			a.setMenuRole(QAction.MenuRole.NoRole)
 		if a.menu() is not None:
 			plain(a.menu())
-
-	def drop(self, m):
-		self.menus = [(x, f) for x, f in self.menus if x is not m]
 
 _filler = None
 
