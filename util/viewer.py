@@ -2519,7 +2519,7 @@ class ImageView(QGraphicsView):
 		elif k == Qt.Key.Key_Tab and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.tabkey()
 		elif k == Qt.Key.Key_Space and plain and self.spacekey is not None:
-			if not ev.isAutoRepeat():
+			if not ev.isAutoRepeat() and viewat(QCursor.pos()) in (None, self):	# not with the mouse on another chart
 				self.spacekey(QCursor.pos())
 		elif k == Qt.Key.Key_H and ev.modifiers() == Qt.KeyboardModifier.NoModifier:
 			self.togglehidden()
@@ -2576,9 +2576,12 @@ CROPCURSORS = {"l": Qt.CursorShape.SizeHorCursor, "r": Qt.CursorShape.SizeHorCur
 TYPING = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)	# where space is typed, and stays
 
 def viewat(at):
-	"""the image view of the active window under global point at, the one
-	on top (a graph in a graph, not the chart it is on), or None"""
-	win = QApplication.instance().activeWindow()
+	"""the image view under global point at, in the window on top there,
+	whether it is the active one or not, the one on top (a graph in a
+	graph, not the chart it is on), or None"""
+	app = QApplication.instance()
+	w = app.widgetAt(at)
+	win = w.window() if w is not None else app.activeWindow()
 	views = [v for v in (win.findChildren(ImageView) if win is not None else [])
 		if v.isVisible() and v.viewport().rect().contains(v.viewport().mapFromGlobal(at))]
 	def depth(w):
@@ -2590,11 +2593,13 @@ def viewat(at):
 
 def spaceatmouse(obj, ev):
 	"""the keys with no gesture going on (see gesture.Router.idlekey): the
-	space bar with the mouse on an image view that hasn't the focus takes
-	it and shows the tools there (spacekey), as if it had been clicked
-	first; unless something is being typed, or a menu or a dialog is up.
-	Whether it took the key. (While a point is placed, space is the
-	gesture's: it keeps the point straight.)"""
+	space bar shows the tools of the image view under the mouse there
+	(spacekey), whatever window it is in and whichever has the focus: its
+	window is made the active one and it takes the focus, as if it had
+	been clicked first; the tool picked is that view's. Not while
+	something is being typed, or a menu or a dialog is up. Whether it
+	took the key. (While a point is placed, space is the gesture's: it
+	keeps the point straight.)"""
 	if ev.type() != QEvent.Type.KeyPress or ev.key() != Qt.Key.Key_Space:
 		return False
 	if ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier != Qt.KeyboardModifier.NoModifier:
@@ -2610,9 +2615,12 @@ def spaceatmouse(obj, ev):
 	if app.activePopupWidget() is not None or app.activeModalWidget() is not None:
 		return False
 	v = viewat(QCursor.pos())
-	if v is None or v is focus or v.spacekey is None:
+	if v is None or v.spacekey is None:
 		return False
 	if not ev.isAutoRepeat():
+		if not v.window().isActiveWindow():
+			v.window().raise_()
+			v.window().activateWindow()
 		v.setFocus(Qt.FocusReason.MouseFocusReason)
 		v.spacekey(QCursor.pos())
 	return True

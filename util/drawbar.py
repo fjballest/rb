@@ -9,6 +9,7 @@ import time
 from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from shiboken6 import isValid
 from PySide6.QtWidgets import (
 	QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLayout,
 	QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QStatusBar, QToolBar, QToolButton,
@@ -746,7 +747,15 @@ class QuickBar(QWidget):
 		self.move(p)
 
 	def picked(self, *_):
+		"""a tool or a look picked: they go, and its view's window is the
+		active one, the view with the focus (space may show them over a
+		window that wasn't active, see viewer.spaceatmouse)"""
 		self.close()
+		v = self.bar.view
+		if isValid(v):
+			if not v.window().isActiveWindow():
+				v.window().activateWindow()
+			v.setFocus(Qt.FocusReason.OtherFocusReason)
 
 	def eventFilter(self, obj, ev):
 		"""a click out of one of its menus and of it closes both"""
