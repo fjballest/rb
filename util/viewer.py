@@ -642,8 +642,9 @@ class ImageView(QGraphicsView):
 	def wheelzone(self, at):
 		"""what a scroll at viewport point at does, as on a data chart: "p"
 		stretch it up and down (by the left or right edge), "t" stretch it
-		sideways (by the top or bottom edge), "s" scroll (elsewhere). With
-		shift a scroll zooms anywhere, "z" (see datawheel)"""
+		sideways (by the top or bottom edge), "s" scroll (elsewhere; where
+		the image fits, it zooms). With shift a scroll zooms anywhere, "z"
+		(see datawheel)"""
 		r = self.viewport().rect()
 		w, h = max(1, r.width()), max(1, r.height())
 		bx, by = min(self.BORDER, w / 5), min(self.BORDER, h / 5)
@@ -683,9 +684,12 @@ class ImageView(QGraphicsView):
 		zone = self.wheelzone(at)
 		if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:	# zoom around the mouse, anywhere
 			zone = "z"
-		if zone == "s":
-			return False
 		ad = ev.angleDelta()
+		bar = self.verticalScrollBar() if ad.y() else self.horizontalScrollBar()
+		if zone == "s" and bar.maximum() > bar.minimum():
+			return False	# it scrolls
+		if zone == "s":	# nothing to scroll (it fits): it zooms, or the wheel would do nothing
+			zone = "z"
 		dy = ad.y() or ad.x()
 		if not dy:
 			return True
