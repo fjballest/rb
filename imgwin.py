@@ -11,7 +11,7 @@ from util.upath import showpath
 import sys
 
 from data import canonlist
-from util import keyhelp
+from util import keyhelp, menufill
 from util.viewer import ImageView
 from util.drawbar import DrawBar, glyph
 from util.drawing import relook, relookfiles
@@ -191,6 +191,7 @@ class ImageViewer(QMainWindow):
 		e.addAction(self.drawbar.looksact)	# many looks at once
 		if sys.platform == "darwin":	# the menu bar is the screen's: give it the Window menu
 			self.menuBar().addMenu(windowmenu(self))
+		menufill.watchbar(self.menuBar())
 
 		# the buttons with icons (zoom and the others), styled as View ▸ Toolbar says
 		self.zoombuttons = {self.zoom_in_button: "zoomin", self.zoom_out_button: "zoomout",

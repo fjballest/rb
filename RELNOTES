@@ -1,3 +1,8 @@
+	- Menus of the menu bar that list things that change (Open Recent,
+	  the windows in the Window menu) are filled when those change, once
+	  no menu is open, not as they open: on macOS a menu whose items
+	  changed as it opened could be left on the screen, stuck open
+	  (util/menufill).
 	- util: space shows the tools of the image under the mouse, in
 	  whatever window, and makes that window the active one; the tool
 	  picked is that image's, not the one with the focus (viewat,

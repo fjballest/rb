@@ -15,7 +15,7 @@ import prefs
 from icons import icon
 from util.winlayout import windowmenu
 from version import VERSION
-from util import keyhelp, look, tutor
+from util import keyhelp, look, menufill, tutor
 from util.helpwin import addtopics, showguide
 from util.upath import IGNOREDEFAULT, ignorepatterns, isignored, istemp, uniqpaths
 
@@ -61,6 +61,7 @@ def clearrecent():
 
 def saverecent(paths):
 	prefs.save("recent", {str(i + 1): p for i, p in enumerate(paths)})
+	menufill.changed()	# Open Recent
 
 def rbname(path, paths):
 	"""a short name for path, with its parent when another one has the same name"""
@@ -166,7 +167,7 @@ class MainMenus:
 			role=QAction.MenuRole.QuitRole)
 		self.recent = QMenu("Open &Recent", d)
 		self.recent.setIcon(icon("recent"))
-		self.recent.aboutToShow.connect(self.fillrecent)
+		menufill.keepfilled(self.recent, self.fillrecent)	# not as it opens
 		self.mkmenubar()
 		self.mktoolbar()
 		self.updaterecent()
@@ -260,6 +261,7 @@ class MainMenus:
 		keyhelp.install(d, None, h)
 		h.addAction(mkaction(d, "&About RoadBook", self.about, role=QAction.MenuRole.AboutRole))
 		noroles(mb)
+		menufill.watchbar(mb)
 
 	def mktoolbar(self):
 		d = self.dwin
@@ -382,7 +384,7 @@ class MainMenus:
 
 	def fillrecent(self):
 		m = self.recent
-		m.clear()
+		menufill.clear(m)
 		paths = shownrbs()
 		for p in paths:
 			a = m.addAction(f"{rbname(p, paths)}    {os.path.dirname(p)}")

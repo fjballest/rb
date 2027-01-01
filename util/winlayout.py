@@ -10,6 +10,8 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QApplication, QMenu
 
+from util import menufill
+
 def narrow(*buttons):
 	"""let push buttons get as narrow as their text when the window is, so
 	windows fit the layouts; they keep their usual width when there is room"""
@@ -204,6 +206,7 @@ def windowmenu(win, main=None):
 	def fill():
 		for a in listed:
 			m.removeAction(a)
+			a.deleteLater()
 		listed.clear()
 		for w in windows(win):
 			a = m.addAction(w.windowTitle() or "untitled")
@@ -211,5 +214,5 @@ def windowmenu(win, main=None):
 			a.setChecked(w is win)
 			a.triggered.connect(lambda _=False, w=w: (w.raise_(), w.activateWindow()))
 			listed.append(a)
-	m.aboutToShow.connect(fill)
+	menufill.keepfilled(m, fill)
 	return m
