@@ -743,6 +743,22 @@ class ImageView(QGraphicsView):
 		self.placeover()
 		self.overtimer.start()
 
+	def overdrag(self, d):
+		"""the image dragged by d (viewport pixels) from where it was
+		pressed: where it has nothing to scroll that way it follows, less
+		and less, up to OVERMAX, and springs back once let go"""
+		def pull(x, bar):
+			return 0.0 if bar.maximum() > bar.minimum() else OVERMAX * x / (abs(x) + OVERMAX)
+		o = QPointF(pull(d.x(), self.horizontalScrollBar()), pull(d.y(), self.verticalScrollBar()))
+		if self.over is None:
+			if o.isNull():
+				return
+			self.over = [self.sceneRect(), QPointF()]
+		self.overtimer.stop()
+		self.springtimer.stop()
+		self.over[1] = o
+		self.placeover()
+
 	def placeover(self):
 		"""the image moved by the offset of over, its scene rect moved the other way"""
 		r, o = self.over
@@ -1262,6 +1278,7 @@ class ImageView(QGraphicsView):
 		pressed = {it: it.pos() for it in self.scene().selectedItems()}
 		last = at
 		self.moving = bool(pressed)
+		bounce = not pressed and self.itemAt(at) in (None, self.pixitem)	# the image dragged (see overdrag)
 		try:
 			while not gesture.letgo(ev):
 				ev = yield (gesture.Wait((hold - time.monotonic()) * 1000) if hold is not None else None)
@@ -1274,6 +1291,8 @@ class ImageView(QGraphicsView):
 				if gesture.ismove(ev):
 					last = gesture.at(ev)
 					QGraphicsView.mouseMoveEvent(self, ev)
+					if bounce:
+						self.overdrag(last - at)
 					if self.scene().selectedItems():
 						self.viewport().update()	# the handles go with what is dragged
 			if gesture.isrelease(ev):
@@ -1281,6 +1300,8 @@ class ImageView(QGraphicsView):
 				last = gesture.at(ev)
 		finally:
 			self.moving = False
+			if self.over is not None:
+				self.springtimer.start()	# let go: back at once
 		self.setcursor()	# the hand drag puts its own back
 		self.setcross(self.crossat(last, Qt.MouseButton.NoButton))
 		moves = [(it, old, it.pos()) for it, old in pressed.items() if it.pos() != old]
