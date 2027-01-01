@@ -119,6 +119,7 @@ class Router(QObject):
 		self.gen = None
 		self.wheel = False	# it takes the wheel
 		self.mode = False	# it was begun (a mode picked from a menu), not started by a press
+		self.popup = None	# the popup up when it began: on macOS a menu gone may stay one
 		self.running = False	# the gesture is being run (a menu it opened shows)
 		self.eatmenu = False	# a right press was taken: no context menu for it
 		self.idlekey = None	# idlekey(obj, ev): the keys with no gesture (space at the mouse)
@@ -136,6 +137,7 @@ class Router(QObject):
 		wheel it is sent the wheel events too"""
 		self.cancel()
 		self.view, self.gen, self.wheel, self.mode = view, gen, wheel, True
+		self.popup = QApplication.instance().activePopupWidget()
 		shown(view)
 		self.step(lambda: next(gen))
 
@@ -160,6 +162,7 @@ class Router(QObject):
 		self.timer.stop()
 		self.view = self.gen = None
 		self.wheel = self.mode = False
+		self.popup = None
 		shown(v)
 		if v is not None and isValid(v) and v.gestureend is not None:
 			QTimer.singleShot(0, lambda: isValid(v) and not self.active(v) and v.gestureend())
@@ -205,6 +208,7 @@ class Router(QObject):
 			if gen is None or gen is False:
 				continue
 			self.view, self.gen, self.wheel, self.mode = view, gen, False, False
+			self.popup = QApplication.instance().activePopupWidget()
 			shown(view)
 			self.running = True
 			try:
@@ -243,7 +247,7 @@ class Router(QObject):
 				return self.idlekey(obj, ev)
 			return False
 		app = QApplication.instance()
-		if app.activePopupWidget() is not None:
+		if app.activePopupWidget() not in (None, self.popup):
 			return False	# a menu the gesture opened, say
 		win = self.view.window()
 		if obj.window() is not win:
