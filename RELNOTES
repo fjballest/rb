@@ -1,5 +1,6 @@
-	- util: the wheel on an image that fits its view zooms it, where it
-	  had nothing to scroll and did nothing (ImageView.datawheel).
+	- util: the wheel on an image with nothing to scroll takes it a
+	  little past its edge and it springs back, as on a phone; it did
+	  nothing (ImageView.overscroll).
 	- util: ImageView.setnotice, a blank view with a line saying why
 	  there is no image yet (and a turning arc while busy).
 v4.7 2026-12-31

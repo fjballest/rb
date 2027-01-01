@@ -41,6 +41,11 @@ SPINPX = 28	# the busy arc over it
 SPINARC = 270	# how much of a circle the arc is, in degrees
 SPINSTEP = 30	# how far it turns each SPINMS
 SPINMS = 80
+OVERMAX = 60	# pixels an image with nothing to scroll goes past its edge under the wheel, at most
+OVERSTEP = 14	# pixels a wheel step takes it, fewer as it nears OVERMAX
+OVERMS = 120	# ms after the last wheel step it springs back
+SPRINGMS = 16	# a step of the spring back, which takes SPRING of what is left
+SPRING = 0.4
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
 	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib",
@@ -183,6 +188,11 @@ class ImageView(QGraphicsView):
 		self.spintimer = QTimer(self)
 		self.spintimer.setInterval(SPINMS)
 		self.spintimer.timeout.connect(self.turnspin)
+		self.over = None	# [scene rect, viewport offset] of an image pushed past its edge by the wheel (see overscroll)
+		self.overtimer = QTimer(self, singleShot=True, interval=OVERMS)
+		self.springtimer = QTimer(self, interval=SPRINGMS)
+		self.springtimer.timeout.connect(self.springstep)
+		self.overtimer.timeout.connect(self.springtimer.start)
 		self.zoomhook = None	# zoomhook(factor, viewport point), True when it zoomed instead (factor None: all again)
 		self.datalike = True	# scrolls zoom, scroll or stretch by where they are, as in a data chart (see wheelzone)
 		self.dclickzoom = True	# double clicks on the image zoom; a trackpad double tap always does
@@ -253,6 +263,9 @@ class ImageView(QGraphicsView):
 		self.commitedit()
 		self.notice = None
 		self.spintimer.stop()
+		self.over = None	# its scene rect is the new image's
+		self.overtimer.stop()
+		self.springtimer.stop()
 		self.loading = True
 		self.cross = None
 		self.scene().clear()
@@ -642,9 +655,9 @@ class ImageView(QGraphicsView):
 	def wheelzone(self, at):
 		"""what a scroll at viewport point at does, as on a data chart: "p"
 		stretch it up and down (by the left or right edge), "t" stretch it
-		sideways (by the top or bottom edge), "s" scroll (elsewhere; where
-		the image fits, it zooms). With shift a scroll zooms anywhere, "z"
-		(see datawheel)"""
+		sideways (by the top or bottom edge), "s" scroll (elsewhere; with
+		nothing to scroll, see overscroll). With shift a scroll zooms
+		anywhere, "z" (see datawheel)"""
 		r = self.viewport().rect()
 		w, h = max(1, r.width()), max(1, r.height())
 		bx, by = min(self.BORDER, w / 5), min(self.BORDER, h / 5)
@@ -688,8 +701,10 @@ class ImageView(QGraphicsView):
 		bar = self.verticalScrollBar() if ad.y() else self.horizontalScrollBar()
 		if zone == "s" and bar.maximum() > bar.minimum():
 			return False	# it scrolls
-		if zone == "s":	# nothing to scroll (it fits): it zooms, or the wheel would do nothing
-			zone = "z"
+		if zone == "s":
+			step = QPointF(0, ad.y()) if ad.y() else QPointF(ad.x(), 0)
+			self.overscroll(step * OVERSTEP / 120)
+			return True
 		dy = ad.y() or ad.x()
 		if not dy:
 			return True
@@ -702,6 +717,40 @@ class ImageView(QGraphicsView):
 		else:
 			self.stretch(f, 1, at)
 		return True
+
+	def overscroll(self, step):
+		"""the wheel with nothing to scroll that way: the image goes past
+		its edge by step (viewport pixels, fewer as it nears OVERMAX),
+		showing the space beyond, and springs back once the wheel stops"""
+		if self.over is None:
+			self.over = [self.sceneRect(), QPointF()]
+		self.springtimer.stop()
+		o = self.over[1]
+		give = max(0.0, 1 - max(abs(o.x()), abs(o.y())) / OVERMAX)
+		o = o + step * give
+		self.over[1] = QPointF(max(-OVERMAX, min(OVERMAX, o.x())), max(-OVERMAX, min(OVERMAX, o.y())))
+		self.placeover()
+		self.overtimer.start()
+
+	def placeover(self):
+		"""the image moved by the offset of over, its scene rect moved the other way"""
+		r, o = self.over
+		t = self.transform()
+		self.setSceneRect(r.translated(-o.x() / (t.m11() or 1), -o.y() / (t.m22() or 1)))
+
+	def springstep(self):
+		"""a step of the image going back from past its edge (see overscroll)"""
+		if self.over is None:
+			self.springtimer.stop()
+			return
+		o = self.over[1] * (1 - SPRING)
+		if o.manhattanLength() < 1:
+			self.springtimer.stop()
+			self.setSceneRect(self.over[0])
+			self.over = None
+			return
+		self.over[1] = o
+		self.placeover()
 
 	def resizeEvent(self, ev):
 		super().resizeEvent(ev)
