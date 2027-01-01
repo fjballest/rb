@@ -43,7 +43,9 @@ SPINSTEP = 30	# how far it turns each SPINMS
 SPINMS = 80
 OVERMAX = 60	# pixels an image with nothing to scroll goes past its edge under the wheel, at most
 OVERSTEP = 14	# pixels a wheel step takes it, fewer as it nears OVERMAX
-OVERMS = 40	# ms after the last wheel step it springs back
+OVERMS = 40	# ms after the last wheel step it springs back, if not gone OVERPUSH out already
+OVERPUSH = 30	# pixels out at which it springs back at once, the rest of that scroll ignored
+OVERQUIET = 250	# ms with no wheel that end a scroll (trackpads go on sending it)
 SPRINGMS = 16	# a step of the spring back, which takes SPRING of what is left
 SPRING = 0.5
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
@@ -193,6 +195,9 @@ class ImageView(QGraphicsView):
 		self.springtimer = QTimer(self, interval=SPRINGMS)
 		self.springtimer.timeout.connect(self.springstep)
 		self.overtimer.timeout.connect(self.springtimer.start)
+		self.overeat = False	# the rest of a scroll that bounced is ignored (see overscroll)
+		self.quiettimer = QTimer(self, singleShot=True, interval=OVERQUIET)
+		self.quiettimer.timeout.connect(lambda: setattr(self, "overeat", False))
 		self.zoomhook = None	# zoomhook(factor, viewport point), True when it zoomed instead (factor None: all again)
 		self.datalike = True	# scrolls zoom, scroll or stretch by where they are, as in a data chart (see wheelzone)
 		self.dclickzoom = True	# double clicks on the image zoom; a trackpad double tap always does
@@ -732,7 +737,11 @@ class ImageView(QGraphicsView):
 	def overscroll(self, step):
 		"""the wheel with nothing to scroll that way: the image goes past
 		its edge by step (viewport pixels, fewer as it nears OVERMAX),
-		showing the space beyond, and springs back once the wheel stops"""
+		showing the space beyond; OVERPUSH out, or once the wheel stops,
+		it springs back, and the rest of that scroll is ignored"""
+		self.quiettimer.start()
+		if self.overeat:
+			return
 		if self.over is None:
 			self.over = [self.sceneRect(), QPointF()]
 		self.springtimer.stop()
@@ -741,7 +750,12 @@ class ImageView(QGraphicsView):
 		o = o + step * give
 		self.over[1] = QPointF(max(-OVERMAX, min(OVERMAX, o.x())), max(-OVERMAX, min(OVERMAX, o.y())))
 		self.placeover()
-		self.overtimer.start()
+		if max(abs(self.over[1].x()), abs(self.over[1].y())) >= OVERPUSH:
+			self.overeat = True
+			self.overtimer.stop()
+			self.springtimer.start()
+		else:
+			self.overtimer.start()
 
 	def overdrag(self, d):
 		"""the image dragged by d (viewport pixels) from where it was

@@ -1,3 +1,5 @@
+	- util: a scroll past the edge of an image with nothing to scroll
+	  bounces back once 30 pixels out, the rest of it ignored.
 	- util: a drag of an image with nothing to pan moves it a little,
 	  held back, and it goes back in place once let go (ImageView.overdrag).
 	- util: ImageView.cover, a notice over the image kept till the next
