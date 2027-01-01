@@ -1,3 +1,4 @@
+v4.7.1 2027-01-01
 	- Drawing: after a tool picked from a menu (space tools, EQHs), the
 	  line follows the mouse from the first click again. On macOS a menu
 	  gone can stay the app's popup, and a gesture then let every move
