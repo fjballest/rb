@@ -1,3 +1,5 @@
+	- util: ImageView.setnotice, a blank view with a line saying why
+	  there is no image yet (and a turning arc while busy).
 v4.7 2026-12-31
 	- util: ImageView.shadefn, an app's rects shaded as if behind the
 	  image (DayJournal shades a held candle on lower time frames).

@@ -14,7 +14,8 @@ import time
 
 from PySide6.QtCore import QEvent, QLineF, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
-	QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
+	QColor, QCursor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPalette,
+	QPen, QPixmap
 )
 from PySide6.QtWidgets import (
 	QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem,
@@ -35,6 +36,11 @@ HANDLE = 7	# the size of the handles of a drawing selected, in pixels
 TEXTHOLDMS = 500	# the button held this long on a text box selected writes in it
 PASTEPART = 0.4	# of the view, the width and height an image pasted takes at most
 GRAB = 16	# how near a point of a drawing (or a level of a position) a drag takes it, in pixels
+NOTICEPX = 16	# the size of a notice's text (see setnotice), in pixels
+SPINPX = 28	# the busy arc over it
+SPINARC = 270	# how much of a circle the arc is, in degrees
+SPINSTEP = 30	# how far it turns each SPINMS
+SPINMS = 80
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
 	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib",
@@ -172,6 +178,11 @@ class ImageView(QGraphicsView):
 		self.navkeys = NAVKEYS
 		self.keyhelp = ()	# the app's: [(keys, what they do)] of its own keys (navkeys, enterkey), for the ? popup
 		self.resizehook = None	# called when the view changes size
+		self.notice = None	# (text, busy) shown instead of an image: why there is none yet (see setnotice)
+		self.spin = 0	# the angle of the busy notice's arc, turned by spintimer
+		self.spintimer = QTimer(self)
+		self.spintimer.setInterval(SPINMS)
+		self.spintimer.timeout.connect(self.turnspin)
 		self.zoomhook = None	# zoomhook(factor, viewport point), True when it zoomed instead (factor None: all again)
 		self.datalike = True	# scrolls zoom, scroll or stretch by where they are, as in a data chart (see wheelzone)
 		self.dclickzoom = True	# double clicks on the image zoom; a trackpad double tap always does
@@ -240,6 +251,8 @@ class ImageView(QGraphicsView):
 		self.cropper = None
 		self.picker = None
 		self.commitedit()
+		self.notice = None
+		self.spintimer.stop()
 		self.loading = True
 		self.cross = None
 		self.scene().clear()
@@ -293,6 +306,42 @@ class ImageView(QGraphicsView):
 
 	def hasimage(self):
 		return self.pixitem is not None
+
+	def setnotice(self, text, busy=False):
+		"""no image, but text in the middle of a blank view saying why
+		(Starting…, No data), with a turning arc while busy"""
+		if self.notice == (text, busy) and not self.hasimage():
+			return
+		self.setimage(None)
+		self.notice = (text, busy)
+		if busy:
+			self.spintimer.start()
+		self.viewport().update()
+
+	def turnspin(self):
+		self.spin = (self.spin + SPINSTEP) % 360
+		self.viewport().update()
+
+	def drawnotice(self, painter):
+		text, busy = self.notice
+		r = QRectF(self.viewport().rect())
+		painter.save()
+		painter.resetTransform()
+		painter.fillRect(r, self.palette().color(QPalette.ColorRole.Base))
+		c = self.palette().color(QPalette.ColorRole.PlaceholderText)
+		f = painter.font()
+		f.setPixelSize(NOTICEPX)
+		painter.setFont(f)
+		painter.setPen(c)
+		painter.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
+		if busy:
+			pen = QPen(c, 3)
+			pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+			painter.setPen(pen)
+			a = QRectF(0, 0, SPINPX, SPINPX)
+			a.moveCenter(r.center() - QPointF(0, NOTICEPX + SPINPX))
+			painter.drawArc(a, -self.spin * 16, SPINARC * 16)
+		painter.restore()
 
 	def shapes(self):
 		"""the drawn items, in the order they were drawn"""
@@ -1937,6 +1986,9 @@ class ImageView(QGraphicsView):
 
 	def drawForeground(self, painter, rect):
 		super().drawForeground(painter, rect)
+		if self.notice is not None:
+			self.drawnotice(painter)
+			return
 		self.drawshade(painter)
 		self.drawhandles(painter)
 		if self.picker is not None:
