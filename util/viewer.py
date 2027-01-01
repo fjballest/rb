@@ -43,9 +43,9 @@ SPINSTEP = 30	# how far it turns each SPINMS
 SPINMS = 80
 OVERMAX = 60	# pixels an image with nothing to scroll goes past its edge under the wheel, at most
 OVERSTEP = 14	# pixels a wheel step takes it, fewer as it nears OVERMAX
-OVERMS = 120	# ms after the last wheel step it springs back
+OVERMS = 40	# ms after the last wheel step it springs back
 SPRINGMS = 16	# a step of the spring back, which takes SPRING of what is left
-SPRING = 0.4
+SPRING = 0.5
 TOOLS = ("select", "pencil", "line", "arrow", "circle", "rect", "text", "fib", "trade")
 TOOLKEYS = {Qt.Key.Key_S: "select", Qt.Key.Key_P: "pencil", Qt.Key.Key_L: "line", Qt.Key.Key_A: "arrow",
 	Qt.Key.Key_C: "circle", Qt.Key.Key_R: "rect", Qt.Key.Key_T: "text", Qt.Key.Key_F: "fib",
@@ -328,6 +328,17 @@ class ImageView(QGraphicsView):
 		self.setimage(None)
 		self.notice = (text, busy)
 		if busy:
+			self.spintimer.start()
+		self.viewport().update()
+
+	def cover(self, text):
+		"""text and the turning arc over the image, kept, till the next one
+		is shown (setimage): it is being drawn again, for a new size say;
+		None takes the cover away"""
+		self.notice = (text, True) if text is not None else None
+		if text is None:
+			self.spintimer.stop()
+		else:
 			self.spintimer.start()
 		self.viewport().update()
 

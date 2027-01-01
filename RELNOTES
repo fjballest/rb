@@ -1,3 +1,5 @@
+	- util: ImageView.cover, a notice over the image kept till the next
+	  one; the spring back past an edge comes sooner and faster.
 	- util: the wheel on an image with nothing to scroll takes it a
 	  little past its edge and it springs back, as on a phone; it did
 	  nothing (ImageView.overscroll).
