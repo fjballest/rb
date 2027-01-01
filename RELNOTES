@@ -1,3 +1,8 @@
+	- util: a press taken by a gesture gives its image the focus, as Qt
+	  would (Router.start); a pick from a menu of the space tools acts
+	  once the menu is gone (QuickBar.done); ImageView.inputframe, a thin
+	  border on the view getting the input, for the apps that want it
+	  (DayJournal). Shared with DayJournal.
 	- util: ellipses can be filled (Fill and Transparency in their form),
 	  and a text box's background has a Transparency (16% by default, as
 	  before); the border stays solid. Kept in looks and Edit Looks.

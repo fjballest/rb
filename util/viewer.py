@@ -219,6 +219,7 @@ class ImageView(QGraphicsView):
 		self.formfn = None
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		self.shadefn = None	# an app's: () -> [QRectF], scene rects shaded as if behind the image (see SHADE)
+		self.inputframe = False	# an app's: a thin border on the view while it gets the input (see getsinput)
 		self.renderfn = None	# an app's: (img) -> image img of renderimage with what it shows over the view added
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -2491,6 +2492,45 @@ class ImageView(QGraphicsView):
 		return super().event(ev)
 
 	# ---- keys ----
+	INPUTFRAME = 2	# px, the border of the view getting the input (see inputframe)
+	INPUTALPHA = 110	# of the accent color it is drawn in: seen, not loud
+
+	def getsinput(self):
+		"""whether the mouse and the keys go to this view: the one a
+		gesture is going on in, else the one with the focus in the active
+		window"""
+		r = gesture.router()
+		if r.active():
+			return r.active(self)
+		return self.hasFocus() and self.window().isActiveWindow()
+
+	def paintEvent(self, ev):
+		super().paintEvent(ev)
+		if not self.inputframe or not self.getsinput():
+			return
+		c = QColor(look.ACCENT)
+		c.setAlpha(self.INPUTALPHA)
+		pen = QPen(c, self.INPUTFRAME)
+		pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+		p = QPainter(self.viewport())
+		p.setPen(pen)
+		h = self.INPUTFRAME / 2
+		p.drawRect(QRectF(self.viewport().rect()).adjusted(h, h, -h, -h))
+		p.end()
+
+	def focusInEvent(self, ev):
+		super().focusInEvent(ev)
+		self.viewport().update()	# its border (see inputframe)
+
+	def focusOutEvent(self, ev):
+		super().focusOutEvent(ev)
+		self.viewport().update()
+
+	def changeEvent(self, ev):
+		super().changeEvent(ev)
+		if ev.type() == QEvent.Type.ActivationChange:
+			self.viewport().update()
+
 	def keyPressEvent(self, ev):
 		f = self.scene().focusItem()
 		if isinstance(f, TextShape) and f.editing():

@@ -136,6 +136,7 @@ class Router(QObject):
 		wheel it is sent the wheel events too"""
 		self.cancel()
 		self.view, self.gen, self.wheel, self.mode = view, gen, wheel, True
+		shown(view)
 		self.step(lambda: next(gen))
 
 	def cancel(self, view=None):
@@ -159,6 +160,7 @@ class Router(QObject):
 		self.timer.stop()
 		self.view = self.gen = None
 		self.wheel = self.mode = False
+		shown(v)
 		if v is not None and isValid(v) and v.gestureend is not None:
 			QTimer.singleShot(0, lambda: isValid(v) and not self.active(v) and v.gestureend())
 
@@ -191,8 +193,11 @@ class Router(QObject):
 		return self.step(lambda: gen.send(ev))
 
 	def start(self, view, ev):
-		"""a press on view with no gesture going on: its starters are tried
-		in order (view.pressfn sees it first); whether one took it"""
+		"""a press on view with no gesture going on: the view takes the
+		focus, and its starters are tried in order (view.pressfn sees it
+		first); whether one took it"""
+		if view.focusPolicy() & Qt.FocusPolicy.ClickFocus and not view.hasFocus():
+			view.setFocus(Qt.FocusReason.MouseFocusReason)	# as Qt does for a press: a gesture taking it keeps it from Qt
 		if view.pressfn is not None:
 			view.pressfn(ev)
 		for fn in view.starters():
@@ -200,6 +205,7 @@ class Router(QObject):
 			if gen is None or gen is False:
 				continue
 			self.view, self.gen, self.wheel, self.mode = view, gen, False, False
+			shown(view)
 			self.running = True
 			try:
 				r = next(gen)
@@ -267,6 +273,12 @@ class Router(QObject):
 		if taken and ev.type() in PRESSES and ev.button() == Qt.MouseButton.RightButton:
 			self.eatmenu = True
 		return taken
+
+def shown(view):
+	"""view drawn again: whether it gets the input changed (its border,
+	see ImageView.inputframe)"""
+	if view is not None and isValid(view):
+		view.viewport().update()
 
 def viewof(w):
 	"""the image view whose viewport is widget w, or None"""
