@@ -18,7 +18,8 @@ from PySide6.QtWidgets import (
 
 from util import look, phosphor
 from util.drawing import (
-	DRAWCOLOR, EXTENDS, FILLALPHA, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
+	DRAWCOLOR, EXTENDS, FILLALPHA, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels,
+	fromdict, haslook, parselevels
 )
 from util.viewer import (
 	ALIGNS, DASHNAMES, VALIGNS, ColorButton, NameBox, askreplace, combo, namekey, pickcolor, sortednames
@@ -374,6 +375,23 @@ def lookmark(kind, look):
 	if kind == "fib":
 		return {"levels": look["levels"]}
 	return look
+
+def lookname(d):
+	"""the name of the look (built-in or saved, in the order of the menus)
+	shape d, as saved, was made with (see lookmark), or "" if none"""
+	kind = d.get("kind") if isinstance(d, dict) else None
+	if kind not in LOOKKINDS:
+		return ""
+	it = fromdict(d)
+	if it is None:
+		return ""
+	looks = builtinsets(kind)
+	for n, v in saved(kind).items():
+		looks.setdefault(n, v)
+	for name, look in looks.items():
+		if haslook(it, lookmark(kind, look)):
+			return name
+	return ""
 
 def changedlook(kind, look, changes):
 	"""look of kind with changes, {key: value}, of the properties its kind
