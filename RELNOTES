@@ -1,6 +1,10 @@
 	- util: ellipses can be filled (Fill and Transparency in their form),
 	  and a text box's background has a Transparency (16% by default, as
 	  before); the border stays solid. Kept in looks and Edit Looks.
+	- util: space shows the tools of the image under the mouse, in
+	  whatever window, and makes that window the active one; the tool
+	  picked is that image's, not the one with the focus (viewat,
+	  spaceatmouse, QuickBar.picked; shared with DayJournal).
 	- util: a scroll past the edge of an image with nothing to scroll
 	  bounces back once 30 pixels out, the rest of it ignored.
 	- util: a drag of an image with nothing to pan moves it a little,
