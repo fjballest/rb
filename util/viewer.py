@@ -219,6 +219,7 @@ class ImageView(QGraphicsView):
 		self.formfn = None
 		self.overfn = None	# an app's: (painter) paints what the crosshair's tags must not hide, over them
 		self.shadefn = None	# an app's: () -> [QRectF], scene rects shaded as if behind the image (see SHADE)
+		self.inputframe = False	# an app's: a thin border on the view while it gets the input (see getsinput)
 		self.renderfn = None	# an app's: (img) -> image img of renderimage with what it shows over the view added
 		# the magnet: with it on, the points of drawings go to the open,
 		# high, low or close of the candle nearest, where snapfn, a data
@@ -2491,6 +2492,45 @@ class ImageView(QGraphicsView):
 		return super().event(ev)
 
 	# ---- keys ----
+	INPUTFRAME = 2	# px, the border of the view getting the input (see inputframe)
+	INPUTALPHA = 110	# of the accent color it is drawn in: seen, not loud
+
+	def getsinput(self):
+		"""whether the mouse and the keys go to this view: the one a
+		gesture is going on in, else the one with the focus in the active
+		window"""
+		r = gesture.router()
+		if r.active():
+			return r.active(self)
+		return self.hasFocus() and self.window().isActiveWindow()
+
+	def paintEvent(self, ev):
+		super().paintEvent(ev)
+		if not self.inputframe or not self.getsinput():
+			return
+		c = QColor(look.ACCENT)
+		c.setAlpha(self.INPUTALPHA)
+		pen = QPen(c, self.INPUTFRAME)
+		pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+		p = QPainter(self.viewport())
+		p.setPen(pen)
+		h = self.INPUTFRAME / 2
+		p.drawRect(QRectF(self.viewport().rect()).adjusted(h, h, -h, -h))
+		p.end()
+
+	def focusInEvent(self, ev):
+		super().focusInEvent(ev)
+		self.viewport().update()	# its border (see inputframe)
+
+	def focusOutEvent(self, ev):
+		super().focusOutEvent(ev)
+		self.viewport().update()
+
+	def changeEvent(self, ev):
+		super().changeEvent(ev)
+		if ev.type() == QEvent.Type.ActivationChange:
+			self.viewport().update()
+
 	def keyPressEvent(self, ev):
 		f = self.scene().focusItem()
 		if isinstance(f, TextShape) and f.editing():
@@ -2834,32 +2874,13 @@ class RectDialog(QDialog):
 	def __init__(self, it, parent=None):
 		super().__init__(parent)
 		self.setWindowTitle("Rectangle")
-		self.fillcolor = it.fill or it.color
 		form = QFormLayout(self)
 		self.width = combo([(f"{w:g} px", w) for w in WIDTHS], it.width)
 		form.addRow("Width:", self.width)
 		self.dash = combo(DASHNAMES, it.dash)
 		form.addRow("Style:", self.dash)
-		self.fillbox = QCheckBox("Fill")
-		self.fillbox.setChecked(bool(it.fill))
-		self.colorbtn = QPushButton()
-		self.colorbtn.setToolTip("the fill color")
-		self.colorbtn.clicked.connect(self.choosecolor)
-		self.alpha = QSlider(Qt.Orientation.Horizontal)
-		self.alpha.setRange(0, 100)	# % of transparency
-		self.alpha.setValue(round(100 - it.alpha * 100 / 255))
-		self.alpha.setToolTip("transparency: 0% hides what is under it, 100% shows it all")
-		self.alphal = QLabel()
-		self.alpha.valueChanged.connect(lambda v: self.alphal.setText(f"{v}%"))
-		self.alphal.setText(f"{self.alpha.value()}%")
-		row = QHBoxLayout()
-		row.addWidget(self.fillbox)
-		row.addWidget(self.colorbtn)
-		form.addRow(row)
-		row = QHBoxLayout()
-		row.addWidget(self.alpha, 1)
-		row.addWidget(self.alphal)
-		form.addRow("Transparency:", row)
+		self.fillbox, self.fillbtn = fillrows(self, form, "Fill", it.fill or it.color, bool(it.fill), it.alpha,
+			"off: only its border, on what is under it")
 		self.middlebox = QCheckBox("Line across the middle")
 		self.middlebox.setChecked(it.middle)
 		self.midcolor = ColorButton(it.midcolor or it.color, "Middle line color", self)
@@ -2884,11 +2905,9 @@ class RectDialog(QDialog):
 		bb.accepted.connect(self.accept)
 		bb.rejected.connect(self.reject)
 		form.addRow(bb)
-		self.fillbox.toggled.connect(self.enable)
 		self.middlebox.toggled.connect(self.enable)
-		self.showcolor()
 		self.enable()
-		for sig in (self.fillbox.toggled, self.alpha.valueChanged, self.middlebox.toggled, self.midcolor.picked,
+		for sig in (self.middlebox.toggled, self.midcolor.picked,
 				self.label.textChanged, self.align.currentIndexChanged, self.labelcolor.picked,
 				self.width.currentIndexChanged, self.dash.currentIndexChanged):
 			sig.connect(lambda *_: self.changed.emit())
@@ -2902,29 +2921,11 @@ class RectDialog(QDialog):
 		super().accept()
 
 	def enable(self):
-		on = self.fillbox.isChecked()
-		self.colorbtn.setEnabled(on)
-		self.alpha.setEnabled(on)
 		self.midcolor.setEnabled(self.middlebox.isChecked())
-
-	def showcolor(self):
-		pm = QPixmap(14, 14)
-		pm.fill(QColor(self.fillcolor))
-		self.colorbtn.setIcon(QIcon(pm))
-		self.colorbtn.setText("Color…")
-
-	def choosecolor(self):
-		old = self.fillcolor
-		def show(c):
-			self.fillcolor = c
-			self.showcolor()
-			self.changed.emit()
-		show(pickcolor(old, self, "Fill color", show) or old)
 
 	def props(self):
 		return {"width": self.width.currentData(), "dash": self.dash.currentData(),
-			"fill": self.fillcolor if self.fillbox.isChecked() else None,
-			"alpha": round((100 - self.alpha.value()) * 255 / 100),
+			"fill": self.fillbtn.color if self.fillbox.isChecked() else None, "alpha": alphaof(self),
 			"middle": self.middlebox.isChecked(), "label": self.label.text().strip(),
 			"align": self.align.currentData(), "size": self.size.currentData(), "style": self.textstyle.currentData(),
 			"midcolor": None if self.midcolor.color == self.color else self.midcolor.color,
@@ -2969,6 +2970,47 @@ class ColorButton(QPushButton):
 		if c is None:
 			show(old)
 
+def fillrows(dlg, form, text, color, on, alpha, tip):
+	"""rows of form for the fill of a drawing: a check (text, with tip)
+	and its color, then its transparency (dlg.alpha, from alpha, 0 to 255),
+	for the fill alone, not the border; (the check, its color button).
+	They emit dlg.changed"""
+	box = QCheckBox(text)
+	box.setChecked(on)
+	box.setToolTip(tip)
+	btn = ColorButton(color, f"{text} color", dlg)
+	row = QHBoxLayout()
+	row.addWidget(box)
+	row.addWidget(btn)
+	row.addStretch()
+	form.addRow("", row)
+	dlg.alpha = QSlider(Qt.Orientation.Horizontal)
+	dlg.alpha.setRange(0, 100)	# % of transparency
+	dlg.alpha.setValue(round(100 - alpha * 100 / 255))
+	dlg.alpha.setToolTip("transparency of the fill: 0% hides what is under it, 100% shows it all")
+	dlg.alphastart = (dlg.alpha.value(), alpha)	# not moved: kept as it was, not rounded
+	shown = QLabel(f"{dlg.alpha.value()}%")
+	dlg.alpha.valueChanged.connect(lambda v: shown.setText(f"{v}%"))
+	row = QHBoxLayout()
+	row.addWidget(dlg.alpha, 1)
+	row.addWidget(shown)
+	form.addRow("Transparency:", row)
+	def enable(on):
+		btn.setEnabled(on)
+		dlg.alpha.setEnabled(on)
+	box.toggled.connect(enable)
+	enable(on)
+	for sig in (box.toggled, btn.picked, dlg.alpha.valueChanged):
+		sig.connect(lambda *_: dlg.changed.emit())
+	return box, btn
+
+def alphaof(dlg):
+	"""the alpha (0 to 255) of the transparency slider of fillrows in dlg"""
+	v, alpha = dlg.alphastart
+	if dlg.alpha.value() == v:
+		return alpha
+	return round((100 - dlg.alpha.value()) * 255 / 100)
+
 VALIGNS = (("Above", "above"), ("Center", "center"), ("Below", "below"))
 class TextDialog(QDialog):
 	"""asks for the color, size and style of a text box, whether it has a
@@ -2986,23 +3028,14 @@ class TextDialog(QDialog):
 		self.border = QCheckBox("Frame")
 		self.border.setChecked(it.border)
 		form.addRow("", self.border)
-		self.hasbg = QCheckBox("Background")
-		self.hasbg.setChecked(bool(it.bg))
-		self.hasbg.setToolTip("off: the text alone, on what is under it")
-		self.bg = ColorButton(it.bg or TEXTBG, "Background color", self)
-		self.bg.setEnabled(bool(it.bg))
-		self.hasbg.toggled.connect(self.bg.setEnabled)
-		row = QHBoxLayout()
-		row.addWidget(self.hasbg)
-		row.addWidget(self.bg)
-		row.addStretch()
-		form.addRow("", row)
+		self.hasbg, self.bg = fillrows(self, form, "Background", it.bg or TEXTBG, bool(it.bg), it.alpha,
+			"off: the text alone, on what is under it")
 		namerow(self, form, "Text", {"Plain"})
 		bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
 		bb.accepted.connect(self.accept)
 		bb.rejected.connect(self.reject)
 		form.addRow(bb)
-		for sig in (self.color.picked, self.border.toggled, self.hasbg.toggled, self.bg.picked):
+		for sig in (self.color.picked, self.border.toggled):
 			sig.connect(lambda *_: self.changed.emit())
 
 	def name(self):
@@ -3015,7 +3048,8 @@ class TextDialog(QDialog):
 
 	def props(self):
 		return {"color": self.color.color, "size": self.size.currentData(), "style": self.textstyle.currentData(),
-			"border": self.border.isChecked(), "bg": self.bg.color if self.hasbg.isChecked() else ""}
+			"border": self.border.isChecked(), "bg": self.bg.color if self.hasbg.isChecked() else "",
+			"alpha": alphaof(self)}
 
 # which way before and after go, for a line not vertical (False) or vertical (True)
 EXTENDHINTS = {False: {"before": " (left)", "after": " (right)"}, True: {"before": " (up)", "after": " (down)"}}
@@ -3048,7 +3082,8 @@ def textrows(dlg, form, it):
 
 class ShapeDialog(QDialog):
 	"""asks for the color, width, line style and label of a line, arrow or
-	circle; changed is emitted on every change, to show it"""
+	circle, and the fill of a circle; changed is emitted on every change,
+	to show it"""
 	changed = Signal()
 
 	def __init__(self, it, parent=None):
@@ -3061,6 +3096,10 @@ class ShapeDialog(QDialog):
 		form.addRow("Width:", self.width)
 		self.dash = combo(DASHNAMES, it.dash)
 		form.addRow("Style:", self.dash)
+		self.fillbox = None
+		if it.kind == "circle":
+			self.fillbox, self.fillbtn = fillrows(self, form, "Fill", it.fill or it.color, bool(it.fill), it.alpha,
+				"off: only its outline, on what is under it")
 		self.label = QLineEdit(it.label)
 		self.label.setPlaceholderText("a label for it")
 		form.addRow("Label:", self.label)
@@ -3135,4 +3174,6 @@ class ShapeDialog(QDialog):
 			"label": self.label.text().strip(), "valign": self.valign.currentData(),
 			"align": self.align.currentData(), "size": self.size.currentData(), "style": self.textstyle.currentData(),
 			"labelcolor": None if self.labelsame else self.labelcolor.color} | (
-			{"extend": self.extend.currentData(), "mark": self.mark.isChecked()} if self.extend is not None else {})
+			{"extend": self.extend.currentData(), "mark": self.mark.isChecked()} if self.extend is not None else {}) | (
+			{"fill": self.fillbtn.color if self.fillbox.isChecked() else None, "alpha": alphaof(self)}
+			if self.fillbox is not None else {})

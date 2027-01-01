@@ -32,6 +32,7 @@ LABELSIZE = 16	# the size of labels kept without one (old files)
 DRAWCOLOR = "#000000"	# the color the tools start with
 DRAWWIDTH = 2.0	# the line width the tools start with
 TEXTSIZE = 14	# the text size they start with: text boxes, labels, fib levels
+FILLALPHA = 64	# how opaque the fill of a rectangle or ellipse is, by default (0 to 255)
 LABELSTYLE = "bold"	# the style (TEXTSTYLES) of a label kept without one: of a line, arrow, ellipse or rectangle
 TEXTSTYLES = (("Normal", "normal"), ("Bold", "bold"), ("Slant", "slant"), ("Bold slant", "boldslant"))
 
@@ -57,6 +58,12 @@ def labelfont(it):
 def allprops(it):
 	"""what setprops can change in it, to undo it"""
 	return {k: getattr(it, k) for k in it.PROPS + ("color", "width")}
+
+def fillcolor(it, color=None):
+	"""the color that fills it: color, or its fill, as opaque as its alpha"""
+	c = QColor(color or it.fill)
+	c.setAlpha(int(it.alpha))
+	return c
 
 def setprops(it, d):
 	"""set the PROPS of item it in d, and its color and width, if there"""
@@ -504,16 +511,18 @@ class LineShape(QGraphicsLineItem):
 
 class CircleShape(QGraphicsEllipseItem):
 	"""an ellipse (a circle when both radii are the same), solid, dashed
-	or dotted (dash), with a label above, across or below it (valign), at
-	its left, middle or right (align). Double click calls edit(self)"""
-	PROPS = ("dash", "label", "labelcolor", "valign", "align", "size", "style")
+	or dotted (dash), optionally filled (fill color and alpha, 0 to 255,
+	for the fill alone), with a label above, across or below it (valign),
+	at its left, middle or right (align). Double click calls edit(self)"""
+	PROPS = ("fill", "alpha", "dash", "label", "labelcolor", "valign", "align", "size", "style")
 
 	def __init__(self, rect, color, width, dash="solid", label="", labelcolor=None, valign="above",
-			align="center", size=LABELSIZE, style=LABELSTYLE):
+			align="center", size=LABELSIZE, style=LABELSTYLE, fill=None, alpha=FILLALPHA):
 		super().__init__(rect)
 		self.kind = "circle"
 		self.color = color
 		self.width = width
+		self.fill, self.alpha = fill, alpha
 		self.dash, self.label, self.labelcolor, self.valign, self.align, self.size = (
 			dash, label, labelcolor, valign, align, size)
 		self.style = style
@@ -550,12 +559,20 @@ class CircleShape(QGraphicsEllipseItem):
 		return r.united(lr.adjusted(-4, -2, 4, 2)) if lr is not None else r
 
 	def shape(self):
-		# its outline, so the inside doesn't hide what is under it
+		# its outline, so the inside doesn't hide what is under it, unless filled
 		path = QPainterPath()
 		path.addEllipse(self.rect())
+		if self.fill:
+			path.addPath(self.labelpath())
+			return path
 		s = QPainterPathStroker()
 		s.setWidth(max(self.width, 1) + 8)
 		path = s.createStroke(path)
+		path.addPath(self.labelpath())
+		return path
+
+	def labelpath(self):
+		path = QPainterPath()
 		lr = self.labelrect()
 		if lr is not None:
 			path.addRect(lr)
@@ -571,7 +588,7 @@ class CircleShape(QGraphicsEllipseItem):
 			paintlabel(self, painter, lr)
 			clipout(painter, self, lr)
 		painter.setPen(mkpen(self.color, self.width, self.dash))
-		painter.setBrush(Qt.BrushStyle.NoBrush)
+		painter.setBrush(fillcolor(self) if self.fill else Qt.BrushStyle.NoBrush)
 		painter.drawEllipse(self.rect())
 		if lr is not None:
 			painter.restore()
@@ -586,8 +603,10 @@ class CircleShape(QGraphicsEllipseItem):
 		super().mouseDoubleClickEvent(ev)
 
 	def todict(self):
-		return labeldict(self, {"kind": "circle", "rect": rct(self.mapRectToScene(self.rect())),
-			"color": self.color, "width": self.width})
+		d = {"kind": "circle", "rect": rct(self.mapRectToScene(self.rect())), "color": self.color, "width": self.width}
+		if self.fill:
+			d["fill"], d["alpha"] = self.fill, self.alpha
+		return labeldict(self, d)
 
 	def setend(self, p, round_=False):
 		"""while drawing: the ellipse centered at origin that goes through
@@ -673,7 +692,7 @@ class RectShape(QGraphicsRectItem):
 	Double click calls edit(self)"""
 	PROPS = ("fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash", "size", "style")
 
-	def __init__(self, rect, color, width, fill=None, alpha=64, middle=False, label="", align="center",
+	def __init__(self, rect, color, width, fill=None, alpha=FILLALPHA, middle=False, label="", align="center",
 			midcolor=None, labelcolor=None, dash="solid", size=LABELSIZE, style=LABELSTYLE):
 		super().__init__(rect)
 		self.kind = "rect"
@@ -751,9 +770,7 @@ class RectShape(QGraphicsRectItem):
 		painter.setRenderHint(painter.RenderHint.Antialiasing)
 		r = self.rect()
 		if self.fill:
-			c = QColor(self.fill)
-			c.setAlpha(int(self.alpha))
-			painter.fillRect(r, c)
+			painter.fillRect(r, fillcolor(self))
 		painter.setPen(mkpen(self.color, self.width, self.dash))
 		painter.setBrush(Qt.BrushStyle.NoBrush)
 		painter.drawRect(r)
@@ -1254,15 +1271,16 @@ TEXTBG = "#ffffff"	# the background of a text box, by default
 EDITCOLOR = QColor(look.ACCENT)	# the frame of a text box being written
 EDITWIDTH, EDITROUND = 1.5, 3	# its width and the radius of its corners
 CARETWIDTH = 2	# pixels of its caret, so it shows over a selection
-TEXTALPHA = 215	# how opaque its background is
+TEXTALPHA = 215	# how opaque its background is, by default (0 to 255)
 
 class TextShape(QGraphicsTextItem):
 	"""a text box: text in a style (TEXTSTYLES), with a frame (border) or
-	not, on a background color (bg, a bit see-through) or none ("").
+	not, on a background color (bg, as opaque as alpha, 0 to 255, the
+	text and frame always opaque) or none ("").
 	A double click calls edit(self) (its form), or writes in it without
 	one; edited is called with the text before and after writing. While
 	written, its caret is always shown (not blinking), where keys go"""
-	def __init__(self, pos, text, color, size, style="normal", border=True, bg=TEXTBG):
+	def __init__(self, pos, text, color, size, style="normal", border=True, bg=TEXTBG, alpha=TEXTALPHA):
 		super().__init__(text)
 		self.kind = "text"
 		self.color = color
@@ -1270,6 +1288,7 @@ class TextShape(QGraphicsTextItem):
 		self.style = style
 		self.border = border
 		self.bg = bg
+		self.alpha = alpha
 		self.width = 1
 		self.edited = None
 		self.edit = None
@@ -1289,7 +1308,7 @@ class TextShape(QGraphicsTextItem):
 		self.setDefaultTextColor(QColor(color))
 		self.update()
 
-	PROPS = ("size", "style", "border", "bg")
+	PROPS = ("size", "style", "border", "bg", "alpha")
 
 	def setprops(self, d):
 		if "color" in d:
@@ -1309,9 +1328,7 @@ class TextShape(QGraphicsTextItem):
 		r = self.boundingRect()
 		painter.setPen(mkpen(self.color, 1) if self.border else Qt.PenStyle.NoPen)
 		if self.bg:
-			c = QColor(self.bg)
-			c.setAlpha(TEXTALPHA)
-			painter.setBrush(c)
+			painter.setBrush(fillcolor(self, self.bg))
 		else:
 			painter.setBrush(Qt.BrushStyle.NoBrush)
 		painter.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
@@ -1435,7 +1452,8 @@ class TextShape(QGraphicsTextItem):
 
 	def todict(self):
 		return {"kind": "text", "pos": pt(self.scenePos()), "text": self.toPlainText(),
-			"color": self.color, "size": self.size, "style": self.style, "border": self.border, "bg": self.bg}
+			"color": self.color, "size": self.size, "style": self.style, "border": self.border, "bg": self.bg,
+			"alpha": self.alpha}
 
 	def small(self):
 		return False
@@ -1765,10 +1783,11 @@ def fromdict(d):
 			return LineShape(QPointF(*d["p1"]), QPointF(*d["p2"]), color, float(d.get("width", 3)), k == "arrow",
 				dash, **label, extend=d.get("extend"), mark=bool(d.get("mark")), stops=stopsof(d))
 		if k == "circle":
-			return CircleShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), dash, **label)
+			return CircleShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), dash, **label,
+				fill=d.get("fill"), alpha=int(d.get("alpha", FILLALPHA)))
 		if k == "rect":
 			return RectShape(QRectF(*d["rect"]), color, float(d.get("width", 3)), d.get("fill"),
-				int(d.get("alpha", 64)), bool(d.get("middle")), str(d.get("label", "")), str(d.get("align", "center")),
+				int(d.get("alpha", FILLALPHA)), bool(d.get("middle")), str(d.get("label", "")), str(d.get("align", "center")),
 				d.get("midcolor"), d.get("labelcolor"), dash, float(d.get("size", LABELSIZE)), str(d.get("style", LABELSTYLE)))
 		if k == "image":
 			img = pngimage(str(d["png"]))
@@ -1786,7 +1805,8 @@ def fromdict(d):
 			return TradeShape(pts, str(d.get("label", "")), float(d.get("width", 1)), str(d.get("textat", "right"))) if pts else None
 		if k == "text":
 			return TextShape(QPointF(*d["pos"]), str(d.get("text", "")), color, int(d.get("size", 18)),
-				str(d.get("style", "normal")), bool(d.get("border", True)), str(d.get("bg", TEXTBG) or ""))
+				str(d.get("style", "normal")), bool(d.get("border", True)), str(d.get("bg", TEXTBG) or ""),
+				int(d.get("alpha", TEXTALPHA)))
 	except (KeyError, TypeError, ValueError):
 		pass
 	return None

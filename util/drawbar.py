@@ -6,7 +6,7 @@ import json
 import math
 import time
 
-from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QGuiApplication, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from shiboken6 import isValid
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from util import look, phosphor
 from util.drawing import (
-	DRAWCOLOR, EXTENDS, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
+	DRAWCOLOR, EXTENDS, FILLALPHA, TEXTSIZE, TEXTSTYLES, FIBALL, FIBROWS, FIBSETS, RECTSETS, TEXTSETS, FibShape, fmtlevels, parselevels
 )
 from util.viewer import (
 	ALIGNS, DASHNAMES, VALIGNS, ColorButton, NameBox, askreplace, combo, namekey, pickcolor, sortednames
@@ -130,9 +130,9 @@ def savefib(name, levels, diagonal, from2=False, style=None):
 SHAPEKEYS = {
 	"rect": ("color", "width", "fill", "alpha", "middle", "midcolor", "label", "align", "labelcolor", "dash", "size", "style"),
 	"line": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style", "extend", "mark"),
-	"text": ("color", "size", "style", "border", "bg"),
+	"text": ("color", "size", "style", "border", "bg", "alpha"),
 	"arrow": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
-	"circle": ("color", "width", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
+	"circle": ("color", "width", "fill", "alpha", "dash", "label", "labelcolor", "valign", "align", "size", "style"),
 }
 SHAPENAMES = {"rect": "Rect", "line": "Line", "arrow": "Arrow", "circle": "Ellipse", "fib": "Fib", "text": "Text"}
 BUILTINLOOKS = {"rect": RECTSETS, "text": TEXTSETS}	# the built-in looks of the kinds that have them
@@ -749,7 +749,15 @@ class QuickBar(QWidget):
 	def picked(self, *_):
 		"""a tool or a look picked: they go, and its view's window is the
 		active one, the view with the focus (space may show them over a
-		window that wasn't active, see viewer.spaceatmouse)"""
+		window that wasn't active, see viewer.spaceatmouse); once the menu
+		it was picked from is gone: closed, or another window made active,
+		while a menu is still closing, macOS leaves it stuck open, and the
+		app takes it for a popup up: the mouse went to it, not the chart"""
+		QTimer.singleShot(0, self.done)
+
+	def done(self):
+		if not isValid(self):
+			return
 		self.close()
 		v = self.bar.view
 		if isValid(v):
@@ -948,9 +956,7 @@ class WheelPick(QObject):
 def rectswatch(d):
 	"""an icon for the rectangle preset d: its fill and border"""
 	pm = QPixmap(16, 12)
-	c = QColor(d.get("fill") or "#ffffff")
-	c.setAlpha(max(d.get("alpha", 64), 90) if d.get("fill") else 255)
-	pm.fill(c)
+	pm.fill(swatchfill(d) if d.get("fill") else QColor("#ffffff"))
 	p = QPainter(pm)
 	p.setPen(QColor(d["color"]))
 	p.drawRect(0, 0, 15, 11)
@@ -988,6 +994,12 @@ def lookswatch(d, kind):
 		return textswatch(d)
 	return lineswatch(d, kind)
 
+def swatchfill(d):
+	"""the fill of look d in its icon: seen however transparent it is"""
+	c = QColor(d["fill"])
+	c.setAlpha(max(d.get("alpha", FILLALPHA), 90))
+	return c
+
 def lineswatch(d, kind):
 	"""an icon for a saved line, arrow or circle: its color and style"""
 	pm = QPixmap(16, 12)
@@ -998,6 +1010,8 @@ def lineswatch(d, kind):
 	pen.setStyle({"dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine}.get(d.get("dash"), Qt.PenStyle.SolidLine))
 	p.setPen(pen)
 	if kind == "circle":
+		if d.get("fill"):
+			p.setBrush(swatchfill(d))
 		p.drawEllipse(2, 1, 12, 10)
 	else:
 		p.drawLine(1, 10, 14, 2)
