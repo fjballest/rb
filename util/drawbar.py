@@ -119,6 +119,18 @@ def fibstyle(f):
 	return {k: f[k] for k in STYLEKEYS if k in f}
 
 STYLEKEYS = FibShape.LOOK	# the look of a fib, after its levels
+
+def fibsetof(sets, items):
+	"""the name of the fib set of sets ({name: set}) that all the fibs
+	items have: their levels, diagonal, from2 and label, and all the
+	look it has; the one with most of it when several do, else None"""
+	def has(it, f):
+		st = fibstyle(f)
+		return ((list(it.levels), bool(it.diagonal), bool(it.from2), it.label) ==
+			(list(f["levels"]), f["diagonal"], f["from2"], f.get("label", ""))
+			and all(getattr(it, k) == v for k, v in st.items()))
+	names = [n for n, f in sets.items() if items and all(has(it, f) for it in items)]
+	return max(names, key=lambda n: len(fibstyle(sets[n])), default=None)
 LABELSIDES = (("Right", "right"), ("Left", "left"))	# where a fib's levels go
 
 def savefib(name, levels, diagonal, from2=False, style=None):
@@ -1802,13 +1814,13 @@ class DrawBar(QToolBar):
 		The one they have is checked"""
 		g = QActionGroup(m)
 		if kind == "fib":
-			for name, f in self.fibsets().items():
+			sets = self.fibsets()
+			had = fibsetof(sets, items)
+			for name, f in sets.items():
 				x = m.addAction(f"{name}: {fmtlevels(f['levels'])}")
 				x.setCheckable(True)
 				st = fibstyle(f)
-				x.setChecked(all((list(it.levels), bool(it.diagonal), bool(it.from2)) ==
-					(list(f["levels"]), f["diagonal"], f["from2"]) and all(getattr(it, k) == v for k, v in st.items())
-					for it in items))
+				x.setChecked(name == had)
 				x.triggered.connect(lambda _=False, f=f, st=st, n=name:
 					(self.view.applyfib(items, f["levels"], f["diagonal"], f["from2"], st), self.usepreset("fib", n)))
 				g.addAction(x)

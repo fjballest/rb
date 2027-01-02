@@ -1,3 +1,5 @@
+	- Shared util/: a fib's menu checks only its own fib set (label
+	  counts); a fib's text fits in a data chart's plot.
 	- util: point to type, as in acme: the image view under the mouse takes
 	  the focus in the active window, and a key typed with the mouse on a
 	  view of another window goes to it (ImageView.pointedat, keyatmouse).

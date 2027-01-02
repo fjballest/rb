@@ -1121,11 +1121,13 @@ class FibShape(QGraphicsItem):
 
 	def xs(self):
 		"""the left and right ends of the lines, leaving room for the levels
-		before the right edge of the image when they go at the right"""
+		before the right edge of the image when they go at the right (on
+		a data chart, of where it is drawn: cliprect)"""
 		left = self.start()
 		right = self.right
 		if self.scene() is not None:
-			edge = self.mapFromScene(QPointF(self.scene().sceneRect().right(), 0)).x()
+			r = cliprect(self)
+			edge = self.mapFromScene(QPointF((r or self.scene().sceneRect()).right(), 0)).x()
 			if self.labelat == "right":
 				edge -= self.labelwidth()
 			if self.extend and self.stops:
